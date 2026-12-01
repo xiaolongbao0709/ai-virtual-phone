@@ -20,6 +20,7 @@ import { isAndroidBrowser, isIOSDevice } from "./voice-input-platform";
 import { CallVolumeControl } from "./call-volume-control";
 import { startIncomingCallVibration } from "@/lib/call-vibration";
 import { useCallReplyQueue, CALL_REPLY_QUEUE_LIMIT } from "./use-call-reply-queue";
+import { useCallAutoChat } from "./use-call-auto-chat";
 
 // ── Types ───────────────────────────────────────────
 
@@ -216,6 +217,12 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
     };
 
     // ── Conversation turn ────────────────────────────
+
+    // 自动搭话的回报通道：runConversationTurn 定义在 hook 之前，直接用 hook 返回值会踩 TDZ（坑 6），
+    // 这里用 ref 中转，hook 初始化后再把函数塞进来（坑 7 的同一套模式）
+    const autoChatNotifyRef = useRef<((hadContent: boolean) => void) | null>(null);
+    const autoChatUserSpokeRef = useRef<(() => void) | null>(null);
+
     const runConversationTurn = useCallback(async (userText?: string) => {
         if (userText) {
             const userMsg = pushChatMessage({
@@ -234,6 +241,9 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                 disableTools: true,
             });
             if (stateRef.current === "ENDED") return;
+
+            // 本轮是否有角色说出了内容：群聊是多角色循环，退避要按「整轮有没有人说话」判断
+            let spokeAny = false;
 
             for (const r of results) {
                 if (stateRef.current === "ENDED") return;
@@ -263,6 +273,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                     senderName: r.characterName,
                 });
                 messagesRef.current = [...messagesRef.current, aiMsg];
+                spokeAny = true;
 
                 setSubtitles(prev => [...prev, {
                     id: aiMsg.id, role: "assistant",
@@ -292,6 +303,9 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                 setSpeakingCharId(null);
             }
 
+            // 整轮没人说出内容 → 自动搭话退避（坑 17）
+            autoChatNotifyRef.current?.(spokeAny);
+
             if (stateRef.current !== "ENDED") setCallState("IDLE");
         } catch (error: any) {
             console.error("[GroupCall] Error:", error);
@@ -319,6 +333,20 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
         return () => clearTimeout(timer);
     }, [queueRejectedAt]);
 
+    // ── 自动搭话（坑 17）──────────────────────────
+    // 群聊没有 minimized prop（原版无小窗），这里按「永远全屏」处理
+
+    // 群聊没有独立开关：配置存在 kv-db 里是全局的，在语音/视频通话顶栏打开即对此生效
+    const { notifyUserSpoke, notifyTurnResult } = useCallAutoChat({
+        callState,
+        trigger: () => { void runConversationTurn(); },
+    });
+
+    useEffect(() => {
+        autoChatNotifyRef.current = notifyTurnResult;
+        autoChatUserSpokeRef.current = notifyUserSpoke;
+    }, [notifyTurnResult, notifyUserSpoke]);
+
     /** 所有「用户主动说一句」的入口统一走这里：空闲直发，忙时入队，队满拒收 */
     const submitUserTurn = useCallback((raw: string): boolean => {
         const text = raw.trim();
@@ -329,6 +357,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
             setQueueRejectedAt(Date.now());
             return false;
         }
+        autoChatUserSpokeRef.current?.();
         return true;
     }, [enqueue]);
 
@@ -487,6 +516,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                 {(pendingCount > 0 || queueRejectedAt > 0) && (
                     <div
                         role="status"
+                        className="call-queue-strip"
                         style={{
                             alignSelf: "center",
                             marginBottom: 4,
