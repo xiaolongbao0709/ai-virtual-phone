@@ -23,6 +23,7 @@ import { isAndroidBrowser, isIOSDevice } from "./voice-input-platform";
 import { CallVolumeControl } from "./call-volume-control";
 import { startIncomingCallVibration } from "@/lib/call-vibration";
 import { useCallReplyQueue, CALL_REPLY_QUEUE_LIMIT } from "./use-call-reply-queue";
+import { useCallAutoChat } from "./use-call-auto-chat";
 
 // ── Types ───────────────────────────────────────────
 
@@ -344,6 +345,11 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
 
     // ── Full conversation turn ──────────────────────
 
+    // 自动搭话的回报通道：runConversationTurn 定义在 hook 之前，直接用 hook 返回值会踩 TDZ（坑 6），
+    // 这里用 ref 中转，hook 初始化后再把函数塞进来（坑 7 的同一套模式）
+    const autoChatNotifyRef = useRef<((hadContent: boolean) => void) | null>(null);
+    const autoChatUserSpokeRef = useRef<(() => void) | null>(null);
+
     const runConversationTurn = useCallback(async (userText?: string) => {
         // 1. Save user message (skip for initial greeting)
         if (userText) {
@@ -377,9 +383,12 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             const speechText = stripBilingualForSpeech(displayText);
 
             if (!displayText) {
+                // 这轮没说出内容 → 自动搭话退避（坑 17）
+                autoChatNotifyRef.current?.(false);
                 setCallState("IDLE");
                 return;
             }
+            autoChatNotifyRef.current?.(true);
 
             // 5. Add AI subtitle
             const subtitleId = `ai-${Date.now()}`;
@@ -443,6 +452,26 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         return () => clearTimeout(timer);
     }, [queueRejectedAt]);
 
+    // ── 自动搭话（坑 17）──────────────────────────
+
+    const {
+        config: autoChatConfig,
+        spokenCount: autoChatSpokenCount,
+        setEnabled: setAutoChatEnabled,
+        notifyUserSpoke,
+        notifyTurnResult,
+    } = useCallAutoChat({
+        callState,
+        minimized,
+        trigger: () => { void runConversationTurn(); },
+    });
+
+    // hook 就绪后把回报通道接上（ref 中转，见上方 autoChatNotifyRef 注释）
+    useEffect(() => {
+        autoChatNotifyRef.current = notifyTurnResult;
+        autoChatUserSpokeRef.current = notifyUserSpoke;
+    }, [notifyTurnResult, notifyUserSpoke]);
+
     /** 所有「用户主动说一句」的入口统一走这里：空闲直发，忙时入队，队满拒收 */
     const submitUserTurn = useCallback((raw: string): boolean => {
         const text = raw.trim();
@@ -455,6 +484,8 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             setQueueRejectedAt(Date.now());
             return false;
         }
+        // 用户一开口，自动搭话的等待重新算
+        autoChatUserSpokeRef.current?.();
         return true;
     }, [enqueue]);
 
@@ -765,6 +796,32 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                                 : `对方说完就发 · 还有 ${pendingCount} 条`}
                         </div>
                     )}
+                    {/* 自动搭话开关：会花 API 额度，默认关，必须用户自己开（坑 17 防失控） */}
+                    {callState !== "CONNECTING" && callState !== "ENDED" && (
+                        <button
+                            type="button"
+                            onClick={() => setAutoChatEnabled(!autoChatConfig.enabled)}
+                            className="call-auto-chat-toggle"
+                            aria-pressed={autoChatConfig.enabled}
+                            title={
+                                autoChatConfig.enabled
+                                    ? `每 ${autoChatConfig.minSeconds}~${autoChatConfig.maxSeconds} 秒没说话就让它找话，本次已主动开口 ${autoChatSpokenCount} 次`
+                                    : "开启后，你一段时间不说话，对方会自己找话"
+                            }
+                            style={{
+                                marginTop: 4,
+                                padding: "2px 9px",
+                                borderRadius: 999,
+                                fontSize: 11,
+                                lineHeight: "18px",
+                                border: "1px solid rgba(255,255,255,0.35)",
+                                background: autoChatConfig.enabled ? "rgba(52,199,89,0.85)" : "rgba(0,0,0,0.35)",
+                                color: "#fff",
+                            }}
+                        >
+                            {autoChatConfig.enabled ? `自动搭话 开 · 已说 ${autoChatSpokenCount}` : "自动搭话 关"}
+                        </button>
+                    )}
                 </div>
 
                 {/* Center: Avatar + connecting ring */}
@@ -858,7 +915,6 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                             </svg>
                         </button>
                         <div className="call-text-input-shell">
-                            {/* 忙时也允许输入：消息会入队，等对方说完自动补发（坑 13） */}
                             <input
                                 value={typedText}
                                 onChange={e => setTypedText(e.target.value)}
