@@ -22,6 +22,7 @@ import { CallSttWarningDialog, hideCallSttWarningPermanently, isCallSttWarningHi
 import { isAndroidBrowser, isIOSDevice } from "./voice-input-platform";
 import { CallVolumeControl } from "./call-volume-control";
 import { startIncomingCallVibration } from "@/lib/call-vibration";
+import { useCallReplyQueue, CALL_REPLY_QUEUE_LIMIT } from "./use-call-reply-queue";
 
 // ── Types ───────────────────────────────────────────
 
@@ -477,6 +478,33 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         }
     }, [session, processAIResponse, captureCameraFrame, playCallAudio]);
 
+    // ── 消息排队补发（坑 13：忙时不再"空发"）────────
+
+    const { pendingCount, enqueue, clear: clearReplyQueue } = useCallReplyQueue({
+        callState,
+        send: (text) => runConversationTurn(text),
+    });
+    const [queueRejectedAt, setQueueRejectedAt] = useState(0);
+
+    useEffect(() => {
+        if (!queueRejectedAt) return;
+        const timer = setTimeout(() => setQueueRejectedAt(0), 2500);
+        return () => clearTimeout(timer);
+    }, [queueRejectedAt]);
+
+    /** 所有「用户主动说一句」的入口统一走这里：空闲直发，忙时入队，队满拒收 */
+    const submitUserTurn = useCallback((raw: string): boolean => {
+        const text = raw.trim();
+        if (!text) return false;
+        if (stateRef.current === "ENDED") return false;
+        const result = enqueue(text);
+        if (result === "rejected") {
+            setQueueRejectedAt(Date.now());
+            return false;
+        }
+        return true;
+    }, [enqueue]);
+
     // ── Auto-listen ────────────────────────────────
 
     const startListening = useCallback(() => {
@@ -495,7 +523,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             },
             onFinal: (text) => {
                 sttRef.current = null;
-                if (text.trim()) runConversationTurn(text.trim());
+                if (text.trim()) submitUserTurn(text.trim());
                 else { setInterimText(""); setCallState("IDLE"); }
             },
             onError: () => {
@@ -514,7 +542,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                 sttRef.current = null;
                 if (stateRef.current === "USER_SPEAKING" || stateRef.current === "IDLE") {
                     const fallback = interimTextRef.current;
-                    if (fallback.trim()) runConversationTurn(fallback.trim());
+                    if (fallback.trim()) submitUserTurn(fallback.trim());
                     else { setInterimText(""); setCallState("IDLE"); }
                 }
             },
@@ -526,7 +554,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             sttRef.current = null;
             showSttCompatibilityWarning();
         }
-    }, [androidTextInputOnly, holdToTalk, runConversationTurn, session.contactId, showSttCompatibilityWarning]);
+    }, [androidTextInputOnly, holdToTalk, submitUserTurn, session.contactId, showSttCompatibilityWarning]);
 
     useEffect(() => {
         if (holdToTalk) return; // 按住说话模式无自动监听
@@ -562,11 +590,11 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
 
     const handleTextSubmit = useCallback(() => {
         const text = typedText.trim();
-        if (!text || callState !== "IDLE") return;
+        if (!text) return;
         if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
-        setTypedText("");
-        runConversationTurn(text);
-    }, [typedText, callState, runConversationTurn]);
+        // 忙时入队，排队成功才清空输入框；队满则保留原文并提示
+        if (submitUserTurn(text)) setTypedText("");
+    }, [typedText, submitUserTurn]);
 
     // 输入框左侧的"重回"键：不发送新内容，直接让对方基于当前上下文重新回复一次
     const handleRegenerate = useCallback(() => {
@@ -586,7 +614,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         onTranscribeStart: () => {
             if (stateRef.current === "USER_SPEAKING") setCallState("PROCESSING");
         },
-        onTranscript: (text) => { void runConversationTurn(text); },
+        onTranscript: (text) => { submitUserTurn(text); },
         onError: () => {
             if (stateRef.current === "USER_SPEAKING" || stateRef.current === "PROCESSING") {
                 setCallState("IDLE");
@@ -609,8 +637,12 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             mediaData: { callDuration: formatTime(callDuration) },
         });
         messagesRef.current = [...messagesRef.current, endMsg];
+
+        // 挂断清空待发队列，避免残留到下一通电话
+        clearReplyQueue();
+
         setTimeout(() => onEnd(), 1500);
-    }, [session.id, callDuration, onEnd, stopCameraStream]);
+    }, [session.id, callDuration, onEnd, stopCameraStream, clearReplyQueue]);
 
     // 通话音频会话 + 卸载兜底：不经挂断键退出时释放识别与在途播放，
     // 防止识别自动重启循环在后台无限自我重启、麦克风永不归还（详见 voice-call-screen）。
@@ -638,6 +670,28 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             >
                 <span className="call-mini-window-overlay" />
                 <span className="call-mini-window-name">{character.name}</span>
+                {pendingCount > 0 && (
+                    <span
+                        className="call-mini-window-pending"
+                        style={{
+                            position: "absolute",
+                            top: 4,
+                            right: 4,
+                            minWidth: 18,
+                            height: 18,
+                            padding: "0 5px",
+                            borderRadius: 9,
+                            background: "rgba(255,59,48,0.95)",
+                            color: "#fff",
+                            fontSize: 11,
+                            lineHeight: "18px",
+                            textAlign: "center",
+                            fontWeight: 600,
+                        }}
+                    >
+                        待发 {pendingCount}
+                    </span>
+                )}
             </button>
         );
     }
@@ -755,6 +809,26 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                     {callState !== "CONNECTING" && callState !== "ENDED" ? `${formatTime(callDuration)} · ` : ""}
                     {stateLabel()}
                 </div>
+                {/* 排队可见化：忙时发的消息不会消失，用户要看得见它在等 */}
+                {(pendingCount > 0 || queueRejectedAt > 0) && (
+                    <div
+                        role="status"
+                        className="call-queue-strip"
+                        style={{
+                            marginTop: 6,
+                            padding: "3px 10px",
+                            borderRadius: 999,
+                            background: "rgba(0,0,0,0.42)",
+                            color: queueRejectedAt > 0 ? "#ffd60a" : "rgba(255,255,255,0.92)",
+                            fontSize: 12,
+                            lineHeight: "18px",
+                        }}
+                    >
+                        {queueRejectedAt > 0
+                            ? `待发已满（最多 ${CALL_REPLY_QUEUE_LIMIT} 条），等对方说完再发`
+                            : `对方说完就发 · 还有 ${pendingCount} 条`}
+                    </div>
+                )}
             </div>
 
             {/* Subtitle log — scrollable */}
@@ -808,17 +882,17 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                         </svg>
                     </button>
                     <div className="call-text-input-shell">
+                        {/* 忙时也允许输入：消息会入队，等对方说完自动补发（坑 13） */}
                         <input
                             value={typedText}
                             onChange={e => setTypedText(e.target.value)}
                             className="call-text-input"
-                            placeholder={callState === "IDLE" ? "输入你想说的话..." : "稍等对方说完..."}
-                            disabled={callState !== "IDLE"}
+                            placeholder={callState === "IDLE" ? "输入你想说的话..." : "对方说完就发..."}
                         />
                         <button
                             type="submit"
                             className="call-text-send-btn"
-                            disabled={!typedText.trim() || callState !== "IDLE"}
+                            disabled={!typedText.trim()}
                             aria-label="发送"
                         >
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
