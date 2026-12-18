@@ -51,6 +51,9 @@ import { ConfirmDialog } from "@/components/ui/modal";
 import { CHAT_SESSION_CSS_EXAMPLE } from "@/lib/css-examples";
 import { Toggle, Input } from "@/components/ui/form";
 import { PageShell } from "@/components/ui/page-shell";
+import { loadChatOfflineTurns } from "@/lib/chat-offline-storage";
+import { SearchMatchText } from "./search-match-text";
+import { searchOfflineTurns } from "@/lib/offline-chat-search";
 
 // 自定义状态栏预填模板：微博主页（契约=「状态栏」章节整段正文，含【逻辑】【格式】与包裹要求）
 // 预览用的默认示例数据：契约没有自带示例时兜底，字段与下面的微博模板对应
@@ -186,6 +189,7 @@ type ChatSettingsPanelProps = {
     session: ChatSession;
     onClose: () => void;
     onJumpToMessage?: (messageId: string) => void;
+    onJumpToOfflineTurn?: (turnId: string, query: string, summaryOnly: boolean) => void;
     onDeleteFriend?: () => void;
     onSessionDeleted?: () => void;
     onToolHistoryCleared?: () => void;
@@ -287,6 +291,7 @@ export function ChatSettingsPanel({
     session,
     onClose,
     onJumpToMessage,
+    onJumpToOfflineTurn,
     onDeleteFriend,
     onSessionDeleted,
     onToolHistoryCleared,
@@ -426,6 +431,7 @@ export function ChatSettingsPanel({
     const [searchHistoryMessages, setSearchHistoryMessages] = useState<ChatMessage[]>([]);
     const [searchHasMore, setSearchHasMore] = useState(false);
     const [searchResults, setSearchResults] = useState<ChatMessage[]>([]);
+    const [searchTab, setSearchTab] = useState<'online' | 'offline'>('online');
     const [isSearching, setIsSearching] = useState(false);
     const searchRunRef = useRef(0);
 
@@ -443,6 +449,7 @@ export function ChatSettingsPanel({
         setSearchResults([]);
         setIsSearching(false);
         loadSearchHistoryWindow();
+        setSearchTab("online");
         setShowSearch(true);
     };
 
@@ -823,6 +830,10 @@ export function ChatSettingsPanel({
     };
 
     const searchMode = submittedSearchQuery.trim().length > 0;
+    const offlineSearchResults = useMemo(() => {
+        if (searchTab !== "offline" || !submittedSearchQuery) return [];
+        return searchOfflineTurns(loadChatOfflineTurns(session.id), submittedSearchQuery, SEARCH_RESULT_LIMIT);
+    }, [searchTab, session.id, submittedSearchQuery]);
     const displayedSearchMessages = searchMode ? searchResults : searchHistoryMessages;
 
     return (
@@ -1620,24 +1631,37 @@ export function ChatSettingsPanel({
                                 <Search size={20} strokeWidth={2.1} />
                             </button>
                         </div>
+                        <div className="flex gap-2 px-4 pb-3" role="tablist" aria-label="聊天记录类型">
+                            {(['online', 'offline'] as const).map(tab => <button key={tab} type="button" role="tab" aria-selected={searchTab === tab} className={`ui-btn ${searchTab === tab ? 'ui-btn-primary' : 'ui-btn-outline'} flex-1`} onClick={() => setSearchTab(tab)}>{tab === 'online' ? '线上' : '线下'}</button>)}
+                        </div>
                         <div className="flex flex-col gap-4 px-4 pb-4">
-                            {!searchMode && searchHistoryMessages.length === 0 && (
+                            {!searchMode && (searchTab === 'offline' || searchHistoryMessages.length === 0) && (
                                 <div className="ui-empty">
-                                    <span className="menu-desc">暂无聊天记录</span>
+                                    <span className="menu-desc">{searchTab === 'offline' ? '输入关键词搜索线下正文与摘要' : '暂无聊天记录'}</span>
                                 </div>
                             )}
-                            {searchMode && isSearching && (
+                            {searchMode && searchTab === 'online' && isSearching && (
                                 <div className="ui-empty">
                                     <span className="menu-desc">正在搜索...</span>
                                 </div>
                             )}
-                            {searchMode && !isSearching && searchResults.length === 0 && (
+                            {searchMode && (!isSearching || searchTab === 'offline') && (searchTab === 'online' ? searchResults.length === 0 : offlineSearchResults.length === 0) && (
                                 <div className="ui-empty">
                                     <span className="menu-desc">无相关聊天记录</span>
                                 </div>
                             )}
-                            {displayedSearchMessages.map(renderSearchMessage)}
-                            {!searchMode && searchHasMore && (
+                            {searchTab === 'online' && displayedSearchMessages.map(renderSearchMessage)}
+                            {searchTab === 'offline' && searchMode && offlineSearchResults.map(result => <button key={result.id} type="button" className="ui-group-card w-full text-left" onClick={() => {
+                                onJumpToOfflineTurn?.(result.id, submittedSearchQuery, result.summaryOnly);
+                                closeSearchPanel();
+                                onClose();
+                            }}>
+                                <div className="menu-desc">线下{result.summaryOnly ? ' · 摘要' : ''} · {new Date(result.createdAt).toLocaleString()}</div>
+                                <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 14, lineHeight: 1.7 }}>
+                                    <SearchMatchText text={result.excerpt} query={submittedSearchQuery} />
+                                </div>
+                            </button>)}
+                            {searchTab === 'online' && !searchMode && searchHasMore && (
                                 <button
                                     type="button"
                                     className="ui-btn ui-btn-ghost ui-btn-bordered-ghost w-full"
@@ -1646,7 +1670,7 @@ export function ChatSettingsPanel({
                                     查看更多消息
                                 </button>
                             )}
-                            {searchMode && !isSearching && searchResults.length >= SEARCH_RESULT_LIMIT && (
+                            {searchMode && (!isSearching || searchTab === 'offline') && (searchTab === 'online' ? searchResults.length : offlineSearchResults.length) >= SEARCH_RESULT_LIMIT && (
                                 <div className="ui-empty py-2">
                                     <span className="menu-desc">仅显示最近 {SEARCH_RESULT_LIMIT} 条结果</span>
                                 </div>
