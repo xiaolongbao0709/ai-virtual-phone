@@ -1,4 +1,5 @@
 "use client";
+import { findRenderedText } from "@/lib/find-rendered-text";
 
 import { forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChatSession, ChatMessage, CHAT_APP_SETTINGS_UPDATED_EVENT, CHAT_INITIAL_VISIBLE_MESSAGE_COUNT, CHAT_LOAD_MORE_MESSAGE_COUNT, CHAT_REQUEST_REPLY_EVENT, loadChatAppSettings, loadChatMessages, loadChatContacts, loadChatSessions, saveChatSessions, pushChatMessage, updateChatMessage, deleteChatMessage, deleteChatMessagesFrom, deleteChatMessagesByIds, retractChatMessage, editChatMessage, updateMessageMediaData, replaceResponseBatchWithParts, replaceGroupResponseRound, isReadingDiscussMessage, isSystemInstructionMessage, createResponseBatchId, createResponseRoundId, getLatestStateValues, getLatestCharacterStateValues, compareChatMessages, isSessionStreamingEnabled } from "@/lib/chat-storage";
@@ -1090,6 +1091,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const [offlineMode, setOfflineMode] = useState(false);
     const [theaterMode, setTheaterMode] = useState(() => kvGet(CHAT_THEATER_MODE_PREFIX + session.id) === "1");
     const [offlineTurns, setOfflineTurns] = useState<ChatOfflineTurn[]>([]);
+    const [offlineJumpVersion, setOfflineJumpVersion] = useState(0);
+    const offlineSearchTarget = useRef<{ id: string; query: string; summaryOnly: boolean } | null>(null);
     const [offlineVisibleCount, setOfflineVisibleCount] = useState(OFFLINE_INITIAL_LOAD);
     const [pendingOfflineUserText, setPendingOfflineUserText] = useState("");
     const [isOfflineGenerating, setIsOfflineGenerating] = useState(false);
@@ -2030,9 +2033,39 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
 
     useLayoutEffect(() => {
         if (!offlineMode) return;
+        const hit = offlineSearchTarget.current;
+        if (hit) {
+            offlineSearchTarget.current = null;
+            const turn = document.getElementById(`offline-search-${hit.id}`);
+            const container = scrollRef.current;
+            if (!turn || !container) return;
+            const summary = turn.querySelector("details.chat-offline-summary-fold");
+            if (hit.summaryOnly && summary instanceof HTMLDetailsElement) summary.open = true;
+            const root = hit.summaryOnly ? turn.querySelector(".chat-offline-summary-content") : turn;
+            const range = root instanceof HTMLElement ? findRenderedText(root, hit.query) : null;
+            const rect = range?.getBoundingClientRect();
+            if (range && rect?.height) {
+                const top = container.scrollTop + rect.top - container.getBoundingClientRect().top - container.clientHeight * 0.35;
+                container.scrollTo({ top, behavior: "smooth" });
+                // 线下正文禁止选中，使用临时高亮保留原有长按操作。
+                if (typeof Highlight !== "undefined" && CSS.highlights) {
+                    const key = "chat-offline-match";
+                    CSS.highlights.set(key, new Highlight(range));
+                    const timer = window.setTimeout(() => CSS.highlights.delete(key), 3000);
+                    return () => {
+                        window.clearTimeout(timer);
+                        CSS.highlights.delete(key);
+                    };
+                }
+                turn.animate([{ backgroundColor: "#ffe28a80" }, { backgroundColor: "transparent" }], 1800);
+            } else {
+                scrollElementWithinContainer(container, turn, { block: "center", behavior: "smooth" });
+            }
+            return;
+        }
         const el = scrollRef.current;
         if (el) el.scrollTop = el.scrollHeight;
-    }, [offlineMode, offlineTurns.length, isOfflineGenerating, pendingOfflineUserText]);
+    }, [offlineMode, offlineTurns.length, isOfflineGenerating, pendingOfflineUserText, offlineJumpVersion]);
 
     // 流式预览增量更新时跟随滚动到底：仅在用户本来就停在底部附近时跟随，
     // 用户上翻历史/查看旧消息时绝不拽回底部（否则长回复生成中根本无法阅读）。
@@ -4116,6 +4149,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             kvSet(CHAT_OFFLINE_MODE_PREFIX + session.id, next ? "1" : "0");
             return next;
         });
+        return true;
     };
 
     const toggleTheaterMode = () => {
@@ -5482,6 +5516,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                 </svg>
                             </button>
                         )}
+                        <style>{`::highlight(chat-offline-match) { background-color: #ffe28a; color: #332700; }`}</style>
                         {visibleOfflineTurns.map((turn, turnIdx) => {
                             const offlineDisplay = offlineDisplayByTurnId.get(turn.id) ?? getOfflineDisplayText(turn);
                             const assistantHasHtmlPreview = hasOfflineHtmlPreview(offlineDisplay.assistantContent);
@@ -5490,7 +5525,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                             return (
                             <Fragment key={turn.id}>
                             {showTime && <div className="chat-offline-time">{formatChatUiTime(turn.createdAt)}</div>}
-                            <div className="chat-offline-turn">
+                            <div id={`offline-search-${turn.id}`} className="chat-offline-turn">
                                 <div className="chat-offline-entry" data-role="user" style={offlineDisplay.userContent.trim() ? undefined : { display: "none" }}>
                                     {/* 头像占位：默认 display:none（见 chat.css），供自定义 CSS 显示 */}
                                     <div className="chat-offline-avatar" aria-hidden="true">
@@ -6287,9 +6322,23 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         }}
                         onJumpToMessage={(messageId) => {
                             setShowSettings(false);
+                            if (offlineMode && !toggleOfflineMode()) return;
                             jumpToStoredMessage(messageId);
                         }}
                         onToolHistoryCleared={syncMessagesFromStorage}
+                        onJumpToOfflineTurn={(turnId, query, summaryOnly) => {
+                            const turns = loadChatOfflineTurns(session.id);
+                            const index = turns.findIndex(turn => turn.id === turnId);
+                            if (index < 0) {
+                                showChatToast("该线下记录已不存在");
+                                return;
+                            }
+                            if (!offlineMode && !toggleOfflineMode()) return;
+                            setOfflineJumpVersion(version => version + 1);
+                            offlineSearchTarget.current = { id: turnId, query, summaryOnly };
+                            setOfflineTurns(turns);
+                            setOfflineVisibleCount(Math.max(OFFLINE_INITIAL_LOAD, turns.length - index));
+                        }}
                         offlineHistoryBusy={isOfflineGenerating}
                         onOfflineHistoryCleared={() => {
                             setOfflineTurns([]);
