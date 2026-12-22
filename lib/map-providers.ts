@@ -9,7 +9,7 @@ export type Plan = { summary: string; steps: string[]; data: RouteData };
 const thin = <T,>(a: T[]) => a.filter((_, i) => i % Math.ceil(a.length / 200 || 1) === 0 || i === a.length - 1);
 export type MapEngine = {
     locate(): Promise<void>;
-    search(word: string): Promise<Poi[]>;
+    search(word: string, nearby?: boolean): Promise<Poi[]>; // nearby：只找当前位置 3 公里内
     show(p: Poi): void;
     /** from 为 null 表示从当前位置出发 */
     route(from: Poi | null, to: Poi, mode: Mode): Promise<Plan>;
@@ -48,11 +48,16 @@ async function amap(el: HTMLElement, c: MapConfig): Promise<MapEngine> {
             map.setZoomAndCenter(15, here);
             resolve();
         })),
-        search: word => new Promise((resolve, reject) => new A.PlaceSearch({ pageSize: 10 }).search(word, (status: string, res: any) => {
+        search: (word, nearby) => new Promise((resolve, reject) => {
+            if (nearby && !here) return reject(new Error("请先点定位按钮，再搜附近"));
+            const service = new A.PlaceSearch({ pageSize: 10 });
+            const done = (status: string, res: any) => {
             if (status === "error") return reject(new Error("搜索失败，请检查密钥和安全密钥"));
             const pois = status === "complete" ? res.poiList.pois : [];
             resolve(pois.filter((p: any) => p.location).map((p: any) => ({ id: p.id, name: p.name, address: String(p.address || ""), pos: p.location, city: p.citycode })));
-        })),
+            };
+            if (nearby) service.searchNearBy(word, here, 3000, done); else service.search(word, done);
+        }),
         show: p => { clear(); map.add(new A.Marker({ position: p.pos, title: p.name })); map.setZoomAndCenter(16, p.pos); },
         route: async (from, to, mode) => {
             const start = from?.pos ?? here;
@@ -101,9 +106,10 @@ async function google(el: HTMLElement, c: MapConfig): Promise<MapEngine> {
             () => reject(new Error("定位失败，请检查定位权限（需要 HTTPS）")),
             { enableHighAccuracy: true, timeout: 10000 },
         )),
-        search: async word => {
+        search: async (word, nearby) => {
+            if (nearby && !here) throw new Error("请先点定位按钮，再搜附近");
             const { Place } = await g.importLibrary("places");
-            const { places } = await Place.searchByText({ textQuery: word, fields: ["id", "displayName", "formattedAddress", "location"], maxResultCount: 10, locationBias: map.getCenter() });
+            const { places } = await Place.searchByText({ textQuery: word, fields: ["id", "displayName", "formattedAddress", "location"], maxResultCount: 10, locationBias: nearby ? { center: here, radius: 3000 } : map.getCenter() });
             return places.map((p: any) => ({ id: p.id, name: p.displayName, address: p.formattedAddress || "", pos: p.location }));
         },
         show: p => { clear(); shapes = [new g.Marker({ map, position: p.pos, title: p.name })]; map.setCenter(p.pos); map.setZoom(16); },
