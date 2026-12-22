@@ -1,4 +1,5 @@
 import { extractReactions, REACTION_EVENT } from "./chat-reactions";
+import { applyRelationChange, extractRelationDirectives } from "./relationship";
 import { findCustomStickerByName, resolveCustomStickerUrl } from "./custom-sticker-storage";
 // lib/chat-storage.ts
 
@@ -108,6 +109,9 @@ export type ChatMessage = {
     attachedSticker?: { name: string; url: string }; // 附加贴纸
     aiReaction?: string; // 角色给的表情回应
     aiSticker?: { name: string; url: string };
+    aiReactionBy?: string; // 做回应的角色（群聊里区分是谁）
+    aiStickerBy?: string;
+    relationNotices?: string[]; // 这条回复里改了关系/称呼，聊天室显示成系统小字
     mediaType?: "image" | "audio" | "video"
         | "red_packet" | "transfer" | "location" | "route_card"
         | "poke" | "sticker" | "quote" | "dice" | "chat_record"
@@ -1160,6 +1164,17 @@ export function createToolExecutionId(): string {
     return `toolrun_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/** 剥离回复里的关系修改指令；单聊且开关打开时生效 */
+function applyRelationDirectives(msg: ChatMessage): ChatMessage {
+    const { content, charView, charCallsMe } = extractRelationDirectives(msg.content);
+    if (content === msg.content) return msg;
+    const session = loadChatSessions().find(s => s.id === msg.sessionId);
+    if (!session || session.isGroup) return { ...msg, content };
+    const name = loadCharacters().find(c => c.id === session.contactId)?.name || "对方";
+    const notices = applyRelationChange(session.contactId, name, { charView, charCallsMe });
+    return { ...msg, content, relationNotices: notices.length ? notices : undefined };
+}
+
 /** 剥离回复里的回应指令，并贴到用户最近一条消息上 */
 function applyAiReactions(msg: ChatMessage): ChatMessage {
     const { content, reaction, sticker } = extractReactions(msg.content);
@@ -1174,12 +1189,12 @@ function applyAiReactions(msg: ChatMessage): ChatMessage {
             // 延后刷新，避免与调用方追加新消息重复
             if (typeof window !== "undefined") setTimeout(() => window.dispatchEvent(new Event(REACTION_EVENT)), 0);
         };
-        if (reaction) apply({ aiReaction: reaction });
         const characterId = msg.senderCharacterId || loadChatSessions().find(s => s.id === msg.sessionId)?.contactId;
+        if (reaction) apply({ aiReaction: reaction, aiReactionBy: characterId });
         const item = sticker && characterId ? findCustomStickerByName(characterId, sticker) : undefined;
         if (item) {
             Promise.resolve(item.externalUrl || resolveCustomStickerUrl(item.assetId)).then(url => {
-                if (url) apply({ aiSticker: { name: item.name, url } });
+                if (url) apply({ aiSticker: { name: item.name, url }, aiStickerBy: characterId });
             });
         }
     }
@@ -1204,7 +1219,7 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
         newMsg = pluginResult.message;
     }
 
-    if (newMsg.role === "assistant") newMsg = applyAiReactions(newMsg);
+    if (newMsg.role === "assistant") newMsg = applyRelationDirectives(applyAiReactions(newMsg));
 
     _messagesCache.push(newMsg);
     dbPutMessage(newMsg);
@@ -1839,7 +1854,7 @@ export async function persistMessageVoiceAudio(
 
 export function updateChatMessage(
     messageId: string,
-    patch: Partial<Pick<ChatMessage, "content" | "mediaType" | "mediaUrl" | "mediaData" | "reaction" | "attachedSticker" | "aiReaction" | "aiSticker">>,
+    patch: Partial<Pick<ChatMessage, "content" | "mediaType" | "mediaUrl" | "mediaData" | "reaction" | "attachedSticker" | "aiReaction" | "aiSticker" | "aiReactionBy" | "aiStickerBy">>,
 ): ChatMessage | null {
     const idx = _messagesCache.findIndex(m => m.id === messageId);
     if (idx === -1) return null;
@@ -1966,7 +1981,8 @@ export function replaceMessageWithParts(
             id: `${originalId}_p${i}`,
             sessionId: original.sessionId,
             role: original.role,
-            content: parts[i].content,
+            content: original.role === "assistant" ? extractRelationDirectives(parts[i].content).content : parts[i].content,
+            relationNotices: i === 0 ? original.relationNotices : undefined,
             mediaType: parts[i].mediaType,
             origin: original.origin,
             mediaData: parts[i].mediaData,

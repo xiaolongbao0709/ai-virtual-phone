@@ -28,6 +28,7 @@ import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
 import { renderUserNameMacro } from "./user-macro";
 import { loadChatOfflineProjectionEntries } from "./chat-offline-storage";
 import { loadCheckPhoneProjectionEntries } from "./checkphone-storage";
+import { loadSmsMessages } from "./sms-context";
 import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 import { loadCustomAppTimelineEntries } from "./custom-app-storage";
 import {
@@ -51,7 +52,7 @@ function formatPhotoDirectiveForPrompt(msg: ChatMessage): string {
 
 export type NativeTimelineEntry = {
     id: string;
-    sourceApp: "chat" | "moments" | "story" | "vn" | "map" | "game" | "diary" | "xiaohongshu" | "interview_magazine" | "cocreate" | "checkphone" | "custom_app";
+    sourceApp: "chat" | "moments" | "story" | "vn" | "map" | "game" | "diary" | "xiaohongshu" | "interview_magazine" | "cocreate" | "checkphone" | "custom_app" | "sms";
     sourceDetail?: "direct" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "xiaohongshu" | "black_market_theater" | "interview_issue" | "interview_shared_issue" | "cocreate_project" | "checkphone" | "custom_app_event"; // chat sub-type: 1:1 vs group chat vs system note
     authorType?: "user" | "character" | "npc"; // who authored this entry
     postAuthorType?: "user" | "character"; // for moments: who owns the parent post
@@ -167,6 +168,8 @@ export function loadNativeTimeline(
         excludeOfflineSessionId?: string;
         timeAware?: boolean;
         promptTimestampOptions?: PromptTimestampOptions;
+        /** 只给记忆库展示用：聊天提示词和长期总结另有短信通道，带上会重复 */
+        includeSms?: boolean;
     }
 ): NativeTimelineEntry[] {
     const entries: NativeTimelineEntry[] = [];
@@ -784,6 +787,21 @@ export function loadNativeTimeline(
                 timestampOptions,
             }),
         });
+    }
+
+    // ── SMS ──
+    if (options?.includeSms) {
+        for (const msg of loadSmsMessages(characterId)) {
+            const timestamp = new Date(msg.at).toISOString();
+            if (options.afterTimestamp && timestamp <= options.afterTimestamp) continue;
+            entries.push({
+                id: `sms_${msg.id}`,
+                sourceApp: "sms",
+                authorType: msg.me ? "user" : "character",
+                timestamp,
+                content: `${formatPromptEventLabel("短信", timestamp, timeAware, timestampOptions)} ${msg.me ? userName : charName}: ${msg.text}`,
+            });
+        }
     }
 
     // Sort by timestamp ascending
