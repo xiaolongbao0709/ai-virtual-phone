@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { loadBindingConfig, loadVoiceConfigs, resolveBinding } from "./settings-storage";
+import { loadVoiceConfigs } from "@/lib/settings-storage";
 
 // 视频通话立绘：每个角色可存多张图和生成的视频，数据只在本机 IndexedDB
 type Item = { id: string; blob?: Blob; url?: string; video?: boolean };
