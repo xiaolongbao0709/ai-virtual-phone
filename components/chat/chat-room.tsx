@@ -28,6 +28,8 @@ import remarkGfm from "remark-gfm";
 import { createPortal } from "react-dom";
 
 import { loadCharacters } from "@/lib/character-storage";
+import { applyAvatarPick } from "@/lib/chat-avatar-pick";
+import { resolveCompressedImageDataUrl } from "@/lib/chat-engine";
 import { Character } from "@/lib/character-types";
 import { loadCustomAppChatPlusActions, type RegisteredCustomAppChatPlusAction } from "@/lib/custom-app-chat-directives";
 import { CUSTOM_APPS_UPDATED_EVENT, getInstalledCustomApp } from "@/lib/custom-app-storage";
@@ -2811,7 +2813,15 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     ): Promise<{ hasVisible: boolean; stateValues: StateValue[]; triggerCall?: "voice" | "video"; hasDecline?: boolean }> => {
         throwIfGenerationStopped(options);
         const responseBatchId = options?.responseBatchId || createResponseBatchId();
-        const rawResponseText = options?.rawResponseText ?? aiResponseText;
+        let rawResponseText = options?.rawResponseText ?? aiResponseText;
+        if (!session.isGroup) {
+            const picked = await applyAvatarPick(session.contactId, aiResponseText, resolveCompressedImageDataUrl);
+            if (picked.text !== aiResponseText) {
+                if (rawResponseText === aiResponseText) rawResponseText = picked.text;
+                aiResponseText = picked.text;
+            }
+            if (picked.character) setCharacter(picked.character);
+        }
         const previousState = session.isGroup
             ? getLatestStateValues(session.id)
             : getLatestCharacterStateValues(session.contactId);
