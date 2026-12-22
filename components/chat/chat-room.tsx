@@ -862,9 +862,8 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                     title={isGenerating ? "停止本轮生成" : "发送"}
                 >
                     {isGenerating ? (
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <circle cx="12" cy="12" r="10" />
-                            <rect x="9" y="9" width="6" height="6" rx="1" />
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+                            <rect width="14" height="14" rx="3" />
                         </svg>
                     ) : (
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
@@ -5538,16 +5537,15 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                 : character?.avatar ? <img src={character.avatar} alt="" /> : <ChatFallbackAvatar />}
                         </span>
                         <span className="chat-classic-name">
+                        {(isGenerating || isOfflineGenerating) ? (
+                            <>{offlineMode ? "线下生成中" : "对方正在输入"}<span className="chat-typing-dots"><i/><i/><i/></span></>
+                        ) : (<>
                         {offlineMode ? "线下 · " : ""}
                         {session.isGroup
                             ? `${session.groupName || "群聊"}(${(session.participantIds?.length || 0) + (session.isSpectator ? 0 : 1)})`
                             : (session.alias || character?.name || `User_${session.contactId.slice(-4)}`)}
+                        </>)}
                         </span>
-                        {(isGenerating || isOfflineGenerating) && (
-                            <span className="chat-typing-indicator">
-                                {offlineMode ? "线下生成中" : "对方正在输入"}<span className="chat-typing-dots"><i/><i/><i/></span>
-                            </span>
-                        )}
                     </span>
                     <span className="page-header-right">
                         {!(session.isGroup && (session.isSpectator || (session.groupMutes?.[GROUP_SELF_KEY] && new Date(session.groupMutes[GROUP_SELF_KEY]).getTime() > Date.now()))) && (
