@@ -3,6 +3,7 @@
 import "./chat-settings-ios.css";
 import { getChatPrefs, setChatPrefs } from "@/lib/chat-prefs";
 import { RelationSettings } from "./relation-settings";
+import { releaseChatBackground, saveChatBackground } from "@/lib/chat-background";
 import { BUBBLE_PRESETS, resolvePalette } from "@/lib/chat-bubble-theme";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
@@ -710,6 +711,7 @@ export function ChatSettingsPanel({
         setBlockedByMe(next);
     };
 
+    const [bgSaving, setBgSaving] = useState(false);
     const handleImageUpload = async (
         e: React.ChangeEvent<HTMLInputElement>,
         setter: React.Dispatch<React.SetStateAction<string>>,
@@ -718,12 +720,29 @@ export function ChatSettingsPanel({
         const file = e.target.files?.[0];
         if (!file) return;
 
+        if (key === "backgroundImage") {
+            setBgSaving(true);
+            const old = [session.backgroundImage, session.backgroundOriginal];
+            try {
+                const next = await saveChatBackground(file);
+                setter(next.backgroundImage);
+                updateSession(next);
+                pushBackgroundNotice("更换了聊天背景");
+                await releaseChatBackground(...old);
+            } catch (error) {
+                console.error("Failed to save background", error);
+                alert("图片保存失败，可能是存储空间不足");
+            } finally {
+                setBgSaving(false);
+            }
+            return;
+        }
+
         try {
             const { saveChatImageToIndexedDB } = await import("@/lib/chat-asset-storage");
             const id = await saveChatImageToIndexedDB(file);
             setter(id);
             updateSession({ [key]: id });
-            if (key === "backgroundImage") pushBackgroundNotice("更换了聊天背景");
         } catch (error) {
             console.error("Failed to save image", error);
             alert("图片保存失败，请重试");
@@ -1196,9 +1215,9 @@ export function ChatSettingsPanel({
                 <div className="menu-group">
                     <label className="menu-item">
                         <ChatInfoIcon icon={ImageIcon} color={BINDING_ACCENTS.api} />
-                        <div className="menu-label-group"><span className="menu-label">聊天背景</span></div>
+                        <div className="menu-label-group"><span className="menu-label">聊天背景</span><span className="menu-desc">{bgSaving ? "处理中…" : "支持原图上传"}</span></div>
                         <div className="menu-right">
-                            {backgroundImage && <><span className="menu-desc mr-1">已设置</span><button className="menu-desc mr-1 text-[var(--c-danger)]" onClick={e => { e.preventDefault(); setBackgroundImage(""); updateSession({ backgroundImage: "" }); pushBackgroundNotice("移除了聊天背景"); }}>清除</button></>}
+                            {backgroundImage && <><span className="menu-desc mr-1">已设置</span><button className="menu-desc mr-1 text-[var(--c-danger)]" onClick={e => { e.preventDefault(); const old = [session.backgroundImage, session.backgroundOriginal]; setBackgroundImage(""); updateSession({ backgroundImage: "", backgroundOriginal: "" }); pushBackgroundNotice("移除了聊天背景"); void releaseChatBackground(...old); }}>清除</button></>}
                             <ChevronRight size={16} />
                         </div>
                         <input type="file" accept="image/*" onChange={async e => { const input = e.currentTarget; await handleImageUpload(e, setBackgroundImage, "backgroundImage"); input.value = ""; }} className="hidden" />

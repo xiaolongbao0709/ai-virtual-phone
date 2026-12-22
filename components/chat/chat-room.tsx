@@ -5,6 +5,7 @@ import { RouteModal, routeText } from "./route-card";
 import { forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChatSession, ChatMessage, CHAT_APP_SETTINGS_UPDATED_EVENT, CHAT_INITIAL_VISIBLE_MESSAGE_COUNT, CHAT_LOAD_MORE_MESSAGE_COUNT, CHAT_REQUEST_REPLY_EVENT, loadChatAppSettings, loadChatMessages, loadChatContacts, loadChatSessions, saveChatSessions, pushChatMessage, updateChatMessage, deleteChatMessage, deleteChatMessagesFrom, deleteChatMessagesByIds, retractChatMessage, editChatMessage, updateMessageMediaData, replaceResponseBatchWithParts, replaceGroupResponseRound, isReadingDiscussMessage, isSystemInstructionMessage, createResponseBatchId, createResponseRoundId, getLatestStateValues, getLatestCharacterStateValues, compareChatMessages, isSessionStreamingEnabled, getChatMessagePreview } from "@/lib/chat-storage";
 import { REACTION_EVENT } from "@/lib/chat-reactions";
+import { loadChatBackgroundUrl } from "@/lib/chat-background";
 import { cleanStreamText, splitStreamPreviewSegments, stripLiteralTexts, stripXmlTagBlocks } from "@/lib/stream-preview";
 import type { StateValue } from "@/lib/chat-storage";
 import { parseStateValues, mergeStateValues } from "@/lib/state-value-parser";
@@ -1290,21 +1291,13 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             setBgLoading(false);
             return;
         }
-        if (session.backgroundImage.startsWith("data:") || session.backgroundImage.startsWith("http")) {
-            setBgImageResolved(session.backgroundImage);
-            setBgLoading(false);
-            return;
-        }
-        // It's an ID — load from IndexedDB
+        let cancelled = false;
         setBgLoading(true);
-        import("@/lib/chat-asset-storage").then(({ getChatImageFromIndexedDB }) => {
-            getChatImageFromIndexedDB(session.backgroundImage!).then(dataUrl => {
-                if (dataUrl) {
-                    setBgImageResolved(dataUrl);
-                }
-                setBgLoading(false);
-            });
-        });
+        loadChatBackgroundUrl(session.backgroundImage)
+            .then(url => { if (!cancelled && url) setBgImageResolved(url); })
+            .catch(e => console.warn("[chat-background] 背景读取失败", e))
+            .finally(() => { if (!cancelled) setBgLoading(false); });
+        return () => { cancelled = true; };
     }, [session.backgroundImage]);
 
     // Message Actions state
@@ -5539,7 +5532,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
 
     const chatRoomBackgroundStyle = bgImageResolved ? {
         backgroundColor: "#fff",
-        backgroundImage: `url(${bgImageResolved})`,
+        backgroundImage: `url("${bgImageResolved}")`,
         backgroundPosition: "center",
         backgroundSize: "cover",
         backgroundRepeat: "no-repeat",
