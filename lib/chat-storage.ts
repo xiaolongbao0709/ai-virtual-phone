@@ -93,6 +93,7 @@ export type ChatMessage = {
     sessionId: string;
     role: ChatMessageRole;
     content: string;
+    subtext?: string; // 输入栏「主题」：随消息发给角色的潜台词
     status: ChatMessageStatus;
     createdAt: string; // ISO date
     order?: number; // Stable per-session display order

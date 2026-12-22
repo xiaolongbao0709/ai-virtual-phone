@@ -548,6 +548,8 @@ function pushChronologicalShortTermBlocks(params: {
             }
         }
 
+        if (msg.subtext) body = `${body}\n（潜台词：${msg.subtext}。这是我没说出口的心思，请体会后自然回应，不要当成我直接说出的话）`;
+
         if (!body.trim() && !imageUrl) return;
 
         const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
@@ -1011,6 +1013,8 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
                     body = formatRichMediaForHistory(msg, resolvedUserName, character?.name || "对方");
                 }
             }
+
+            if (msg.subtext) body = `${body}\n（潜台词：${msg.subtext}。这是我没说出口的心思，请体会后自然回应，不要当成我直接说出的话）`;
 
             if (!body.trim() && !imageUrl) return;
             const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
