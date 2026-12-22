@@ -3,7 +3,10 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ChatMessage } from "@/lib/chat-storage";
 import { EmojiPanel, StickerPanel } from "./emoji-panel";
+import { ArrowDownToLine, CheckCircle2, ChevronLeft, Pencil, Puzzle, Quote, RotateCcw, Trash2, Type, Undo2 } from "lucide-react";
 import "./ios-message-menu.css";
+
+const MORE_ICONS: Record<string, typeof Puzzle> = { "引用": Quote, "编辑": Pencil, "编辑回复": Pencil, "转文字": Type, "多选": CheckCircle2, "撤回消息": Undo2, "重试以下": RotateCcw, "删除": Trash2, "删除以下": ArrowDownToLine };
 
 export type IosMenuItem = { label: string; onClick: () => void; danger?: boolean };
 type Props = {
@@ -36,8 +39,8 @@ const ICONS = {
 
 export function MessageDecor({ message }: { message: ChatMessage }) {
     return (<>
-        {message.reaction && <span className="ios-reaction-badge" data-role={message.role}>{message.reaction}</span>}
-        {message.attachedSticker && <img className="ios-attached-sticker" data-role={message.role} src={message.attachedSticker.url} alt={message.attachedSticker.name} />}
+        {(message.reaction || message.aiReaction) && <span className="ios-reaction-badge" data-role={message.role}>{message.reaction}{message.aiReaction}</span>}
+        {[message.attachedSticker, message.aiSticker].map((s, i) => s && <img key={i} className="ios-attached-sticker" data-role={message.role} style={i ? { marginBottom: 30 } : undefined} src={s.url} alt={s.name} />)}
     </>);
 }
 
@@ -112,9 +115,12 @@ export function IosMessageMenu(p: Props) {
                         {row("更多…", () => setView("more"), ICONS.more)}
                     </>)}
                     {view === "more" && (<>
-                        {row("返回", () => setView("main"), "‹")}
+                        {row("返回", () => setView("main"), <ChevronLeft size={22} strokeWidth={1.7} />)}
                         <hr />
-                        {p.more.map(item => row(item.label, run(item.onClick), null, item.danger))}
+                        {p.more.map(item => {
+                            const ItemIcon = MORE_ICONS[item.label] || Puzzle;
+                            return row(item.label, run(item.onClick), <ItemIcon size={21} strokeWidth={1.7} />, item.danger);
+                        })}
                     </>)}
                     {view === "emoji" && <EmojiPanel onSelect={e => run(() => p.onReact(e))()} />}
                     {view === "sticker" && (<>

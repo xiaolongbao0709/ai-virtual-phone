@@ -26,3 +26,8 @@
 .ios-translation{margin-top:6px;padding-top:6px;border-top:1px solid rgba(128,128,128,.3);white-space:pre-wrap}
 @keyframes ios-pop{from{opacity:0;transform:scale(.85)}}
 @media (prefers-reduced-motion:reduce){.ios-menu,.ios-tapbacks{animation:none}}
+
+/* 有回应或贴纸时不裁剪角标，并留出上方空间 */
+[data-msg-id]:has(>.ios-reaction-badge),[data-msg-id]:has(>.ios-attached-sticker){position:relative!important;overflow:visible!important;contain:none!important}
+[data-msg-id]:has(>.ios-reaction-badge){margin-top:14px!important}
+.ios-menu-icon{opacity:.9}

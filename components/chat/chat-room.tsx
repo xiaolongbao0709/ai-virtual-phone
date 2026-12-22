@@ -27,6 +27,11 @@ import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 import { createPortal } from "react-dom";
 import { IosMessageMenu, MessageDecor, type IosMenuItem } from "./ios-message-menu";
+import "./chat-classic.css";
+import { getChatPrefs } from "@/lib/chat-prefs";
+import { formatRichMediaForHistory } from "@/lib/llm-prompt-assembler";
+import { ChatRecordCard, ForwardSheet } from "./chat-record";
+import { REACTION_EVENT } from "@/lib/chat-reactions";
 
 import { loadCharacters } from "@/lib/character-storage";
 import { applyAvatarPick } from "@/lib/chat-avatar-pick";
@@ -56,7 +61,7 @@ import { useKeyboardDismissAutoSend } from "@/components/chat/use-keyboard-dismi
 import { cancelBailoutKey } from "@/lib/push-bailout-client";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
 import type { UserIdentity } from "@/components/settings/user-identity";
-import { AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X } from "lucide-react";
+import { AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X, Phone, Video, Forward } from "lucide-react";
 import { setDebugChatState } from "@/lib/debug-store";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import { setChatActive } from "@/lib/music-action-queue";
@@ -469,6 +474,16 @@ type OfflineActionTarget = {
     turnId: string;
     role: "user" | "assistant";
 };
+
+/** 美化预设与气泡颜色 */
+function chatLook(sessionId: string, base?: React.CSSProperties) {
+    const p = getChatPrefs(sessionId);
+    const mix = (c: string) => `color-mix(in srgb, ${c} ${p.opacity ?? 100}%, transparent)`;
+    const custom = p.opacity !== undefined;
+    const me = p.meColor || custom ? mix(p.meColor || "#38acfc") : undefined;
+    const them = p.themColor || custom ? mix(p.themColor || "#e9e9eb") : undefined;
+    return { "data-preset": p.preset || "classic", "data-me": me ? "" : undefined, "data-them": them ? "" : undefined, style: { ...base, "--me": me, "--them": them } as React.CSSProperties };
+}
 
 type ContextMenuAnchor = {
     x: number;
@@ -1387,6 +1402,11 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const syncMessagesFromStorage = useCallback(() => {
         applyStoredMessageWindow(loadChatMessages(session.id));
     }, [applyStoredMessageWindow, session.id]);
+
+    useEffect(() => {
+        window.addEventListener(REACTION_EVENT, syncMessagesFromStorage);
+        return () => window.removeEventListener(REACTION_EVENT, syncMessagesFromStorage);
+    }, [syncMessagesFromStorage]);
 
     const closeContextMenu = () => {
         setActiveMessageId(null);
@@ -3997,7 +4017,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             setPendingGenerate(true);
             // 按回复键发送：消息落库后立即触发模型回复（无论插件是否异步改写，
             // 都在消息真正写入后触发，避免回复基于旧上下文）
-            if (options?.autoReply) void triggerAIResponse();
+            if (options?.autoReply || getChatPrefs(session.id).autoReply) void triggerAIResponse();
         };
 
         // 聊天插件织入点 user.beforeSend：无插件时走原同步路径，
@@ -5257,6 +5277,28 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         return [...targets];
     }, [selectedMessageIds, session.id, visibleSelectableMessageIds]);
 
+    const [showForwardSheet, setShowForwardSheet] = useState(false);
+    const forwardSelected = (targetId: string) => {
+        const picked = loadChatMessages(session.id).filter(m => selectedMessageIds.has(m.id) && !m.isRetracted && m.role !== "system");
+        setShowForwardSheet(false);
+        if (picked.length === 0) { showChatToast("没有可转发的消息"); return; }
+        const me = userIdentity?.name || "我";
+        const other = character?.name || "对方";
+        const items = picked.map(m => ({
+            name: m.role === "user" ? me : m.senderName || other,
+            text: m.mediaType === "chat_record" ? "[聊天记录]" : m.mediaType ? formatRichMediaForHistory(m, me, other) : m.content,
+        }));
+        const title = session.isGroup ? "群聊的聊天记录" : `${me}和${session.alias || other}的聊天记录`;
+        pushChatMessage({
+            sessionId: targetId, role: "user", mediaType: "chat_record",
+            content: `[转发了${title}]\n${items.map(i => `${i.name}：${i.text}`).join("\n")}`,
+            mediaData: { recordTitle: title, recordItems: items },
+        });
+        cancelMultiSelect();
+        if (targetId === session.id) syncMessagesFromStorage();
+        showChatToast("已转发");
+    };
+
     const cancelMultiSelect = useCallback(() => {
         setIsMultiSelectMode(false);
         setSelectedMessageIds(new Set());
@@ -5404,7 +5446,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     } : undefined;
 
     return (
-        <div ref={wrapperRef} className={`session-${session.id} chat-room-wrapper page-shell inset-0 flex flex-col z-20`} style={chatRoomBackgroundStyle} {...(bgLoading ? { "data-loading": "" } : {})} {...(bgImageResolved ? { "data-has-bg-image": "" } : {})} {...(showSettings ? { "data-settings-open": "" } : {})}>
+        <div ref={wrapperRef} className={`session-${session.id} chat-room-wrapper page-shell inset-0 flex flex-col z-20`} data-group={session.isGroup || undefined} {...chatLook(session.id, chatRoomBackgroundStyle)} style={chatRoomBackgroundStyle} {...(bgLoading ? { "data-loading": "" } : {})} {...(bgImageResolved ? { "data-has-bg-image": "" } : {})} {...(showSettings ? { "data-settings-open": "" } : {})}>
             {/* Custom CSS Injection for this session — scoped to prevent leaking */}
             {liveCSS && (
                 <SessionCustomCSS css={liveCSS} scope={`.session-${session.id}`} />
@@ -5420,20 +5462,26 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         <ChevronLeft size={24} strokeWidth={1.5} />
                     </button>
                     <span className="page-title" style={{ position: 'relative' }}>
+                        {!session.isGroup && character?.avatar && <img className="cl-avatar" src={character.avatar} alt="" onClick={() => setShowSettings(true)} />}
+                        <span className="cl-name" role="button" tabIndex={0} onClick={() => setShowSettings(true)}>
                         {offlineMode ? "线下 · " : ""}
                         {session.isGroup
                             ? `${session.groupName || "群聊"}(${(session.participantIds?.length || 0) + (session.isSpectator ? 0 : 1)})`
                             : (session.alias || character?.name || `User_${session.contactId.slice(-4)}`)}
+                        </span>
                         {(isGenerating || isOfflineGenerating) && (
                             <span className="chat-typing-indicator">
                                 {offlineMode ? "线下生成中" : "对方正在输入"}<span className="chat-typing-dots"><i/><i/><i/></span>
                             </span>
                         )}
                     </span>
-                    <span className="page-header-right">
-                        <button className="page-back-btn" type="button" onClick={() => setShowSettings(true)} aria-label="更多">
-                            <MoreHorizontal size={22} strokeWidth={1.5} />
-                        </button>
+                    <span className="page-header-right cl-calls">
+                        {!session.isSpectator && (["voice", "video"] as const).map(type => (
+                            <button key={type} className="page-back-btn" type="button" aria-label={type === "voice" ? "语音通话" : "视频通话"}
+                                onClick={() => { cancelFollowUp(session.id); setShowPlusMenu(false); setCallInitiator("user"); (type === "voice" ? setShowVoiceCall : setShowVideoCall)(true); }}>
+                                {type === "voice" ? <Phone size={20} strokeWidth={1.7} /> : <Video size={21} strokeWidth={1.7} />}
+                            </button>
+                        ))}
                     </span>
                 </div>
             </header>
@@ -6013,7 +6061,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                             {activeMessageId === msg.id && renderBubbleContextMenu(msg)}
                                             <MessageDecor message={msg} />
 
-                                            <MessageBubble
+                                            {renderMsg.mediaType === "chat_record" ? <ChatRecordCard message={renderMsg} /> : <MessageBubble
                                                 msg={renderMsg}
                                                 displayContent={msg.displayProjected ? undefined : bubbleDisplayContent}
                                                 charName={character?.name}
@@ -6033,7 +6081,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                 onMusicPlay={handleMusicCardPlay}
                                                 onActionSelect={(text) => chatTextInputRef.current?.appendText(text)}
                                                 defaultTranslationExpanded={session.collapseBilingualTranslation !== false ? false : true}
-                                            />
+                                            />}
                                             {translations[msg.id] && <div className="ios-translation">{translations[msg.id]}</div>}
                                         </div>
                                         </div>}
@@ -6197,6 +6245,10 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                 : `实际删除 ${multiDeleteTargetIds.length} 条`}
                         </span>
                     </div>
+                    <button type="button" className="chat-multi-select-icon-btn" disabled={selectedMessageIds.size === 0} onClick={() => setShowForwardSheet(true)} aria-label="转发" title="转发">
+                        <Forward size={20} strokeWidth={1.8} />
+                    </button>
+                    {showForwardSheet && <ForwardSheet onPick={forwardSelected} onClose={() => setShowForwardSheet(false)} />}
                     <button
                         type="button"
                         className="chat-multi-select-delete-btn"
