@@ -1,3 +1,5 @@
+import { extractReactions, REACTION_EVENT } from "./chat-reactions";
+import { findCustomStickerByName, resolveCustomStickerUrl } from "./custom-sticker-storage";
 // lib/chat-storage.ts
 
 import {
@@ -102,9 +104,11 @@ export type ChatMessage = {
     isRetracted?: boolean;
     reaction?: string; // 长按菜单的表情回应
     attachedSticker?: { name: string; url: string }; // 附加贴纸
+    aiReaction?: string; // 角色给的表情回应
+    aiSticker?: { name: string; url: string };
     mediaType?: "image" | "audio" | "video"
         | "red_packet" | "transfer" | "location"
-        | "poke" | "sticker" | "quote" | "dice"
+        | "poke" | "sticker" | "quote" | "dice" | "chat_record"
         | "voice_call" | "video_call"
         | "accept_red_packet" | "decline_red_packet" | "accept_transfer" | "decline_transfer"
         | "payment_request" | "accept_payment_request" | "decline_payment_request"
@@ -130,6 +134,8 @@ export type ChatMessage = {
         label?: string;           // 红包留言/转账备注/照片描述/位置名/表情名
         liveVideoRef?: string;    // 实况图的视频部分（IndexedDB id）
         status?: "pending" | "opened" | "received" | "declined" | "paid" | "canceled";  // 红包/转账/代付状态
+        recordTitle?: string;     // 合并转发的聊天记录
+        recordItems?: { name: string; text: string }[];
         quoteMessageId?: string;  // 引用消息 ID
         quotePreview?: string;    // 引用消息预览文本
         quoteRole?: ChatMessageRole; // 引用消息的 role
@@ -322,6 +328,7 @@ export function isSystemInstructionMessage(msg: Pick<ChatMessage, "role" | "medi
 
 export function getChatMessagePreview(msg: ChatMessage): string {
     if (isReadingDiscussMessage(msg)) return "";
+    if (msg.mediaType === "chat_record") return "[聊天记录]";
 
     const userName = (() => { try { return resolveUserIdentity()?.name; } catch { return undefined; } })();
     const toYou = (text: string) => userName ? text.replace(new RegExp(userName, "g"), "你") : text;
@@ -1151,6 +1158,32 @@ export function createToolExecutionId(): string {
     return `toolrun_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/** 剥离回复里的回应指令，并贴到用户最近一条消息上 */
+function applyAiReactions(msg: ChatMessage): ChatMessage {
+    const { content, reaction, sticker } = extractReactions(msg.content);
+    if (!reaction && !sticker) return msg;
+    const target = _messagesCache
+        .filter(m => m.sessionId === msg.sessionId && m.role === "user" && !m.isRetracted)
+        .sort(compareChatMessages)
+        .pop();
+    if (target) {
+        const apply = (patch: Parameters<typeof updateChatMessage>[1]) => {
+            updateChatMessage(target.id, patch);
+            // 延后刷新，避免与调用方追加新消息重复
+            if (typeof window !== "undefined") setTimeout(() => window.dispatchEvent(new Event(REACTION_EVENT)), 0);
+        };
+        if (reaction) apply({ aiReaction: reaction });
+        const characterId = msg.senderCharacterId || loadChatSessions().find(s => s.id === msg.sessionId)?.contactId;
+        const item = sticker && characterId ? findCustomStickerByName(characterId, sticker) : undefined;
+        if (item) {
+            Promise.resolve(item.externalUrl || resolveCustomStickerUrl(item.assetId)).then(url => {
+                if (url) apply({ aiSticker: { name: item.name, url } });
+            });
+        }
+    }
+    return { ...msg, content };
+}
+
 export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "status"> & {
     status?: ChatMessageStatus;
     createdAt?: string;
@@ -1168,6 +1201,8 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
     if (pluginResult.message && typeof pluginResult.message === "object" && pluginResult.message.id === newMsg.id) {
         newMsg = pluginResult.message;
     }
+
+    if (newMsg.role === "assistant") newMsg = applyAiReactions(newMsg);
 
     _messagesCache.push(newMsg);
     dbPutMessage(newMsg);
@@ -1802,7 +1837,7 @@ export async function persistMessageVoiceAudio(
 
 export function updateChatMessage(
     messageId: string,
-    patch: Partial<Pick<ChatMessage, "content" | "mediaType" | "mediaUrl" | "mediaData" | "reaction" | "attachedSticker">>,
+    patch: Partial<Pick<ChatMessage, "content" | "mediaType" | "mediaUrl" | "mediaData" | "reaction" | "attachedSticker" | "aiReaction" | "aiSticker">>,
 ): ChatMessage | null {
     const idx = _messagesCache.findIndex(m => m.id === messageId);
     if (idx === -1) return null;

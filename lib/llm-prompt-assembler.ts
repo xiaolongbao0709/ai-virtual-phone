@@ -1,3 +1,5 @@
+import { getChatPrefs } from "./chat-prefs";
+import { describeReactions, REACTION_PROMPT } from "./chat-reactions";
 // lib/llm-prompt-assembler.ts
 
 import { Character } from "./character-types";
@@ -562,6 +564,9 @@ function pushChronologicalShortTermBlocks(params: {
             imageUrl,
         });
 
+        const reactionNote = describeReactions(msg, resolvedUserName);
+        if (reactionNote) blocks.push({ text: reactionNote, role: "system", depth, order: 1001, marker: `History [${item.historyIndex}] (reaction)`, fromHistory: true });
+
         if (msg.isRetracted) {
             const who = msg.role === "user" ? resolvedUserName : (msg.role === "assistant" ? characterName : "");
             const notice = who ? `${who}撤回了上面这条消息` : "上面这条消息已被撤回";
@@ -1021,6 +1026,8 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
                 fromHistory: true,
                 imageUrl,
             });
+            const reactionNote = describeReactions(msg, resolvedUserName);
+            if (reactionNote) blocks.push({ text: reactionNote, role: "system", depth: distFromBottom, order: 1001, marker: `History [${distFromBottom}] (reaction)`, fromHistory: true });
 
             // Retracted: keep the original message above, then append a system notice
             if (msg.isRetracted) {
@@ -1037,6 +1044,9 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             }
         });
     }
+
+    if (getChatPrefs(history[0]?.sessionId).quoteTranslate) blocks.push({ text: "复述或引用用户说过的话时，自然转换为你当前使用的语言。", role: "system", depth: 0, order: 1003, marker: "Quote translation" });
+    blocks.push({ text: REACTION_PROMPT, role: "system", depth: 0, order: 1002, marker: "Reaction hint" });
 
     // --- Sort: depth descending, then order ascending ---
     blocks.sort((a, b) => {
@@ -2204,7 +2214,10 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 fromHistory: true,
                 imageUrl,
             });
+            const reactionNote = describeReactions(msg, "用户");
+            if (reactionNote) blocks.push({ text: reactionNote, role: "system", depth: distFromBottom, order: 1001, marker: `History [${distFromBottom}] (reaction)`, fromHistory: true });
         });
+        blocks.push({ text: REACTION_PROMPT, role: "system", depth: 0, order: 1002, marker: "Reaction hint" });
     }
 
     // Sort: depth descending, then order ascending
