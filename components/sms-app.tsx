@@ -243,7 +243,7 @@ async function requestReply(c: Character, initiate = false, occasion = "") {
                 replies.push({ ...newMsg(false, "[照片]"), image: await shrink(made.blob), imageDesc: desc });
             } catch (e) {
                 console.warn("[sms] 照片生成失败", e);
-                replies.push(newMsg(false, "（照片没发出来）"));
+                replies.push({ ...newMsg(false, "[照片]"), imageDesc: desc });
             }
         }
         if (signal.aborted) return;
@@ -514,7 +514,12 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                                             onContextMenu={e => { e.preventDefault(); stopPress(); setMenuId(m.id); }}>
                                                             {m.anon && m.me && <small className="sms-anon-tag">匿名</small>}
                                                             {m.subtext && <strong className="chat-classic-subtext">{m.subtext}</strong>}
-                                                            {m.image ? <img className="sms-photo" src={m.image} alt="图片" onClick={() => { if (!picked && !menuId) setViewing(m.image!); }} /> : <span className="whitespace-pre-wrap">{m.text}</span>}
+                                                            {m.image ? <img className="sms-photo" src={m.image} alt="图片" onClick={() => { if (!picked && !menuId) setViewing(m.image!); }} /> : !m.me && m.text === "[照片]" && m.imageDesc ? (
+    <figure style={{ margin: 0, width: 200, maxWidth: "100%", borderRadius: 10, overflow: "hidden", border: "1px solid rgba(128,128,128,.3)" }}>
+        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: 80, background: "rgba(128,128,128,.15)" }}><ImageIcon size={28} aria-hidden /></div>
+        <figcaption style={{ padding: "8px 10px" }}><span className="whitespace-pre-wrap">{m.imageDesc}</span><small style={{ display: "block", marginTop: 4, opacity: 0.6 }}>照片没发出来</small></figcaption>
+    </figure>
+) : <span className="whitespace-pre-wrap">{m.text}</span>}
                                                             <MessageDecor message={asChat(m)} />
                                                         </div>
                                                         {translations[m.id] && <small className="sms-quote">{translations[m.id]}</small>}

@@ -69,6 +69,7 @@ const MDI_PATHS: Record<IconId, string> = {
   qa: mdiHammerWrench,
   mixology: mdiGlassCocktail,
   sms: mdiMessageText,
+  amap: mdiMapMarker,
   vnplay: mdiPlayCircle,
   vnchapters: mdiBookmark,
   moments: mdiCamera,
