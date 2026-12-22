@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpDown, ChevronLeft, LocateFixed, Search, Settings2, X } from "lucide-react";
 import { hydrateKvDb, kvGet, kvSet } from "@/lib/kv-db";
 import { createEngine, hasKey, sdkLoaded, type MapConfig, type MapEngine, type Mode, type Plan, type Poi, type Provider } from "@/lib/map-providers";
 import { loadCharacters } from "@/lib/character-storage";
@@ -9,8 +10,25 @@ import { loadApiConfigs, loadBindingConfig, resolveBinding } from "@/lib/setting
 import { simpleLLMCallPreferStream } from "@/lib/simple-llm-stream";
 
 const STORE = "amap-config";
-const btn: CSSProperties = { padding: "8px 12px", borderRadius: 8, background: "#1677ff", color: "#fff", whiteSpace: "nowrap" };
-const input: CSSProperties = { flex: 1, minWidth: 0, padding: "8px 10px", borderRadius: 8, border: "1px solid #8884", background: "transparent", color: "inherit" };
+const CSS = `
+.am{position:absolute;inset:0;z-index:50;display:flex;flex-direction:column;background:var(--c-bg,#fff);color:var(--c-text,#222);padding-bottom:env(safe-area-inset-bottom)}
+.am button,.am input,.am select{font:inherit;font-size:14px;min-height:40px;border-radius:12px}
+.am button{cursor:pointer;white-space:nowrap}.am button:disabled{opacity:.45}
+.am input,.am select{min-width:0;width:100%;padding:0 12px;border:0;background:#8881;color:inherit}
+.am-head{display:flex;align-items:center;justify-content:space-between;height:var(--page-header-content-height,42px);margin-top:var(--page-header-safe-top,48px);padding:0 8px;flex-shrink:0}
+.am .am-icon{width:44px;height:44px;flex-shrink:0;display:grid;place-items:center}
+.am .am-main{padding:0 16px;background:#1677ff;color:#fff;font-weight:600}
+.am .am-chip{padding:0 12px;background:#8882}.am .am-chip[aria-pressed=true]{background:#1677ff;color:#fff}
+.am-row{display:flex;gap:8px;align-items:center}
+.am-map{position:relative;flex:1;min-height:180px}
+.am-float{position:absolute;z-index:5;background:var(--c-bg,#fff);border-radius:14px;box-shadow:0 2px 12px #0003}
+.am{--lg:color-mix(in srgb,var(--c-bg,#fff) 70%,transparent)}
+.am-head .am-icon,.am-head b,.am .am-float,.am input,.am select,.am .am-sheet{background:var(--lg);border:1px solid #8883;box-shadow:0 7px 24px rgba(53,61,73,.12);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%)}
+.am-head .am-icon{border-radius:50%}.am-head b{padding:8px 16px;border-radius:999px}
+.am .am-float input{border:0;box-shadow:none}.am input,.am select,.am .am-float,.am .am-main,.am .am-chip{border-radius:999px}
+.am .am-main,.am .am-chip[aria-pressed=true]{background:#38acfc}
+.am-sheet{max-height:52%;overflow-y:auto;padding:12px;border-radius:18px 18px 0 0;box-shadow:0 -2px 12px #0002;display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+`;
 
 export function AmapApp({ onClose }: { onClose: () => void }) {
     const [config, setConfig] = useState<MapConfig | null>(null);
@@ -138,71 +156,88 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
         setEditing(false);
     }
 
+    // 返回：先退出密钥页或收起结果，最后才关闭应用
+    function back() {
+        setTip("");
+        if (editing && active && hasKey(active)) { setConfig(active); return setEditing(false); }
+        if (!editing && (list.length || plan)) { setList([]); return setPlan(null); }
+        onClose();
+    }
+
     const field = (label: string, name: "key" | "code" | "gkey", type = "text") => (
-        <label>{label}<input type={type} style={{ ...input, width: "100%" }} value={config![name]} onChange={e => setConfig({ ...config!, [name]: e.target.value })} /></label>
+        <label>{label}<input type={type} value={config![name]} onChange={e => setConfig({ ...config!, [name]: e.target.value })} /></label>
     );
 
     return (
-        <div style={{ position: "absolute", inset: 0, zIndex: 50, display: "flex", flexDirection: "column", overflowY: "auto", background: "var(--c-bg, #fff)", color: "var(--c-text, #222)", paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", padding: 12 }}>
-                <button onClick={onClose}>返回</button>
-                <b>地图</b>
-                <button onClick={() => { setTip(""); setEditing(v => !v); }}>{editing ? "看地图" : "密钥"}</button>
+        <div className="am">
+            <style>{CSS}</style>
+            <div className="am-head">
+                <button type="button" className="am-icon" aria-label="返回" onClick={back}><ChevronLeft size={24} /></button>
+                <b>{editing ? "地图密钥" : "地图"}</b>
+                <button type="button" className="am-icon" aria-label={editing ? "看地图" : "密钥设置"} onClick={() => { setTip(""); setEditing(v => !v); }}>{editing ? <X size={20} /> : <Settings2 size={20} />}</button>
             </div>
-            <div style={{ display: "flex", gap: 8, padding: "0 12px 8px" }}>
-                {([["amap", "高德"], ["google", "谷歌"]] as const).map(([id, name]) => (
-                    <button key={id} aria-pressed={active?.provider === id} style={{ ...btn, flex: 1, ...(active?.provider === id ? {} : { background: "#8882", color: "inherit" }) }} onClick={() => switchTo(id)}>{name}</button>
-                ))}
-            </div>
-            {tip && <div role="status" style={{ padding: "0 12px 8px", fontSize: 13 }}>{tip}</div>}
+            {tip && <div role="status" style={{ padding: "6px 16px", fontSize: 13 }}>{tip}</div>}
             {editing && config ? (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: 12 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 16, overflowY: "auto" }}>
+                    <div className="am-row">
+                        {([["amap", "高德"], ["google", "谷歌"]] as const).map(([id, name]) => (
+                            <button type="button" key={id} className="am-chip" style={{ flex: 1 }} aria-pressed={active?.provider === id} onClick={() => switchTo(id)}>{name}</button>
+                        ))}
+                    </div>
                     {config.provider === "google" ? field("Google Maps API Key", "gkey", "password") : <>{field("Key", "key")}{field("安全密钥", "code", "password")}</>}
-                    <button style={btn} onClick={save}>保存</button>
+                    <button type="button" className="am-main" onClick={save}>保存</button>
                     <p style={{ fontSize: 12, opacity: 0.7 }}>{config.provider === "google"
                         ? "在 Google Cloud Console 开通结算，启用 Maps JavaScript API、Places API (New) 和 Routes API，再创建密钥。"
                         : "在高德开放平台（console.amap.com）创建“Web端(JS API)”类型的 Key，会同时得到安全密钥。"}</p>
                 </div>
             ) : (
                 <>
-                    <div style={{ display: "flex", gap: 8, padding: "0 12px 8px" }}>
-                        <input style={input} placeholder="搜索地点" value={word} onChange={e => setWord(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) search(); }} />
-                        <button style={btn} onClick={search}>搜索</button>
-                        <button style={btn} onClick={locate}>定位</button>
-                    </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "0 12px 8px" }}>
-                        <input style={input} aria-label="出发点" placeholder="出发点（不填就是我的位置）" value={from} onChange={e => setFrom(e.target.value)} />
-                        <input style={input} aria-label="目的地" placeholder="目的地" value={to} onChange={e => setTo(e.target.value)} />
-                        <div style={{ display: "flex", gap: 8 }}>
-                            <select style={input} aria-label="出行方式" value={mode} onChange={e => setMode(e.target.value as Mode)}>
-                                <option value="drive">驾车</option><option value="transit">公交</option><option value="ride">骑行</option><option value="walk">步行</option>
-                            </select>
-                            <select style={input} aria-label="请谁规划" value={who} onChange={e => setWho(e.target.value)}>
-                                <option value="">只看路线</option>
-                                {people.map(c => <option key={c.id} value={c.id}>请{c.name}规划</option>)}
-                            </select>
-                            <button style={{ ...btn, opacity: busy ? 0.5 : 1 }} disabled={busy} onClick={() => void makePlan()}>规划路线</button>
+                    <div className="am-map">
+                        <div ref={box} style={{ position: "absolute", inset: 0 }} />
+                        <div className="am-float am-row" style={{ top: 10, left: 12, right: 12, padding: 4 }}>
+                            <input style={{ background: "transparent" }} placeholder="搜索地点" value={word} onChange={e => setWord(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) search(); }} />
+                            <button type="button" className="am-icon" aria-label="搜索" onClick={search}><Search size={19} /></button>
                         </div>
+                        <button type="button" className="am-float am-icon" style={{ right: 12, bottom: 28 }} aria-label="定位到我" onClick={locate}><LocateFixed size={20} /></button>
                     </div>
-                    <div ref={box} style={{ flex: "1 0 200px" }} />
-                    {plan && (
-                        <div style={{ maxHeight: "30%", overflowY: "auto", padding: "8px 12px", fontSize: 14 }}>
-                            <b>{plan.title}</b><div>{plan.summary}</div>
-                            {plan.say && <p className="whitespace-pre-wrap">{plan.say}</p>}
-                            <ol style={{ paddingLeft: 20, listStyle: "decimal" }}>{plan.steps.map((x, i) => <li key={i}>{x}</li>)}</ol>
-                        </div>
-                    )}
-                    {list.length > 0 && (
-                        <div style={{ maxHeight: "35%", overflowY: "auto" }}>
-                            {list.map(p => (
-                                <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "8px 12px", borderBottom: "1px solid #8883" }}>
-                                    <button style={{ flex: 1, textAlign: "left" }} onClick={() => engine.current?.show(p)}>{p.name}<br /><small style={{ opacity: 0.6 }}>{p.address}</small></button>
-                                    <button style={btn} onClick={() => setFrom(p.name)}>从这出发</button>
-                                    <button style={btn} onClick={() => setTo(p.name)}>去这里</button>
+                    <div className="am-sheet">
+                        {list.length > 0 ? list.map(p => (
+                            <div key={p.id} className="am-row" style={{ borderBottom: "1px solid #8882" }}>
+                                <button type="button" style={{ flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "normal" }} onClick={() => engine.current?.show(p)}>{p.name}<br /><small style={{ opacity: 0.6 }}>{p.address}</small></button>
+                                <button type="button" className="am-chip" onClick={() => { setFrom(p.name); setList([]); }}>从这出发</button>
+                                <button type="button" className="am-main" onClick={() => { setTo(p.name); setList([]); }}>去这里</button>
+                            </div>
+                        )) : (
+                            <>
+                                <div className="am-row">
+                                    <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8 }}>
+                                        <input aria-label="出发点" placeholder="出发点（不填就是我的位置）" value={from} onChange={e => setFrom(e.target.value)} />
+                                        <input aria-label="目的地" placeholder="目的地" value={to} onChange={e => setTo(e.target.value)} />
+                                    </div>
+                                    <button type="button" className="am-icon" aria-label="交换起终点" onClick={() => { setFrom(to); setTo(from); }}><ArrowUpDown size={19} /></button>
                                 </div>
-                            ))}
-                        </div>
-                    )}
+                                <div className="am-row">
+                                    {([["drive", "驾车"], ["transit", "公交"], ["ride", "骑行"], ["walk", "步行"]] as const).map(([id, name]) => (
+                                        <button type="button" key={id} className="am-chip" style={{ flex: 1 }} aria-pressed={mode === id} onClick={() => setMode(id)}>{name}</button>
+                                    ))}
+                                </div>
+                                <div className="am-row">
+                                    <select aria-label="请谁规划" value={who} onChange={e => setWho(e.target.value)}>
+                                        <option value="">只看路线</option>
+                                        {people.map(c => <option key={c.id} value={c.id}>请{c.name}规划</option>)}
+                                    </select>
+                                    <button type="button" className="am-main" disabled={busy} onClick={() => void makePlan()}>规划路线</button>
+                                </div>
+                                {plan && (
+                                    <div style={{ fontSize: 14 }}>
+                                        <b>{plan.title}</b><div>{plan.summary}</div>
+                                        {plan.say && <p className="whitespace-pre-wrap">{plan.say}</p>}
+                                        <ol style={{ paddingLeft: 20, listStyle: "decimal" }}>{plan.steps.map((x, i) => <li key={i}>{x}</li>)}</ol>
+                                    </div>
+                                )}
+                            </>
+                        )}
+                    </div>
                 </>
             )}
         </div>
