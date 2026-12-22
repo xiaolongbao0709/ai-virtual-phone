@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Camera, Check, ChevronDown, ChevronLeft, Clock, Grid3x3, Heart, Images, Layers, Search, SlidersHorizontal, Star, Tag, FolderX, Users, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Camera, Check, ChevronDown, ChevronLeft, Clock, Grid3x3, Heart, Images, Layers, Search, SlidersHorizontal, Star, Tag, FolderX, Users, Plus, Trash2, ChevronRight, Download } from "lucide-react";
 
 type Photo = { id: string; blob: Blob; added: number; shot: number; fav?: boolean; edited?: boolean; rating?: number; tags: string[]; url?: string };
 
@@ -59,6 +59,11 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
     const [wall, setWall] = useState(0);
     const [tip, setTip] = useState("");
 
+    const [picked, setPicked] = useState<string[] | null>(null); // 非 null 即多选模式
+    const [confirmDel, setConfirmDel] = useState("");
+    const [keyword, setKeyword] = useState("");
+    const touchX = useRef(0);
+
     useEffect(() => {
         store<Photo[]>("readonly", s => s.getAll())
             .then(all => setPhotos(all.map(p => ({ ...p, url: URL.createObjectURL(p.blob) }))))
@@ -82,8 +87,27 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
     const view = photos.find(p => p.id === viewId);
     const gray = (p: Photo) => ({ filter: p.tags.includes("黑白") ? "grayscale(1)" : "none" });
 
+    const index = shown.findIndex(p => p.id === viewId);
+    function step(d: number) {
+        const next = shown[index + d];
+        if (next) { setViewId(next.id); setConfirmDel(""); setKeyword(""); }
+    }
+    function remove(ids: string[]) {
+        setPhotos(l => l.filter(x => { if (!ids.includes(x.id)) return true; URL.revokeObjectURL(x.url!); return false; }));
+        ids.forEach(id => store("readwrite", s => s.delete(id)).catch(() => setTip("删除失败")));
+        setConfirmDel("");
+    }
+    function addTag(list: Photo[]) {
+        const t = keyword.trim();
+        if (!t) return;
+        list.forEach(p => put({ ...p, tags: [...new Set([...p.tags, t])] }));
+        setKeyword("");
+    }
+    const chosen = photos.filter(p => picked?.includes(p.id));
+
     function back() {
-        if (viewId) return setViewId("");
+        if (viewId) { setConfirmDel(""); return setViewId(""); }
+        if (picked) { setConfirmDel(""); return setPicked(null); }
         if (menu) return setMenu("");
         onClose();
     }
@@ -95,6 +119,7 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
                 <button type="button" className="pill glass" aria-label="返回" onClick={back}><ChevronLeft size={24} /></button>
                 {!view && <div style={{ display: "flex", gap: 8 }}>
                     <label className="pill glass" aria-label="导入照片" style={{ cursor: "pointer" }}><Plus size={22} /><input type="file" accept="image/*" multiple hidden onChange={e => { add(e.target.files); e.target.value = ""; }} /></label>
+                    <button type="button" className="pill glass" onClick={() => { setPicked(picked ? null : []); setTab("lib"); setConfirmDel(""); }}>{picked ? "取消" : "选择"}</button>
                     <button type="button" className="pill glass" onClick={() => setMenu(menu ? "" : "filter")}>筛选</button>
                 </div>}
             </div>
@@ -103,7 +128,7 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
                 {tip && <p role="status" style={{ textAlign: "center" }}>{tip}</p>}
                 {!shown.length && <p style={{ textAlign: "center", opacity: 0.5, marginTop: 80 }}>{filter === "shared" ? "还没有别人分享的照片" : photos.length ? "没有符合条件的照片" : "点右上角 + 导入照片"}</p>}
                 {tab === "lib" ? (
-                    <div className="ph-grid">{shown.map(p => <button type="button" key={p.id} aria-label="查看照片" onClick={() => setViewId(p.id)}><img src={p.url} alt="" style={gray(p)} /></button>)}</div>
+                    <div className="ph-grid">{shown.map(p => <button type="button" key={p.id} aria-label={picked ? "选择照片" : "查看照片"} aria-pressed={picked?.includes(p.id)} style={{ position: "relative" }} onClick={() => picked ? setPicked(picked.includes(p.id) ? picked.filter(x => x !== p.id) : [...picked, p.id]) : setViewId(p.id)}><img src={p.url} alt="" style={{ ...gray(p), opacity: picked?.includes(p.id) ? 0.6 : 1 }} />{picked?.includes(p.id) && <Check size={18} style={{ position: "absolute", right: 4, bottom: 4, background: "#007aff", color: "#fff", borderRadius: 99 }} />}</button>)}</div>
                 ) : shown.length > 0 && (
                     <>
                         <button type="button" className="pill glass" style={{ marginLeft: 16 }} onClick={() => setMenu("wall")}>样式：{WALLS[wall]} <ChevronDown size={16} /></button>
@@ -134,7 +159,13 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
                 </div>
             )}
 
-            {!view && <div className="ph-bottom">
+            {picked && !view && <div className="ph-bottom" style={{ justifyContent: "center", gap: 8, flexWrap: "wrap" }}>
+                <input className="pill glass" style={{ width: 130, color: "inherit", border: 0 }} placeholder="加入相簿/关键词" value={keyword} onChange={e => setKeyword(e.target.value)} />
+                <button type="button" className="pill glass" disabled={!chosen.length || !keyword.trim()} onClick={() => { addTag(chosen); setPicked(null); }}>添加</button>
+                <button type="button" className="pill glass" disabled={!chosen.length} onClick={() => { if (confirmDel !== "batch") return setConfirmDel("batch"); remove(picked); setPicked(null); }}>{confirmDel === "batch" ? `确认删除 ${chosen.length} 张` : <Trash2 size={20} />}</button>
+            </div>}
+
+            {!view && !picked && <div className="ph-bottom">
                 <div className="glass" style={{ display: "flex", borderRadius: 999, padding: 4 }}>
                     {([["lib", "图库", Images], ["sets", "精选集", Layers]] as const).map(([id, name, Icon]) => <button type="button" key={id} className={`tab ${tab === id ? "on" : ""}`} onClick={() => setTab(id)}><Icon size={24} />{name}</button>)}
                 </div>
@@ -144,13 +175,25 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
             </div>}
 
             {view && (
-                <div style={{ position: "absolute", inset: 0, zIndex: 3, background: "var(--c-bg,#fff)", display: "flex", flexDirection: "column", justifyContent: "center" }}>
-                    <img src={view.url} alt="" style={{ ...gray(view), objectFit: "contain", maxHeight: "65%" }} />
+                <div style={{ position: "absolute", inset: 0, zIndex: 3, background: "var(--c-bg,#fff)", display: "flex", flexDirection: "column", justifyContent: "center" }}
+                    onTouchStart={e => { touchX.current = e.touches[0].clientX; }}
+                    onTouchEnd={e => { const d = e.changedTouches[0].clientX - touchX.current; if (Math.abs(d) > 60) step(d < 0 ? 1 : -1); }}>
+                    <img src={view.url} alt="" style={{ ...gray(view), objectFit: "contain", maxHeight: "55%" }} />
+                    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 12, marginTop: 12 }}>
+                        <button type="button" className="pill" aria-label="上一张" disabled={index <= 0} style={{ opacity: index <= 0 ? 0.3 : 1 }} onClick={() => step(-1)}><ChevronLeft size={20} /></button>
+                        <small>{new Date(view.shot).toLocaleDateString("zh-CN")}　{index + 1}/{shown.length}</small>
+                        <button type="button" className="pill" aria-label="下一张" disabled={index >= shown.length - 1} style={{ opacity: index >= shown.length - 1 ? 0.3 : 1 }} onClick={() => step(1)}><ChevronRight size={20} /></button>
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 6, padding: "0 16px" }}>
+                        {view.tags.map(t => <button type="button" key={t} className="pill glass" aria-label={`移除关键词${t}`} onClick={() => put({ ...view, tags: view.tags.filter(x => x !== t) })}>{t} ×</button>)}
+                        <input className="pill glass" style={{ width: 140, border: 0, color: "inherit" }} placeholder="添加关键词" value={keyword} onChange={e => setKeyword(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) addTag([view]); }} />
+                    </div>
                     <div className="ph-bottom" style={{ justifyContent: "center", gap: 8 }}>
                         <button type="button" className="pill glass" aria-label="收藏" onClick={() => put({ ...view, fav: !view.fav })}><Heart size={20} fill={view.fav ? "currentColor" : "none"} /></button>
                         <button type="button" className="pill glass" onClick={() => put({ ...view, edited: true, tags: view.tags.includes("黑白") ? view.tags.filter(t => t !== "黑白") : [...view.tags, "黑白"] })}>黑白</button>
                         <button type="button" className="pill glass" aria-label="评分" onClick={() => put({ ...view, rating: ((view.rating || 0) + 1) % 6 })}><Star size={18} />{view.rating || ""}</button>
-                        <button type="button" className="pill glass" aria-label="删除" onClick={() => { if (tip !== view.id) return setTip(view.id); setPhotos(l => l.filter(x => x.id !== view.id)); setViewId(""); setTip(""); void store("readwrite", s => s.delete(view.id)); }}>{tip === view.id ? "确认删除" : <Trash2 size={20} />}</button>
+                        <a className="pill glass" aria-label="保存到本机" href={view.url} download={`photo-${view.shot}.${view.blob.type.split("/")[1] || "jpg"}`}><Download size={20} /></a>
+                        <button type="button" className="pill glass" aria-label="删除" onClick={() => { if (confirmDel !== view.id) return setConfirmDel(view.id); const next = shown[index + 1] || shown[index - 1]; remove([view.id]); setViewId(next?.id || ""); }}>{confirmDel === view.id ? "确认删除" : <Trash2 size={20} />}</button>
                     </div>
                 </div>
             )}
