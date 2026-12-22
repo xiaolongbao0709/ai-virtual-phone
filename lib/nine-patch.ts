@@ -1,10 +1,18 @@
-import { kvGet } from "@/lib/kv-db";
+import { kvGet, kvSet } from "@/lib/kv-db";
 
 export const BUBBLE_STORE = "beautify-bubbles";
 export type Side = "assistant" | "user";
 export type Box = [number, number, number, number]; // 上 右 下 左
 export type Bubble = { src: string; w: number; h: number; slice: Box; pad: Box; scale: number; color: string; font: number };
 export type Bubbles = Partial<Record<Side, Bubble>>;
+
+export type BubblePreset = { id: string; name: string; bubble: Bubble };
+const PRESET_STORE = "beautify-bubble-presets";
+
+export function loadPresets(): BubblePreset[] {
+    try { const list = JSON.parse(kvGet(PRESET_STORE) || "[]"); return Array.isArray(list) ? list : []; } catch { return []; }
+}
+export function savePresets(list: BubblePreset[]) { kvSet(PRESET_STORE, JSON.stringify(list)); }
 
 export function loadBubbles(): Bubbles {
     try { return JSON.parse(kvGet(BUBBLE_STORE) || "{}"); } catch { return {}; }
