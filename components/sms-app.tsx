@@ -12,13 +12,16 @@ import type { ChatMessage } from "@/lib/chat-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "@/lib/memory-service";
 import { loadMemoryConfig, saveMemoryEntry } from "@/lib/memory-storage";
 import { formatCoreMemories, formatLongTermMemories } from "@/lib/memory-injector";
+import { loadChatSessions, loadChatMessages } from "@/lib/chat-storage";
+import { getBlockState, setBlock, UNBLOCK_TAG } from "@/lib/chat-block";
+import { sendBrowserNotification } from "@/lib/browser-notification";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import { IosMessageMenu, MessageDecor } from "@/components/chat/ios-message-menu";
 import "@/components/chat/chat-classic.css";
 
 type Sticker = { name: string; url: string };
 type Msg = { id: string; me: boolean; text: string; at: number; reaction?: string; attachedSticker?: Sticker; quote?: string; retracted?: boolean; image?: string };
-type Thread = { messages: Msg[]; unread: number; error?: string; background?: string; summarizedAt?: number };
+type Thread = { messages: Msg[]; unread: number; error?: string; background?: string; summarizedAt?: number; harassAt?: number; harassCount?: number };
 type Store = Record<string, Thread>;
 
 const KEY = "sms_threads_v1";
@@ -89,11 +92,28 @@ async function summarize(c: Character, user: string, config: Parameters<typeof s
     }
 }
 
-async function requestReply(c: Character) {
+// 拉黑相关的短信设定，附带聊天软件里最近的对话
+function blockContext(c: Character, user: string) {
+    const session = loadChatSessions().find(s => !s.isGroup && s.contactId === c.id);
+    if (!session) return "";
+    const { byUser, byCharacter } = getBlockState(session.id);
+    if (!byUser && !byCharacter) return "";
+    const log = loadChatMessages(session.id)
+        .filter(m => (m.role === "user" || m.role === "assistant") && m.content)
+        .slice(-12)
+        .map(m => `${m.role === "user" ? user : c.name}：${m.content.slice(0, 200)}`)
+        .join("\n");
+    const state = byUser
+        ? `${user}在聊天软件里把你拉黑了，你只能发短信找对方。按你的性格表现情绪：追问、纠缠、阴阳怪气、连环轰炸、挽回或嘴硬都可以。`
+        : `你在聊天软件里把${user}拉黑了，对方只能发短信来烦你。按你的性格决定冷淡、回怼还是心软。如果决定解除拉黑，单独一行输出 ${UNBLOCK_TAG}。`;
+    return [state, log && `拉黑前的聊天记录：\n${log}`].filter(Boolean).join("\n");
+}
+
+async function requestReply(c: Character, initiate = false) {
     if (pending.has(c.id)) return;
     const history = read()[c.id]?.messages ?? [];
     const last = history[history.length - 1];
-    if (!last?.me) return;
+    if (!initiate && !last?.me) return;
     pending.add(c.id);
     patch(c.id, t => ({ ...t, error: undefined }));
     try {
@@ -102,20 +122,28 @@ async function requestReply(c: Character) {
         if (!config) throw new Error("还没有绑定 API，请到 设置 → 绑定管理 里配置");
         const user = resolveUserIdentity(c.id, "sms")?.name || "用户";
         const system = `你是${c.name}，正在用手机短信和${user}聊天。\n人设：${c.persona}\n像真人发短信那样回复：口语、简短，1到3条，每条单独一行。不要旁白、动作描写和名字前缀。`;
+        const block = blockContext(c, user);
         const world = worldInfo(slot.worldBookIds ?? [], history.slice(-6).map(m => m.text).join("\n"));
         const memory = await memories(c.id, history.slice(-6).map(m => m.text).join("\n"));
         const res = await simpleLLMCallPreferStream(config, [
-            { role: "system", content: [system, world && `世界设定：\n${world}`, memory && `你记得的事：\n${memory}`].filter(Boolean).join("\n") },
+            { role: "system", content: [system, block, world && `世界设定：\n${world}`, memory && `你记得的事：\n${memory}`].filter(Boolean).join("\n") },
             ...history.filter(m => !m.retracted).slice(-30).map(m => ({
                 role: m.me ? "user" as const : "assistant" as const,
                 content: (m.quote ? `（引用：${m.quote}）` : "") + m.text + (m.reaction ? `（我对这条回应了${m.reaction}）` : "") + (m.attachedSticker ? `（我在这条上贴了贴纸：${m.attachedSticker.name}）` : ""),
             })),
+            ...(initiate ? [{ role: "user" as const, content: "（系统提示，不是对方发的短信）现在由你主动给对方发短信，不要重复之前发过的话。" }] : []),
         ], { label: c.name });
-        const lines = (res.content || "").split("\n").map(s => s.trim()).filter(Boolean);
+        let lines = (res.content || "").split("\n").map(s => s.trim()).filter(Boolean);
         if (!lines.length) throw new Error(res.error || "对方没有回复");
+        if (lines.some(l => l.includes(UNBLOCK_TAG))) {
+            const session = loadChatSessions().find(s => !s.isGroup && s.contactId === c.id);
+            if (session && getBlockState(session.id).byCharacter) setBlock(session.id, "character", false, `${c.name}解除了对你的拉黑`);
+            lines = lines.map(l => l.split(UNBLOCK_TAG).join("").trim()).filter(Boolean);
+        }
         // 会话在等待期间被删除时，不再写回
         if (read()[c.id]) patch(c.id, t => ({ ...t, messages: [...t.messages, ...lines.map(l => newMsg(false, l))], unread: openId === c.id ? 0 : t.unread + lines.length }));
         pending.delete(c.id);
+        if (initiate && lines.length) sendBrowserNotification(c.name, { body: lines[0] });
         void summarize(c, user, config);
         window.dispatchEvent(new Event(EVENT));
         // 等待期间又发了新消息：挪到回复之后，接着回
@@ -128,6 +156,37 @@ async function requestReply(c: Character) {
         pending.delete(c.id);
         if (read()[c.id]) patch(c.id, t => ({ ...t, error: e instanceof Error ? e.message : String(e) }));
     }
+}
+
+const MAX_UNANSWERED = 3; // 用户一直不回时最多主动轰炸几轮
+
+/** 挂在主界面：被用户拉黑的角色会主动发短信 */
+export function BlockedSmsScheduler() {
+    useEffect(() => {
+        const tick = async () => {
+            await hydrateKvDb();
+            const characters = loadCharacters();
+            for (const session of loadChatSessions()) {
+                const c = !session.isGroup && characters.find(item => item.id === session.contactId);
+                if (!c) continue;
+                const thread = read()[c.id];
+                if (!getBlockState(session.id).byUser) {
+                    if (thread?.harassAt) patch(c.id, t => ({ ...t, harassAt: undefined, harassCount: 0 }));
+                    continue;
+                }
+                const count = thread?.harassCount ?? 0;
+                if (!thread?.harassAt) patch(c.id, t => ({ ...t, harassAt: Date.now() + 15_000 }));
+                else if (Date.now() >= thread.harassAt && count < MAX_UNANSWERED && !pending.has(c.id)) {
+                    // 下一轮随机 3～10 分钟后
+                    patch(c.id, t => ({ ...t, harassCount: count + 1, harassAt: Date.now() + (3 + Math.random() * 7) * 60_000 }));
+                    void requestReply(c, true);
+                }
+            }
+        };
+        const timer = window.setInterval(() => void tick(), 10_000);
+        return () => window.clearInterval(timer);
+    }, []);
+    return null;
 }
 
 const clock = (at: number) => new Date(at).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -186,6 +245,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
             patch(active.id, t => ({ ...t, messages: t.messages.map(m => m.id === editing ? { ...m, text } : m) }));
         } else {
             patch(active.id, t => ({ ...t, error: undefined, messages: [...t.messages, { ...newMsg(true, text), quote: quote ?? undefined }] }));
+            patch(active.id, t => ({ ...t, harassCount: 0 }));
             void requestReply(active);
         }
         setDraft(""); setQuote(null); setEditing(null);
@@ -281,14 +341,14 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                 ) : (
                                     <div className="chat-classic-row relative">
                                         {plus && (
-                                            <div className="chat-plus-menu" onClick={() => setPlus(false)}>
+                                            <div className="cc-vmenu" onClick={() => setPlus(false)}>
                                                 {([
                                                     ["照片", <ImageIcon key="i" />, () => photo.current?.click()],
                                                     ["相机", <Camera key="c" />, () => camera.current?.click()],
                                                     ["聊天背景", <Wallpaper key="w" />, () => wall.current?.click()],
                                                     ...(thread?.background ? [["移除背景", <X key="x" />, () => patch(active.id, t => ({ ...t, background: undefined }))] as const] : []),
                                                 ] as const).map(([label, icon, run]) => (
-                                                    <button key={label} type="button" className="chat-plus-menu-item flex items-center" onClick={run}><span className="chat-plus-icon-box">{icon}</span><span>{label}</span></button>
+                                                    <button key={label} type="button" className="cc-vmenu-item flex items-center" onClick={run}><span className="cc-vmenu-icon">{icon}</span><span>{label}</span></button>
                                                 ))}
                                             </div>
                                         )}
