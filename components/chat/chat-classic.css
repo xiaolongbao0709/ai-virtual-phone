@@ -143,3 +143,7 @@
 .chat-img-stack-card div, .chat-img-stack-card img { width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; margin: 0 !important; }
 .chat-img-stack-card img { object-fit: cover; -webkit-user-drag: none; -webkit-touch-callout: none; }
 .chat-img-stack-count { border: 0; background: none; color: #8e8e93; font-size: calc(11px*var(--app-text-scale,1)); }
+
+/* 引用框比正文宽时，气泡仍按自己的文字收缩，不跟着拉长 */
+.chat-classic .chat-classic-reply ~ [data-msg-id]:not(.chat-bubble-media) { width: fit-content; align-self: flex-start; }
+.chat-classic .chat-msg-wrapper[data-role="user"] .chat-classic-reply ~ [data-msg-id]:not(.chat-bubble-media) { align-self: flex-end; margin-left: auto; }
