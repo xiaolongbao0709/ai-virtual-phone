@@ -314,6 +314,8 @@ export type BindingConfig = {
     embeddingApiConfigId?: string;
     /** Auxiliary API: used by the mascot assistant (global, not per-character) */
     mascotApiConfigId?: string;
+    /** Auxiliary API: 单独的识图模型 */
+    visionApiConfigId?: string;
     /** Auxiliary API: used by the QA workshop agent (global, not per-character) */
     qaApiConfigId?: string;
     /** Auxiliary API: used to translate reasoning/chain-of-thought text (global, not per-character) */

@@ -37,6 +37,7 @@ import {
 import { assemblePromptPayload, applyOutputRegex, type LLMMessage, type LLMContentPart } from "./llm-prompt-assembler";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { prepareAvatarPick } from "./chat-avatar-pick";
+import { describeUserImages, resolveVisionConfig } from "./chat-vision";
 import { getStatusRegionConfig, resolveStatusRegionSection, resolveStatusRegionExampleLine, resolveStatusRegionComposition, resolveStatusRegionFullExample } from "./chat-status-region";
 import {
     buildProviderDebugMessages,
@@ -1900,6 +1901,12 @@ export async function buildChatPromptMessages(
         session.visionImagePromptLimit,
     );
 
+    const visionConfig = resolveVisionConfig();
+    if (visionConfig) {
+        await describeUserImages(promptHistory, resolveCompressedImageDataUrl,
+            messages => sendLLMRequest(visionConfig, null, messages, []));
+    }
+
     if (config.enableImageRecognition) {
         for (const msg of promptHistory) {
             await prepareVisionPromptImageMessage(msg);
@@ -2563,7 +2570,7 @@ async function generateChatCompletionCore(
 ): Promise<ChatCompletionResult> {
     const { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled } = await buildChatPromptMessages(session, history, options);
     const requestAppTags = mergeAppTags(options?.appTags, options?.promptProfile?.appTags, options?.appId ?? "chat");
-    const avatarPickHint = !session.isGroup && (options?.appId ?? "chat") === "chat" && config.enableImageRecognition
+    const avatarPickHint = !session.isGroup && (options?.appId ?? "chat") === "chat" && (config.enableImageRecognition || resolveVisionConfig())
         ? prepareAvatarPick(session.contactId, history)
         : null;
 
