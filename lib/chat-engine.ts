@@ -36,6 +36,7 @@ import {
 } from "./settings-storage";
 import { assemblePromptPayload, applyOutputRegex, type LLMMessage, type LLMContentPart } from "./llm-prompt-assembler";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
+import { prepareAvatarPick } from "./chat-avatar-pick";
 import { getStatusRegionConfig, resolveStatusRegionSection, resolveStatusRegionExampleLine, resolveStatusRegionComposition, resolveStatusRegionFullExample } from "./chat-status-region";
 import {
     buildProviderDebugMessages,
@@ -2562,6 +2563,9 @@ async function generateChatCompletionCore(
 ): Promise<ChatCompletionResult> {
     const { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled } = await buildChatPromptMessages(session, history, options);
     const requestAppTags = mergeAppTags(options?.appTags, options?.promptProfile?.appTags, options?.appId ?? "chat");
+    const avatarPickHint = !session.isGroup && (options?.appId ?? "chat") === "chat" && config.enableImageRecognition
+        ? prepareAvatarPick(session.contactId, history)
+        : null;
 
     // 追问有自己的排期时兜底（followup:key），这里只为普通回复生成挂单。
     // 不 await：挂单失败或慢都不拖累本地生成；生成先结束则通过 closed 标记补撤销。
@@ -2606,6 +2610,9 @@ async function generateChatCompletionCore(
             else bailoutRef.current = handle;
         }).catch(() => undefined);
     }
+
+    // 放在离线兜底快照之后：服务端接管生成时换不了本地头像
+    if (avatarPickHint) llmMessages.push({ role: "system", content: avatarPickHint });
 
     if (toolsEnabled && nativeToolProtocolForConfig(config) && getEnabledTools(options?.appId ?? "chat").length > 0) {
         return generateNativeChatCompletion({
