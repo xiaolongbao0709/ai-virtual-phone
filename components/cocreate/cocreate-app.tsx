@@ -2590,7 +2590,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
               aria-label={isGenerating ? "停止生成" : "发送"}
               title={isGenerating ? "停止生成" : undefined}
             >
-              {isGenerating ? <Square size={14} fill="currentColor" /> : <Send size={16} />}
+              {isGenerating ? <Square size={11} fill="currentColor" strokeWidth={0} /> : <Send size={16} />}
             </button>
           </div>
         </footer>
