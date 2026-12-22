@@ -1,5 +1,6 @@
 "use client";
 
+import { ChatRecordCard } from "./chat-record";
 import { RouteBubble } from "./route-card";
 import { LivePhoto } from "./live-photo";
 import { useState, useEffect, useCallback, useRef, useMemo, memo } from "react";
@@ -116,6 +117,8 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
             return <StickerBubble msg={msg} characterId={characterId} />;
         case "dice":
             return <DiceBubble msg={msg} />;
+        case "chat_record":
+            return <ChatRecordCard message={msg} />;
         case "quote":
             return <QuoteBubble msg={msg} displayContent={displayContent} defaultTranslationExpanded={defaultTranslationExpanded} />;
         case "music_share":

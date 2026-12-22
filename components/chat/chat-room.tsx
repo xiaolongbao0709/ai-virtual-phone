@@ -3,7 +3,8 @@
 import { chatBubbleCSS } from "@/lib/nine-patch";
 import { RouteModal, routeText } from "./route-card";
 import { forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChatSession, ChatMessage, CHAT_APP_SETTINGS_UPDATED_EVENT, CHAT_INITIAL_VISIBLE_MESSAGE_COUNT, CHAT_LOAD_MORE_MESSAGE_COUNT, CHAT_REQUEST_REPLY_EVENT, loadChatAppSettings, loadChatMessages, loadChatContacts, loadChatSessions, saveChatSessions, pushChatMessage, updateChatMessage, deleteChatMessage, deleteChatMessagesFrom, deleteChatMessagesByIds, retractChatMessage, editChatMessage, updateMessageMediaData, replaceResponseBatchWithParts, replaceGroupResponseRound, isReadingDiscussMessage, isSystemInstructionMessage, createResponseBatchId, createResponseRoundId, getLatestStateValues, getLatestCharacterStateValues, compareChatMessages, isSessionStreamingEnabled } from "@/lib/chat-storage";
+import { ChatSession, ChatMessage, CHAT_APP_SETTINGS_UPDATED_EVENT, CHAT_INITIAL_VISIBLE_MESSAGE_COUNT, CHAT_LOAD_MORE_MESSAGE_COUNT, CHAT_REQUEST_REPLY_EVENT, loadChatAppSettings, loadChatMessages, loadChatContacts, loadChatSessions, saveChatSessions, pushChatMessage, updateChatMessage, deleteChatMessage, deleteChatMessagesFrom, deleteChatMessagesByIds, retractChatMessage, editChatMessage, updateMessageMediaData, replaceResponseBatchWithParts, replaceGroupResponseRound, isReadingDiscussMessage, isSystemInstructionMessage, createResponseBatchId, createResponseRoundId, getLatestStateValues, getLatestCharacterStateValues, compareChatMessages, isSessionStreamingEnabled, getChatMessagePreview } from "@/lib/chat-storage";
+import { REACTION_EVENT } from "@/lib/chat-reactions";
 import { cleanStreamText, splitStreamPreviewSegments, stripLiteralTexts, stripXmlTagBlocks } from "@/lib/stream-preview";
 import type { StateValue } from "@/lib/chat-storage";
 import { parseStateValues, mergeStateValues } from "@/lib/state-value-parser";
@@ -4954,6 +4955,34 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const [iosTranslations, setIosTranslations] = useState<Record<string, string>>({});
     const [selectingText, setSelectingText] = useState<string | null>(null);
 
+    // 角色的回应是贴到已有消息上的，收到事件后把它同步到界面
+    useEffect(() => {
+        const sync = () => {
+            const stored = new Map(loadChatMessages(session.id).map(m => [m.id, m]));
+            setMessages(prev => prev.map(m => {
+                const s = stored.get(m.id);
+                return s ? { ...m, aiReaction: s.aiReaction, aiSticker: s.aiSticker, aiReactionBy: s.aiReactionBy, aiStickerBy: s.aiStickerBy } : m;
+            }));
+        };
+        window.addEventListener(REACTION_EVENT, sync);
+        return () => window.removeEventListener(REACTION_EVENT, sync);
+    }, [session.id]);
+
+    /** 表情回应、贴纸、关系修改的系统小字（按消息现有状态生成，取消回应后自动消失） */
+    const decorNotices = (m: ChatMessage): string[] => {
+        if (m.isRetracted) return m.relationNotices || [];
+        const preview = getChatMessagePreview(m);
+        const quoted = `“${preview.length > 12 ? `${preview.slice(0, 12)}…` : preview}”`;
+        const who = (id?: string) => (session.isGroup ? (id && groupCharMap.get(id)?.name) || "群成员" : character?.name || "对方");
+        return [
+            m.reaction && `你对${quoted}回应了 ${m.reaction}`,
+            m.attachedSticker && `你在${quoted}上贴了贴纸「${m.attachedSticker.name}」`,
+            m.aiReaction && `${who(m.aiReactionBy)}对${quoted}回应了 ${m.aiReaction}`,
+            m.aiSticker && `${who(m.aiStickerBy)}在${quoted}上贴了贴纸「${m.aiSticker.name}」`,
+            ...(m.relationNotices || []),
+        ].filter(Boolean) as string[];
+    };
+
     /** 回应 / 贴纸：写入存储并同步到界面 */
     const patchMessageDecor = (id: string, patch: Partial<Pick<ChatMessage, "reaction" | "attachedSticker">>) => {
         updateChatMessage(id, patch);
@@ -5960,7 +5989,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     } : {};
 
                     return (
-                        <div key={msg.id} className="flex flex-col gap-4" {...(hiddenEmpty ? { style: { display: "none" } } : {})} {...(isEmptyBubble && renderMsg.reasoningText && !showTime ? { "data-reasoning-only": "" } : {})}>
+                        <div key={msg.id} className="flex flex-col gap-4" {...(hiddenEmpty && !msg.relationNotices?.length ? { style: { display: "none" } } : {})} {...(isEmptyBubble && renderMsg.reasoningText && !showTime ? { "data-reasoning-only": "" } : {})}>
                             {showTime && (
                                 <div className="flex justify-center w-full">
                                     <span className="chat-sys-msg py-[2px] px-2 rounded select-none">
@@ -6224,6 +6253,9 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                     </>
                                 )}
                             </div>
+                            {decorNotices(target).map((text, i) => (
+                                <div key={i} className="chat-sys-msg mx-auto max-w-[90%] break-all">{text}</div>
+                            ))}
                             {/* Voice message: text transcription bubble */}
                             {renderMsg.mediaType === "audio" && voiceTextIds.has(msg.id) && renderMsg.mediaData?.label && (
                                 <div className={`chat-msg-wrapper`} data-role={uiRole(msg)} style={{ marginTop: -12 }}>

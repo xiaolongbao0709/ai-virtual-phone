@@ -2,6 +2,7 @@
 
 import "./chat-settings-ios.css";
 import { getChatPrefs, setChatPrefs } from "@/lib/chat-prefs";
+import { RelationSettings } from "./relation-settings";
 import { BUBBLE_PRESETS, resolvePalette } from "@/lib/chat-bubble-theme";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
@@ -968,7 +969,9 @@ export function ChatSettingsPanel({
 
                 {/* Advanced */}
 
-                                <p className="cs-label">功能设置</p>
+                                {!session.isGroup && <RelationSettings characterId={session.contactId} />}
+
+                <p className="cs-label">功能设置</p>
                 <div className="menu-group">
                     <div className="menu-item">
                         <ChatInfoIcon icon={Pin} color={BINDING_ACCENTS.preset} />

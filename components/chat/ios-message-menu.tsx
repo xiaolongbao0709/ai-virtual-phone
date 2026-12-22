@@ -3,10 +3,10 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ChatMessage } from "@/lib/chat-storage";
 import { EmojiPanel, StickerPanel } from "./emoji-panel";
-import { ArrowDownToLine, CheckCircle2, ChevronLeft, Pencil, Puzzle, Quote, RotateCcw, Trash2, Type, Undo2 } from "lucide-react";
+import { ArrowDownToLine, CheckCircle2, ChevronLeft, Forward, Pencil, Puzzle, Quote, RotateCcw, Trash2, Type, Undo2 } from "lucide-react";
 import "./ios-message-menu.css";
 
-const MORE_ICONS: Record<string, typeof Puzzle> = { "引用": Quote, "编辑": Pencil, "编辑回复": Pencil, "转文字": Type, "多选": CheckCircle2, "撤回消息": Undo2, "重试以下": RotateCcw, "删除": Trash2, "删除以下": ArrowDownToLine };
+const MORE_ICONS: Record<string, typeof Puzzle> = { "引用": Quote, "编辑": Pencil, "编辑回复": Pencil, "转文字": Type, "多选": CheckCircle2, "转发": Forward, "撤回消息": Undo2, "重试以下": RotateCcw, "删除": Trash2, "删除以下": ArrowDownToLine };
 
 export type IosMenuItem = { label: string; onClick: () => void; danger?: boolean };
 type Props = {
