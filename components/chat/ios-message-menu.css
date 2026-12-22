@@ -2,7 +2,9 @@
 .ios-menu-stage{position:absolute;pointer-events:none}
 .ios-menu-stage>*{pointer-events:auto}
 .ios-menu-bubble{position:relative}
-.chat-msg-wrapper.ios-menu-clone{display:block;margin:0;padding:0;overflow:hidden;pointer-events:none}
+.chat-msg-wrapper.ios-menu-clone{display:block;margin:0;padding:0;overflow:visible!important;contain:none!important;content-visibility:visible!important;pointer-events:none}
+.chat-msg-wrapper.ios-menu-clone[data-scroll]{overflow:hidden auto!important;pointer-events:auto}
+.chat-msg-wrapper.ios-menu-clone>*{contain:none!important;content-visibility:visible!important}
 .ios-react-trigger{position:absolute;top:-12px;right:-49px;width:43px;height:43px;border:0;border-radius:50%;background:#ececee;color:#99999e;display:grid;place-items:center}
 .ios-react-trigger::before,.ios-react-trigger::after{content:"";position:absolute;border-radius:50%;background:#ececee}
 .ios-react-trigger::before{width:15px;height:15px;right:-1px;bottom:-6px}

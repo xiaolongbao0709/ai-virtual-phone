@@ -57,6 +57,7 @@ import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { Plus, Smile, Sticker, MapPin, Video, AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X } from "lucide-react";
 import { setDebugChatState } from "@/lib/debug-store";
+import { BLOCK_TAG, getBlockState, setBlock } from "@/lib/chat-block";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import { setChatActive } from "@/lib/music-action-queue";
 import { getMusicControlBridge } from "@/lib/music-control-bridge";
@@ -897,10 +898,10 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
 
             {showPlusMenu && <div className="chat-classic-shade" onClick={onClosePanels} />}
             {showPlusMenu && (
-                <div className="chat-plus-menu">
+                <div className="cc-vmenu">
                     {(inputLocked ? plusMenuItems.filter(item => item.label === "线下模式") : plusMenuItems).map((item, i) => (
-                        <div key={`${item.label}-${i}`} onClick={item.onClick} className="chat-plus-menu-item flex flex-col items-center gap-1.5 cursor-pointer" {...(item.active ? { "data-active": "" } : {})}>
-                            <div className="chat-plus-icon-box">
+                        <div key={`${item.label}-${i}`} onClick={item.onClick} className="cc-vmenu-item flex flex-col items-center gap-1.5 cursor-pointer" {...(item.active ? { "data-active": "" } : {})}>
+                            <div className="cc-vmenu-icon">
                                 {item.icon}
                             </div>
                             <span className="ts-11 text-[var(--c-text)]">{item.label}</span>
@@ -2866,6 +2867,13 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 aiResponseText = picked.text;
             }
             if (picked.character) setCharacter(picked.character);
+            if (aiResponseText.includes(BLOCK_TAG)) {
+                aiResponseText = aiResponseText.split(BLOCK_TAG).join("").trim();
+                rawResponseText = rawResponseText.split(BLOCK_TAG).join("").trim();
+                cancelFollowUp(session.id);
+                setBlock(session.id, "character", true, `${character?.name || "对方"}把你拉黑了`);
+                syncMessagesFromStorage();
+            }
         }
         const previousState = session.isGroup
             ? getLatestStateValues(session.id)
@@ -6347,7 +6355,21 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     </button>
                 </div>
             )}
-            {!isMultiSelectMode && (offlineMode ? (
+            {!isMultiSelectMode && (!offlineMode && getBlockState(session.id).blocked ? (
+                <div className="chat-input-bar chat-room-main-pane flex flex-col items-center gap-2 p-3">
+                    <span className="ts-12">{getBlockState(session.id).byCharacter ? "对方已把你拉黑" : "你已拉黑对方"}</span>
+                    <div className="flex gap-4">
+                        <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("open-app", { detail: { appId: "sms" } }))}>去发短信</button>
+                        {getBlockState(session.id).byUser && (
+                            <button type="button" onClick={() => { setBlock(session.id, "user", false, `${userIdentity?.name || "用户"}解除了拉黑`); session.isBlacklisted = false; syncMessagesFromStorage(); }}>解除拉黑</button>
+                        )}
+                        {getBlockState(session.id).byCharacter && (
+                            <button type="button" onClick={() => { setBlock(session.id, "character", false, "对方的拉黑已被强制解除"); session.blockedByCharacter = false; syncMessagesFromStorage(); }}>强制解除</button>
+                        )}
+                        <button type="button" onClick={toggleOfflineMode}>线下见面</button>
+                    </div>
+                </div>
+            ) : offlineMode ? (
                 <OfflineTextInputBar
                     key={session.id}
                     ref={offlineTextInputRef}

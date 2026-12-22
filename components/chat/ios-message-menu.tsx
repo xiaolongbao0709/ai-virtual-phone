@@ -61,22 +61,37 @@ export function IosMessageMenu(p: Props) {
         if (!holder.firstChild) {
             const clone = source.cloneNode(true) as HTMLElement;
             clone.removeAttribute("data-msg-id");
-            clone.style.width = `${r.width}px`;
-            clone.style.margin = "0";
+            // 气泡原本的百分比 max-width 在这里会按自身宽度再缩一次，导致换行和截断
+            clone.style.setProperty("width", `${r.width}px`, "important");
+            clone.style.setProperty("max-width", "none", "important");
+            clone.style.setProperty("margin", "0", "important");
             holder.appendChild(clone);
         }
         const H = root.clientHeight, W = root.clientWidth;
         const panelH = panelRef.current?.offsetHeight ?? 260;
-        const shownH = Math.min(r.height, Math.max(80, H - panelH - 140));
-        holder.style.maxHeight = `${shownH}px`;
+        // 菜单层不一定从屏幕左上角开始，换算成层内坐标
+        const base = root.getBoundingClientRect();
+        const top = r.top - base.top, left = r.left - base.left;
         holder.style.width = `${r.width}px`;
-        stage.style.top = `${Math.max(70, Math.min(r.top, H - shownH - panelH - 40))}px`;
-        stage.style.left = `${r.left}px`;
+        holder.style.maxHeight = "none";
+        delete holder.dataset.scroll;
+        const fullH = holder.offsetHeight; // 按复制出来的实际高度算
+        const shownH = Math.min(fullH, Math.max(80, H - panelH - 140));
+        if (shownH < fullH) { holder.style.maxHeight = `${shownH}px`; holder.dataset.scroll = ""; }
+        stage.style.top = `${Math.max(70, Math.min(top, H - shownH - panelH - 40))}px`;
+        stage.style.left = `${left}px`;
         stage.style.width = `${r.width}px`;
         const panel = panelRef.current;
         if (panel) {
-            const want = mine ? r.right - panel.offsetWidth : r.left;
-            panel.style.marginLeft = `${Math.max(10, Math.min(want, W - panel.offsetWidth - 10)) - r.left}px`;
+            const want = mine ? left + r.width - panel.offsetWidth : left;
+            panel.style.marginLeft = `${Math.max(10, Math.min(want, W - panel.offsetWidth - 10)) - left}px`;
+        }
+        // 气泡太宽时，把表情按钮收回屏幕内并挪到气泡上方
+        const trigger = root.querySelector<HTMLElement>(".ios-react-trigger");
+        if (trigger) {
+            const over = mine ? 55 - left : left + r.width + 55 - W;
+            trigger.style[mine ? "left" : "right"] = over > 0 ? `${-49 + over}px` : "";
+            trigger.style.top = over > 0 ? "-44px" : "";
         }
     }, [view, p.messageId, mine]);
 

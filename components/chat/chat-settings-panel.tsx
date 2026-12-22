@@ -41,6 +41,8 @@ import { loadCharacters } from "@/lib/character-storage";
 import { isAgentComputerConfigured } from "@/lib/agent-computer";
 import { CharacterComputerPage } from "./character-computer-page";
 import { resolveUserIdentity, loadBindingConfig, loadPresets, resolveBinding } from "@/lib/settings-storage";
+import { getBlockState, setBlock } from "@/lib/chat-block";
+import { cancelFollowUp } from "@/lib/follow-up-service";
 import { getStatusRegionConfig, saveStatusRegionConfig, presetSupportsStatusRegion, isCustomStatusRegionActive, STATUS_REGION_SCHEME_TARGET, STATUS_REGION_UPDATED_EVENT, type StatusRegionConfig } from "@/lib/chat-status-region";
 import { downloadFile } from "@/lib/download-utils";
 import { getSchemes, saveScheme, deleteScheme, type CSSScheme } from "@/lib/css-scheme-storage";
@@ -692,6 +694,15 @@ export function ChatSettingsPanel({
         });
     };
 
+    const [blockedByMe, setBlockedByMe] = useState(() => getBlockState(session.id).byUser);
+    const toggleBlock = () => {
+        const next = !blockedByMe;
+        if (next) cancelFollowUp(session.id);
+        setBlock(session.id, "user", next, next ? `${userName}拉黑了对方` : `${userName}解除了拉黑`);
+        session.isBlacklisted = next;
+        setBlockedByMe(next);
+    };
+
     const handleImageUpload = async (
         e: React.ChangeEvent<HTMLInputElement>,
         setter: React.Dispatch<React.SetStateAction<string>>,
@@ -1309,6 +1320,15 @@ export function ChatSettingsPanel({
                             <span className="menu-desc">切换到文本协议 API 前使用</span>
                         </div>
                     </button>
+                    {!session.isGroup && (
+                        <button className="menu-item" onClick={toggleBlock}>
+                            <ChatInfoIcon icon={Trash2} color="var(--c-danger)" />
+                            <div className="menu-label-group">
+                                <span className="menu-label menu-label-danger">{blockedByMe ? "解除拉黑" : "拉黑好友"}</span>
+                                <span className="menu-desc">拉黑后聊天停用，只能用短信联系</span>
+                            </div>
+                        </button>
+                    )}
                     <button className="menu-item" onClick={() => setShowConfirmClear(true)}>
                         <ChatInfoIcon icon={Trash2} color="var(--c-danger)" />
                         <div className="menu-label-group">
