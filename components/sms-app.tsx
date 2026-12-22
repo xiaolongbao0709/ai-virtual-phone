@@ -5,7 +5,7 @@ import { Plus, Image as ImageIcon, Wallpaper, Camera, Check, ChevronLeft, ArrowU
 import { hydrateKvDb, kvGet, kvSet } from "@/lib/kv-db";
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
-import { loadApiConfigs, loadBindingConfig, loadWorldBooks, resolveBinding, resolveUserIdentity } from "@/lib/settings-storage";
+import { loadApiConfigs, loadBindingConfig, loadWorldBooks, resolveAuxiliaryApiConfig, resolveBinding, resolveUserIdentity } from "@/lib/settings-storage";
 import { simpleLLMCallPreferStream } from "@/lib/simple-llm-stream";
 import { generateImageFromConfiguredApi } from "@/lib/image-generation-service";
 import { getCurrentCalendarScheduleForPrompt } from "@/lib/calendar-storage";
@@ -16,15 +16,19 @@ import type { LLMMessage } from "@/lib/llm-prompt-assembler";
 import { translateReasoningText } from "@/lib/reasoning-translate";
 import type { ChatMessage } from "@/lib/chat-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "@/lib/memory-service";
-import { loadMemoryConfig, saveMemoryEntry } from "@/lib/memory-storage";
+import { incrementCoreMemoryCounter, loadMemoryConfig, saveMemoryEntry } from "@/lib/memory-storage";
+import { maybeRunCoreMemoryPipeline } from "@/lib/core-memory-builder";
+import { generateEmbedding, resolveEmbeddingModel } from "@/lib/memory-embedding";
+import { ForwardSheet } from "@/components/chat/chat-record";
 import { formatCoreMemories, formatLongTermMemories } from "@/lib/memory-injector";
-import { loadChatSessions, loadChatMessages, loadChatAppSettings } from "@/lib/chat-storage";
+import { loadChatSessions, loadChatMessages, loadChatAppSettings, pushChatMessage } from "@/lib/chat-storage";
 import { shouldSendChatInputOnEnter } from "@/lib/chat-input-keyboard";
 import { DEFAULT_SMS_SETTINGS, SMS_STORE_KEY, type SmsSettings } from "@/lib/sms-context";
 import { SmsSettingsPage } from "@/components/sms-settings";
 import { EmojiPanel, StickerPanel } from "@/components/chat/emoji-panel";
 import { getBlockState, setBlock, UNBLOCK_TAG } from "@/lib/chat-block";
 import { sendBrowserNotification } from "@/lib/browser-notification";
+import { relationPrompt } from "@/lib/relationship";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import { IosMessageMenu, MessageDecor } from "@/components/chat/ios-message-menu";
 import "@/components/chat/chat-classic.css";
@@ -99,8 +103,19 @@ async function summarize(c: Character, user: string, config: Parameters<typeof s
         const content = res.content?.trim();
         if (!content || !read()[c.id]) return res.error || "总结失败";
         const now = new Date().toISOString();
-        await saveMemoryEntry({ id: `sms-${c.id}-${Date.now()}`, characterId: c.id, sourceApp: "chat", type: "long_term", content: `（短信）${content}`, importance: 0.5, createdAt: now, updatedAt: now, metadata: { from: "sms" } });
+        const text = `（短信）${content}`;
+        // 向量召回开着时补上向量，否则记忆超出预算后这条会召回不到
+        let embedding: number[] | undefined;
+        const embeddingApi = loadMemoryConfig().vectorRecallEnabled ? resolveAuxiliaryApiConfig("embeddingApiConfigId") : null;
+        if (embeddingApi && resolveEmbeddingModel(embeddingApi)) {
+            try { embedding = (await generateEmbedding(text, embeddingApi)) || undefined; } catch { /* 向量失败不影响入库 */ }
+        }
+        const timeSpan = `${new Date(fresh[0].at).toISOString()} ~ ${new Date(fresh[fresh.length - 1].at).toISOString()}`;
+        await saveMemoryEntry({ id: `sms-${c.id}-${Date.now()}`, characterId: c.id, sourceApp: "chat", type: "long_term", content: text, embedding, importance: 0.8, createdAt: now, updatedAt: now, metadata: { from: "sms", summarizedEvents: fresh.length, timeSpan } });
         patch(c.id, t => ({ ...t, summarizedAt: fresh[fresh.length - 1].at }));
+        // 计入核心记忆的累计条数；核心记忆生成失败不影响这次写入
+        incrementCoreMemoryCounter(c.id);
+        void maybeRunCoreMemoryPipeline(c.id, c.name).catch(e => console.warn("[sms] 核心记忆更新失败", e));
         return "已写入记忆库";
     } catch (e) {
         console.warn("[sms] 写入记忆失败", e);
@@ -201,7 +216,7 @@ async function requestReply(c: Character, initiate = false, occasion = "") {
             canPhoto && "想给对方看照片时（自拍、眼前的东西等），单独一行写 [照片:画面描述]，偶尔用，一次最多一张。",
         ].filter(Boolean).join("\n");
         const messages: LLMMessage[] = [
-            { role: "system", content: [system, extra, chat, world && `世界设定：\n${world}`, memory && `${anon ? "你的记忆（可用来对照线索，但不代表发件人是谁）" : "你记得的事"}：\n${memory}`].filter(Boolean).join("\n") },
+            { role: "system", content: [system, anon ? "" : relationPrompt(c.id, user), extra, chat, world && `世界设定：\n${world}`, memory && `${anon ? "你的记忆（可用来对照线索，但不代表发件人是谁）" : "你记得的事"}：\n${memory}`].filter(Boolean).join("\n") },
             ...recent.map((m): LLMMessage => {
                 const isPhoto = photos.includes(m);
                 let content = !m.me && m.text === "[照片]" ? `[照片:${m.imageDesc}]` : (m.subtext ? `（主题：${m.subtext}）` : "") + (m.quote ? `（引用：${m.quote}）` : "") + m.text + (m.reaction ? `（我对这条回应了${m.reaction}）` : "") + (m.attachedSticker ? `（我在这条上贴了贴纸：${m.attachedSticker.name}）` : "");
@@ -346,6 +361,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     const [query, setQuery] = useState<string | null>(null);
     const [draft, setDraft] = useState("");
     const [menuId, setMenuId] = useState<string | null>(null);
+    const [forwarding, setForwarding] = useState<string[] | null>(null);
     const [picked, setPicked] = useState<string[] | null>(null);
     const [quote, setQuote] = useState<string | null>(null);
     const [editing, setEditing] = useState<string | null>(null);
@@ -413,6 +429,33 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
         patch(active.id, t => ({ ...t, error: undefined, harassCount: 0, messages: [...t.messages, { ...newMsg(true, `[表情包：${name}]`), image: url, anon: t.anon }] }));
         void requestReply(active);
         setPanel(null);
+    };
+    // 转发到聊天室：撤回的和匿名期间的短信不带（避免泄露匿名身份）
+    const forwardable = (ids: string[]) => (active ? read()[active.id]?.messages ?? [] : []).filter(m => ids.includes(m.id) && !m.retracted && !m.anon);
+    const startForward = (ids: string[]) => {
+        if (!forwardable(ids).length) { window.alert("匿名期间的短信不能转发"); return; }
+        setForwarding(ids);
+    };
+    const forwardTo = (sessionId: string) => {
+        if (!active || !forwarding) return;
+        const list = forwardable(forwarding);
+        setForwarding(null);
+        setPicked(null);
+        if (!list.length) return;
+        const user = resolveUserIdentity(active.id, "sms")?.name || "用户";
+        const items = list.map(m => ({
+            name: m.me ? user : active.name,
+            text: m.image ? `${m.text}${m.imageDesc ? `（图片内容：${m.imageDesc}）` : ""}` : m.text === "[照片]" && m.imageDesc ? `[照片:${m.imageDesc}]` : m.text,
+        }));
+        const title = `${user}和${active.name}的短信`;
+        pushChatMessage({
+            sessionId,
+            role: "user",
+            content: `[转发的聊天记录：${title}]\n${items.map(i => `${i.name}：${i.text}`).join("\n")}`,
+            mediaType: "chat_record",
+            mediaData: { recordTitle: title, recordItems: items },
+        });
+        window.alert("已转发到聊天室");
     };
     const summarizeNow = async (c: Character) => {
         const { config } = smsConfig(c);
@@ -539,6 +582,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                 {picked ? (
                                     <div className="sms-bar">
                                         <button onClick={() => setPicked(null)}>取消</button>
+                                        <button disabled={!picked.length} onClick={() => startForward(picked)}>转发（{picked.length}）</button>
                                         <button disabled={!picked.length} onClick={() => { edit(l => l.filter(m => !picked.includes(m.id))); setPicked(null); }}>删除（{picked.length}）</button>
                                     </div>
                                 ) : (
@@ -607,6 +651,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                         { label: "引用", onClick: () => setQuote(menuMsg.text) },
                                         { label: "编辑", onClick: () => { setEditing(menuMsg.id); setDraft(menuMsg.text); } },
                                         { label: "多选", onClick: () => setPicked([menuMsg.id]) },
+                                        { label: "转发", onClick: () => startForward([menuMsg.id]) },
                                         menuMsg.me
                                             ? { label: "撤回消息", onClick: () => update(menuMsg.id, { retracted: true }) }
                                             : { label: "重试以下", danger: true, onClick: () => retryFrom(menuMsg.id) },
@@ -617,6 +662,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                         </div>
                     </div>
                     <SessionCustomCSS css={kvGet("chat-app-custom-css") || ""} scope=".chat-app" />
+                    {forwarding && <ForwardSheet onPick={forwardTo} onClose={() => setForwarding(null)} />}
                     {showSettings && (
                         <SmsSettingsPage characterId={active.id} name={active.name} settings={settingsOf(thread)}
                             onChange={change => patch(active.id, t => ({ ...t, settings: { ...t.settings, ...change } }))}
