@@ -3,6 +3,8 @@
 
 import { ChatSession, ChatMessage, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled } from "./chat-storage";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
+import { appendChatBackgroundContext } from "./chat-background-vision";
+import { resolveVisionConfig } from "./chat-vision";
 import type { ApiConfig, PresetConfig, RegexConfig } from "./settings-types";
 import { loadCharacters } from "./character-storage";
 import { buildScreenEffectPromptHint } from "./chat-screen-effects";
@@ -804,6 +806,20 @@ export async function generateGroupChatCompletion(
         disableTools: options?.disableTools,
         promptProfile: options?.promptProfile,
         apiConfigId: options?.apiConfigId,
+    });
+    const visionConfig = resolveVisionConfig();
+    await appendChatBackgroundContext(llmMessages, {
+        session,
+        appTags,
+        enableVision: Boolean(config.enableImageRecognition),
+        prepareImage: async ref => {
+            const msg = { mediaType: "image", mediaUrl: ref } as ChatMessage;
+            await prepareVisionPromptImageMessage(msg);
+            return msg.mediaUrl || null;
+        },
+        describe: visionConfig
+            ? messages => sendLLMRequest(visionConfig, null, messages, [])
+            : undefined,
     });
     const chars = loadCharacters();
     const participantIds = session.participantIds || [];

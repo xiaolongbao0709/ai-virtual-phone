@@ -38,6 +38,7 @@ import { assemblePromptPayload, applyOutputRegex, type LLMMessage, type LLMConte
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { prepareAvatarPick } from "./chat-avatar-pick";
 import { describeUserImages, resolveVisionConfig } from "./chat-vision";
+import { appendChatBackgroundContext } from "./chat-background-vision";
 import { getStatusRegionConfig, resolveStatusRegionSection, resolveStatusRegionExampleLine, resolveStatusRegionComposition, resolveStatusRegionFullExample } from "./chat-status-region";
 import {
     buildProviderDebugMessages,
@@ -2616,6 +2617,24 @@ async function generateChatCompletionCore(
             if (bailoutRef.closed || bailoutRef.superseded) handle.settle();
             else bailoutRef.current = handle;
         }).catch(() => undefined);
+    }
+
+    // 同样放在兜底快照之后，避免背景图撑大上传体积
+    if ((options?.appId ?? "chat") === "chat") {
+        const visionConfig = resolveVisionConfig();
+        await appendChatBackgroundContext(llmMessages, {
+            session,
+            appTags: requestAppTags,
+            enableVision: Boolean(config.enableImageRecognition),
+            prepareImage: async ref => {
+                const msg = { mediaType: "image", mediaUrl: ref } as ChatMessage;
+                await prepareVisionPromptImageMessage(msg);
+                return msg.mediaUrl || null;
+            },
+            describe: visionConfig
+                ? messages => sendLLMRequest(visionConfig, null, messages, [])
+                : undefined,
+        });
     }
 
     // 放在离线兜底快照之后：服务端接管生成时换不了本地头像
