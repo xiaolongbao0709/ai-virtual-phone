@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import { hydrateKvDb, kvSet } from "@/lib/kv-db";
-import { BUBBLE_STORE, bubbleRule, loadBubbles, parseNinePatch, type Box, type Bubble, type Bubbles, type Side } from "@/lib/nine-patch";
+import { BUBBLE_STORE, bubbleRule, loadBubbles, loadPresets, parseNinePatch, savePresets, type Box, type BubblePreset, type Bubble, type Bubbles, type Side } from "@/lib/nine-patch";
 
 const CSS = `
 .bt{position:absolute;inset:0;z-index:50;display:flex;flex-direction:column;background:var(--c-bg,#fff);color:var(--c-text,#222);padding-top:var(--page-header-safe-top,48px)}
@@ -24,7 +24,18 @@ export function BeautifyApp({ onClose }: { onClose: () => void }) {
     const [text, setText] = useState("今天想聊点什么？");
     const [tip, setTip] = useState("");
 
-    useEffect(() => { void hydrateKvDb().then(() => setAll(loadBubbles())); }, []);
+    const [presets, setPresets] = useState<BubblePreset[]>([]);
+    const [name, setName] = useState("");
+    const [confirmDel, setConfirmDel] = useState("");
+
+    useEffect(() => { void hydrateKvDb().then(() => { setAll(loadBubbles()); setPresets(loadPresets()); }); }, []);
+
+    function keep(next: BubblePreset[]) { setPresets(next); savePresets(next); setConfirmDel(""); }
+    // 同名预设直接覆盖，避免重复导入堆出一串一样的
+    function addPreset(title: string, bubble: Bubble) {
+        const old = presets.find(p => p.name === title);
+        keep(old ? presets.map(p => p === old ? { ...old, bubble } : p) : [...presets, { id: crypto.randomUUID(), name: title, bubble }]);
+    }
 
     const b = all[side];
     function save(next: Bubbles) { setAll(next); kvSet(BUBBLE_STORE, JSON.stringify(next)); }
@@ -35,7 +46,8 @@ export function BeautifyApp({ onClose }: { onClose: () => void }) {
         try {
             const { bubble, marked } = await parseNinePatch(file, side);
             save({ ...all, [side]: bubble });
-            setTip(marked ? "已识别点九黑线，聊天里立即生效" : "没找到黑线（普通图片或编译过的点九图），请用下面的滑块调整");
+            addPreset(file.name.replace(/(\.9)?\.(png|webp)$/i, ""), bubble);
+            setTip(marked ? "已识别点九黑线并存入预设，聊天里立即生效" : "没找到黑线，已存入预设。用滑块调好后，点“存为预设”覆盖保存");
         } catch (e) {
             setTip(e instanceof Error ? e.message : "读取图片失败");
         }
@@ -73,6 +85,19 @@ export function BeautifyApp({ onClose }: { onClose: () => void }) {
                     {b && <button type="button" onClick={() => { const next = { ...all }; delete next[side]; save(next); setTip("已恢复默认气泡"); }}>恢复默认</button>}
                 </div>
                 {tip && <div role="status">{tip}</div>}
+                {b && <div className="bt-row">
+                    <input aria-label="预设名称" placeholder="预设名称（同名覆盖）" value={name} onChange={e => setName(e.target.value)} style={{ flex: 1, minWidth: 0, padding: 10, borderRadius: 12, background: "#8881", color: "inherit" }} />
+                    <button type="button" disabled={!name.trim()} onClick={() => { addPreset(name.trim(), b); setTip(`已保存预设“${name.trim()}”`); }}>存为预设</button>
+                </div>}
+                {presets.length > 0 && <>
+                    <b>我的预设（点一下套用到{side === "user" ? "我的" : "对方"}气泡）</b>
+                    {presets.map(p => <div key={p.id} className="bt-row">
+                        <button type="button" style={{ flex: 1, minWidth: 0, justifyContent: "flex-start", gap: 10 }} onClick={() => { save({ ...all, [side]: p.bubble }); setName(p.name); setTip(`已套用“${p.name}”`); }}>
+                            <img src={p.bubble.src} alt="" style={{ width: 32, height: 32, objectFit: "contain" }} />{p.name}
+                        </button>
+                        <button type="button" onClick={() => { if (confirmDel !== p.id) return setConfirmDel(p.id); keep(presets.filter(x => x.id !== p.id)); }}>{confirmDel === p.id ? "确认删除" : "删除"}</button>
+                    </div>)}
+                </>}
                 <input aria-label="预览文字" value={text} onChange={e => setText(e.target.value)} style={{ padding: 10, borderRadius: 12, background: "#8881", color: "inherit" }} />
                 {b ? <>
                     <b>整体</b>
@@ -83,7 +108,7 @@ export function BeautifyApp({ onClose }: { onClose: () => void }) {
                     {EDGES.map((n, i) => slider(`${n}边距`, b.pad[i], 0, 60, v => { const pad = [...b.pad] as Box; pad[i] = v; patch({ pad }); }))}
                     <b>拉伸边界（边角保持不变的范围）</b>
                     {EDGES.map((n, i) => slider(`${n}固定`, b.slice[i], 0, (i % 2 ? b.w : b.h) - 1, v => setSlice(i, v)))}
-                </> : <p style={{ opacity: 0.6 }}>导入一张 .9.png，就能在这里调整并预览。</p>}
+                </> : <p style={{ opacity: 0.6 }}>导入一张 .9.png 或点一个预设，就能在这里调整并预览。</p>}
             </div>
         </div>
     );

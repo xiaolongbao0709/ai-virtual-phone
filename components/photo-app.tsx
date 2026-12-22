@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Camera, Check, ChevronDown, ChevronLeft, Clock, Grid3x3, Heart, Images, Layers, Search, SlidersHorizontal, Star, Tag, FolderX, Users, Plus, Trash2, ChevronRight, Download } from "lucide-react";
+import { Camera, Check, ChevronDown, ChevronLeft, Clock, Grid3x3, Heart, Images, Layers, Search, SlidersHorizontal, Star, Tag, FolderX, Users, Plus, Trash2, ChevronRight, Download, Sparkles } from "lucide-react";
+import { hydrateKvDb } from "@/lib/kv-db";
+import { loadCharacters } from "@/lib/character-storage";
+import type { Character } from "@/lib/character-types";
+import { generateImageFromConfiguredApi, hasCharacterReferenceImage } from "@/lib/image-generation-service";
 
-type Photo = { id: string; blob: Blob; added: number; shot: number; fav?: boolean; edited?: boolean; rating?: number; tags: string[]; url?: string };
+type Photo = { id: string; blob: Blob; added: number; shot: number; fav?: boolean; edited?: boolean; rating?: number; tags: string[]; url?: string; prompt?: string };
 
 // 照片体积大，单独存 IndexedDB
 function store<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>) {
@@ -19,7 +23,8 @@ function store<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBReque
     });
 }
 
-const FILTERS = [["all", "所有项目", Grid3x3], ["fav", "个人收藏", Heart], ["edited", "已编辑", SlidersHorizontal], ["shared", "与你共享", Users], ["mine", "由我拍摄", Images], ["loose", "不在相簿中", FolderX], ["rated", "评分", Star]] as const;
+const FILTERS = [["all", "所有项目", Grid3x3], ["fav", "个人收藏", Heart], ["edited", "已编辑", SlidersHorizontal], ["shared", "与你共享", Users], ["mine", "由我拍摄", Images], ["loose", "不在相簿中", FolderX], ["rated", "评分", Star], ["ai", "AI 生成", Sparkles]] as const;
+const STYLES = ["写实照片", "日系动漫", "胶片质感", "水彩插画"];
 const WALLS = ["流动拼贴", "相纸叠叠", "爱心拼图", "双条胶片"];
 const HEART = [1, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 17, 18, 22]; // 5×5 网格里的爱心
 
@@ -63,6 +68,41 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
     const [confirmDel, setConfirmDel] = useState("");
     const [keyword, setKeyword] = useState("");
     const touchX = useRef(0);
+    const [ai, setAi] = useState(false);
+    const [prompt, setPrompt] = useState("");
+    const [style, setStyle] = useState("");
+    const [roles, setRoles] = useState<Character[]>([]);
+    const [roleId, setRoleId] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [aiTip, setAiTip] = useState("");
+    const abort = useRef<AbortController | null>(null);
+
+    useEffect(() => () => abort.current?.abort(), []);
+
+    async function openAi(text?: string) {
+        if (text !== undefined) { setPrompt(text); setStyle(""); }
+        setMenu(""); setViewId(""); setPicked(null); setAiTip(""); setAi(true);
+        await hydrateKvDb();
+        setRoles(loadCharacters().filter(c => hasCharacterReferenceImage(c.id)));
+    }
+    async function generate() {
+        const description = [prompt.trim(), style].filter(Boolean).join("，");
+        const control = new AbortController();
+        abort.current = control;
+        setBusy(true); setAiTip("正在生成，可能要等几十秒…");
+        try {
+            await hydrateKvDb();
+            const result = await generateImageFromConfiguredApi({ description, characterId: roleId || undefined, useReferenceImage: !!roleId, signal: control.signal });
+            if (!result) return setAiTip("还不能生图：请先到设置里开启生图，并填好接口地址、密钥和模型");
+            const id = crypto.randomUUID(), now = Date.now();
+            put({ id, blob: result.blob, added: now, shot: now, tags: ["AI生成"], prompt: description, url: URL.createObjectURL(result.blob) });
+            setAi(false); setAiTip(""); setTab("lib"); setFilter("all"); setTag(""); setQuery(null); setViewId(id);
+        } catch (e) {
+            setAiTip(control.signal.aborted ? "已取消" : `生成失败：${e instanceof Error ? e.message : "未知错误"}`);
+        } finally {
+            setBusy(false);
+        }
+    }
 
     useEffect(() => {
         store<Photo[]>("readonly", s => s.getAll())
@@ -80,9 +120,9 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
 
     const tags = [...new Set(photos.flatMap(p => p.tags))];
     const shown = photos.filter(p =>
-        (filter === "all" || filter === "mine" || (filter === "fav" && p.fav) || (filter === "edited" && p.edited) || (filter === "loose" && !p.tags.length) || (filter === "rated" && p.rating))
+        (filter === "all" || filter === "mine" || (filter === "fav" && p.fav) || (filter === "edited" && p.edited) || (filter === "loose" && !p.tags.length) || (filter === "rated" && p.rating) || (filter === "ai" && p.prompt))
         && (!tag || p.tags.includes(tag))
-        && (!query || `${p.tags.join(" ")} ${new Date(p.shot).toLocaleDateString("zh-CN")}`.includes(query))
+        && (!query || `${p.tags.join(" ")} ${p.prompt || ""} ${new Date(p.shot).toLocaleDateString("zh-CN")}`.includes(query))
     ).sort((a, b) => a[sort] - b[sort]);
     const view = photos.find(p => p.id === viewId);
     const gray = (p: Photo) => ({ filter: p.tags.includes("黑白") ? "grayscale(1)" : "none" });
@@ -106,6 +146,7 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
     const chosen = photos.filter(p => picked?.includes(p.id));
 
     function back() {
+        if (ai) return setAi(false);
         if (viewId) { setConfirmDel(""); return setViewId(""); }
         if (picked) { setConfirmDel(""); return setPicked(null); }
         if (menu) return setMenu("");
@@ -119,6 +160,7 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
                 <button type="button" className="pill glass" aria-label="返回" onClick={back}><ChevronLeft size={24} /></button>
                 {!view && <div style={{ display: "flex", gap: 8 }}>
                     <label className="pill glass" aria-label="导入照片" style={{ cursor: "pointer" }}><Plus size={22} /><input type="file" accept="image/*" multiple hidden onChange={e => { add(e.target.files); e.target.value = ""; }} /></label>
+                    <button type="button" className="pill glass" aria-label="AI 生图" onClick={() => void openAi()}><Sparkles size={20} /></button>
                     <button type="button" className="pill glass" onClick={() => { setPicked(picked ? null : []); setTab("lib"); setConfirmDel(""); }}>{picked ? "取消" : "选择"}</button>
                     <button type="button" className="pill glass" onClick={() => setMenu(menu ? "" : "filter")}>筛选</button>
                 </div>}
@@ -188,6 +230,10 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
                         {view.tags.map(t => <button type="button" key={t} className="pill glass" aria-label={`移除关键词${t}`} onClick={() => put({ ...view, tags: view.tags.filter(x => x !== t) })}>{t} ×</button>)}
                         <input className="pill glass" style={{ width: 140, border: 0, color: "inherit" }} placeholder="添加关键词" value={keyword} onChange={e => setKeyword(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) addTag([view]); }} />
                     </div>
+                    {view.prompt && <div style={{ textAlign: "center", padding: "10px 24px 0", fontSize: 13 }}>
+                        <div style={{ opacity: 0.6, maxHeight: 40, overflowY: "auto" }}>{view.prompt}</div>
+                        <button type="button" className="pill glass" style={{ margin: "8px auto 0" }} onClick={() => void openAi(view.prompt)}>用这段描述再生成</button>
+                    </div>}
                     <div className="ph-bottom" style={{ justifyContent: "center", gap: 8 }}>
                         <button type="button" className="pill glass" aria-label="收藏" onClick={() => put({ ...view, fav: !view.fav })}><Heart size={20} fill={view.fav ? "currentColor" : "none"} /></button>
                         <button type="button" className="pill glass" onClick={() => put({ ...view, edited: true, tags: view.tags.includes("黑白") ? view.tags.filter(t => t !== "黑白") : [...view.tags, "黑白"] })}>黑白</button>
@@ -197,6 +243,25 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
                     </div>
                 </div>
             )}
+
+            {ai && <>
+                <div style={{ position: "absolute", inset: 0, zIndex: 7, background: "#0006" }} onClick={() => setAi(false)} />
+                <div style={{ position: "absolute", zIndex: 8, left: 0, right: 0, bottom: 0, maxHeight: "80%", overflowY: "auto", background: "var(--c-bg,#fff)", borderRadius: "24px 24px 0 0", padding: "16px 16px calc(env(safe-area-inset-bottom) + 16px)", display: "flex", flexDirection: "column", gap: 10 }}>
+                    <b>AI 生图</b>
+                    <textarea aria-label="画面描述" rows={4} placeholder="想要什么画面？例如：傍晚海边，一只橘猫看着夕阳" value={prompt} onChange={e => setPrompt(e.target.value)} style={{ padding: 12, borderRadius: 14, border: 0, background: "#8881", color: "inherit", resize: "none" }} />
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                        {STYLES.map(s => <button type="button" key={s} className="pill glass" aria-pressed={style === s} style={style === s ? { background: "#007aff", color: "#fff" } : undefined} onClick={() => setStyle(style === s ? "" : s)}>{s}</button>)}
+                    </div>
+                    {roles.length > 0 && <label style={{ display: "flex", alignItems: "center", gap: 8 }}>参考角色形象
+                        <select value={roleId} onChange={e => setRoleId(e.target.value)} style={{ flex: 1, minWidth: 0, padding: 8, borderRadius: 10, background: "#8881", color: "inherit" }}>
+                            <option value="">不使用</option>
+                            {roles.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
+                    </label>}
+                    {aiTip && <div role="status" style={{ fontSize: 13 }}>{aiTip}</div>}
+                    <button type="button" className="pill" disabled={!busy && !prompt.trim()} style={{ background: "#007aff", color: "#fff", opacity: !busy && !prompt.trim() ? 0.4 : 1 }} onClick={() => busy ? abort.current?.abort() : void generate()}>{busy ? "取消生成" : "生成图片"}</button>
+                </div>
+            </>}
         </div>
     );
 }
