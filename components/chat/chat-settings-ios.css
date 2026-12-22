@@ -7,7 +7,7 @@
     --ios-sub: var(--c-icon, #8e8e93);
     background: var(--ios-bg) !important;
     min-height: 100%;
-    padding: 12px 16px calc(32px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 8px 12px calc(20px + env(safe-area-inset-bottom, 0px)) !important;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
 }
 .chat-info-menu .menu-group {
@@ -16,14 +16,14 @@
     border-radius: 12px !important;
     box-shadow: none !important;
     overflow: hidden;
-    margin: 0 0 24px !important;
+    margin: 0 0 10px !important;
     padding: 0 !important;
 }
 .chat-info-menu .menu-item {
     position: relative;
-    min-height: 46px;
-    padding: 8px 14px !important;
-    gap: 12px;
+    min-height: 40px;
+    padding: 4px 12px !important;
+    gap: 10px;
     border: 0 !important;
     border-radius: 0 !important;
     background: transparent;
@@ -31,27 +31,27 @@
 .chat-info-menu button.menu-item:active { background: var(--ios-line); }
 /* 从文字起始处开始的细分隔线 */
 .chat-info-menu .menu-item + .menu-item::before {
-    content: ""; position: absolute; top: 0; right: 0; left: 55px;
+    content: ""; position: absolute; top: 0; right: 0; left: 48px;
     border-top: .5px solid var(--ios-line);
 }
 .chat-info-menu .chat-info-icon {
-    width: 29px !important; height: 29px !important; min-width: 29px;
+    width: 26px !important; height: 26px !important; min-width: 26px;
     border-radius: 7px !important;
     display: flex; align-items: center; justify-content: center;
 }
-.chat-info-menu .chat-info-icon svg { width: 18px; height: 18px; }
-.chat-info-menu .menu-label { font-size: calc(17px * var(--app-text-scale, 1)); font-weight: 400; }
-.chat-info-menu .menu-desc { color: var(--ios-sub); font-size: calc(13px * var(--app-text-scale, 1)); }
-.chat-info-menu .menu-right .menu-desc { font-size: calc(16px * var(--app-text-scale, 1)); }
+.chat-info-menu .chat-info-icon svg { width: 16px; height: 16px; }
+.chat-info-menu .menu-label { font-size: calc(15px * var(--app-text-scale, 1)); font-weight: 400; }
+.chat-info-menu .menu-desc { color: var(--ios-sub); font-size: calc(12px * var(--app-text-scale, 1)); }
+.chat-info-menu .menu-right .menu-desc { font-size: calc(14px * var(--app-text-scale, 1)); }
 /* iOS 开关 */
 .chat-info-menu .ui-toggle {
-    width: 51px !important; height: 31px !important; min-width: 51px;
+    width: 46px !important; height: 28px !important; min-width: 46px;
     border-radius: 999px !important; border: 0 !important; padding: 0 !important;
     position: relative;
 }
 .chat-info-menu .ui-toggle-knob {
     position: absolute !important; top: 2px !important; left: 2px !important;
-    width: 27px !important; height: 27px !important; border-radius: 50% !important;
+    width: 24px !important; height: 24px !important; border-radius: 50% !important;
     background: #fff !important; box-shadow: 0 3px 8px rgba(0,0,0,.15), 0 1px 1px rgba(0,0,0,.16);
     transform: none !important; transition: left .2s ease;
 }
@@ -60,4 +60,4 @@
 .chat-info-menu .ui-toggle.ui-toggle-on { background: #34c759 !important; }
 .chat-info-menu .ui-toggle[aria-checked="true"] .ui-toggle-knob,
 .chat-info-menu .ui-toggle[data-checked="true"] .ui-toggle-knob,
-.chat-info-menu .ui-toggle.ui-toggle-on .ui-toggle-knob { left: 22px !important; }
+.chat-info-menu .ui-toggle.ui-toggle-on .ui-toggle-knob { left: 20px !important; }
