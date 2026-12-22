@@ -34,7 +34,6 @@ import {
   mdiBookmark,
   mdiCamera,
   mdiAccountGroup,
-  mdiPalette,
   mdiDatabase,
   mdiMessageText,
   mdiAccount,
