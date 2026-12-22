@@ -1,5 +1,6 @@
 "use client";
 
+import "./chat-settings-ios.css";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
     CHAT_INITIAL_VISIBLE_MESSAGE_COUNT,
