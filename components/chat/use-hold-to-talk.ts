@@ -11,6 +11,7 @@ import {
     transcribeAudioBlob,
     type ActiveCallRecording,
 } from "@/lib/stt-cloud";
+import { queueCallAudio } from "@/lib/call-audio";
 
 export type HoldToTalkRecState = "idle" | "recording" | "transcribing";
 
@@ -36,6 +37,11 @@ export type HoldToTalkOptions = {
 export type HoldToTalkHandle = {
     recState: HoldToTalkRecState;
     error: string;
+    /** 等待确认的识别文字，null 表示没有 */
+    draft: string | null;
+    setDraft: (text: string) => void;
+    sendDraft: () => void;
+    cancelDraft: () => void;
     /** 铺到按钮上的指针事件（含防止长按弹菜单） */
     pressHandlers: {
         onPointerDown: (e: React.PointerEvent) => void;
@@ -51,7 +57,9 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalkHandle {
     const recordingRef = useRef<ActiveCallRecording | null>(null);
     const startedAtRef = useRef(0);
     const startingRef = useRef(false);
+    const [draft, setDraft] = useState<string | null>(null);
     const autoRef = useRef(false);
+    const audioRef = useRef<Blob | null>(null);
     const busyRef = useRef(false);
     const silenceRef = useRef<(spoke: boolean) => void>(() => {});
     const mountedRef = useRef(true);
@@ -119,7 +127,8 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalkHandle {
             setRecState("idle");
             if (!text.trim()) { fail(""); return; } // 噪音：继续听
             setError("");
-            optionsRef.current.onTranscript(text.trim());
+            audioRef.current = blob;
+            setDraft(text.trim()); // 先让用户核对
         } catch (e) {
             autoRef.current = false; // 接口出错时停下，避免反复请求
             fail(e instanceof Error ? e.message : String(e));
@@ -149,6 +158,20 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalkHandle {
     return {
         recState,
         error,
+        draft,
+        setDraft,
+        sendDraft: () => {
+            const text = draft?.trim();
+            setDraft(null);
+            const audio = audioRef.current;
+            audioRef.current = null;
+            if (!text) { fail(""); return; }
+            void (async () => {
+                if (audio) await queueCallAudio(audio, text);
+                optionsRef.current.onTranscript(text);
+            })();
+        },
+        cancelDraft: () => { setDraft(null); fail(""); },
         pressHandlers: {
             onPointerDown: (e) => {
                 e.preventDefault();

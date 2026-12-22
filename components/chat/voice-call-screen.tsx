@@ -13,6 +13,8 @@ import { createSTTSession, type STTSession } from "@/lib/stt-service";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
+import { TranscriptEditor } from "./transcript-editor";
+import { CallMiniWindow } from "./call-mini-window";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
 import { BilingualTextBlock } from "./message-bubble";
 import { splitBilingualText } from "@/lib/bilingual-text";
@@ -634,17 +636,16 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
 
     if (minimized) {
         return (
-            <button
-                type="button"
-                className="call-mini-window"
-                style={{ backgroundImage: `url(${bgImageResolved || character.avatar || ""})` }}
-                onClick={onRestore}
-                aria-label={`返回与${character.name}的语音通话`}
-                title="点击返回通话"
-            >
-                <span className="call-mini-window-overlay" />
-                <span className="call-mini-window-name">{character.name}</span>
-            </button>
+            <>
+                <CallMiniWindow
+                    image={bgImageResolved || character.avatar || ""}
+                    name={character.name}
+                    label={`返回与${character.name}的语音通话`}
+                    message={[...subtitles].reverse().find(entry => entry.role === "assistant")}
+                    onRestore={onRestore}
+                />
+                <TranscriptEditor hold={holdInput} />
+            </>
         );
     }
 
@@ -660,6 +661,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             />
 
             <CallVolumeControl />
+            <TranscriptEditor hold={holdInput} />
 
             {onMinimize && callState !== "ENDED" && (
                 <button

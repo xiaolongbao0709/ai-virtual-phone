@@ -13,6 +13,8 @@ import { createSTTSession, type STTSession } from "@/lib/stt-service";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
+import { TranscriptEditor } from "./transcript-editor";
+import { CallMiniWindow } from "./call-mini-window";
 import { CallSprite } from "./call-sprite";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
 import { BilingualTextBlock } from "./message-bubble";
@@ -245,9 +247,29 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         }
     }, [cameraEnabled, cameraFacingMode, startCameraStream]);
 
+    // 代替摄像头画面的固定图片（摄像头关闭时发给角色）
+    const [cameraImage, setCameraImage] = useState(() => typeof window === "undefined" ? "" : localStorage.getItem("call-camera-image") || "");
+    const pickCameraImage = async (file?: File) => {
+        if (!file) return;
+        try {
+            const bitmap = await createImageBitmap(file);
+            const scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(bitmap.width * scale);
+            canvas.height = Math.round(bitmap.height * scale);
+            canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            const url = canvas.toDataURL("image/jpeg", 0.7);
+            localStorage.setItem("call-camera-image", url);
+            setCameraImage(url);
+        } catch {
+            alert("这张图片无法读取或保存，请换一张");
+        }
+    };
+
     const captureCameraFrame = useCallback((): string | null => {
         const video = videoElRef.current;
-        if (!cameraEnabledRef.current || !video || !video.videoWidth || !video.videoHeight) return null;
+        if (!cameraEnabledRef.current) return localStorage.getItem("call-camera-image");
+        if (!video || !video.videoWidth || !video.videoHeight) return null;
         try {
             const canvas = document.createElement("canvas");
             const targetWidth = 640;
@@ -630,23 +652,23 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
 
     if (minimized) {
         return (
-            <button
-                type="button"
-                className="call-mini-window"
-                style={{ backgroundImage: `url(${bgImageResolved || character.avatar || ""})` }}
-                onClick={onRestore}
-                aria-label={`返回与${character.name}的视频通话`}
-                title="点击返回通话"
-            >
-                <span className="call-mini-window-overlay" />
-                <span className="call-mini-window-name">{character.name}</span>
-            </button>
+            <>
+                <CallMiniWindow
+                    image={bgImageResolved || character.avatar || ""}
+                    name={character.name}
+                    label={`返回与${character.name}的视频通话`}
+                    message={[...subtitles].reverse().find(entry => entry.role === "assistant")}
+                    onRestore={onRestore}
+                />
+                <TranscriptEditor hold={holdInput} />
+            </>
         );
     }
 
     return (
         <div className="absolute inset-0 z-[100] flex flex-col bg-black text-white overflow-hidden call-keyboard-shift" style={keyboardOffsetStyle}>
             <CallVolumeControl />
+            <TranscriptEditor hold={holdInput} />
 
             {onMinimize && callState !== "ENDED" && (
                 <button
@@ -737,8 +759,8 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                         ref={(el) => { if (el && el !== videoElRef.current) { videoElRef.current = el; if (cameraStreamRef.current) { el.srcObject = cameraStreamRef.current; el.play().catch(() => {}); } } }}
                         className="w-full h-full object-cover"
                     />
-                ) : userAvatarRef.current ? (
-                    <img src={userAvatarRef.current} alt={userNameRef.current} className="w-full h-full object-cover" />
+                ) : cameraImage || userAvatarRef.current ? (
+                    <img src={cameraImage || userAvatarRef.current || ""} alt={userNameRef.current} className="w-full h-full object-cover" />
                 ) : (
                     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
@@ -746,6 +768,17 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                     </svg>
                 )}
             </button>
+
+            <div className="absolute right-3 top-1/2 z-[120] flex flex-col items-end gap-2 text-sm">
+                <label className="rounded-full bg-black/60 px-3 py-2">
+                    摄像头图片
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { void pickCameraImage(e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+                {cameraImage && (
+                    <button type="button" className="rounded-full bg-black/60 px-3 py-2"
+                        onClick={() => { localStorage.removeItem("call-camera-image"); setCameraImage(""); }}>移除图片</button>
+                )}
+            </div>
 
             {/* Top info bar */}
             <div className="relative z-10 gcall-topbar gcall-topbar-video">
