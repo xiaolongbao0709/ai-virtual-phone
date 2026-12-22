@@ -112,7 +112,8 @@ export function createDefaultDesktopIconLayout(_widgets: WidgetInstance[] = []):
     // 第三页：右半边 2×2（第 4~5 行、第 3~4 列），左半边留给日历组件
     page3: PAGE_3_DEFAULT.map((id, i) => ({
       id,
-      row: 4 + Math.floor(i / 2),
+      // 第 7 个起放到上面一行，避免超出 6 行网格
+      row: i < 6 ? 4 + Math.floor(i / 2) : 3,
       col: 3 + (i % 2),
     })),
   } as DesktopIconLayout;

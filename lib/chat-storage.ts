@@ -109,7 +109,7 @@ export type ChatMessage = {
     aiReaction?: string; // 角色给的表情回应
     aiSticker?: { name: string; url: string };
     mediaType?: "image" | "audio" | "video"
-        | "red_packet" | "transfer" | "location"
+        | "red_packet" | "transfer" | "location" | "route_card"
         | "poke" | "sticker" | "quote" | "dice" | "chat_record"
         | "voice_call" | "video_call"
         | "accept_red_packet" | "decline_red_packet" | "accept_transfer" | "decline_transfer"
@@ -130,7 +130,7 @@ export type ChatMessage = {
         | `plugin:${string}`; // 聊天插件自定义消息类型（由注册该 kind 的插件渲染气泡）
     origin?: "chat" | "reading_discuss" | "custom_app" | "custom_app_background";
     mediaUrl?: string;
-    mediaData?: {
+    mediaData?: { route?: import("./map-providers").RouteData;
         amount?: number;          // 红包/转账金额
         count?: number;           // 红包个数
         label?: string;           // 红包留言/转账备注/照片描述/位置名/表情名
