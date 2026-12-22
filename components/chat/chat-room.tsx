@@ -55,7 +55,7 @@ import { useKeyboardDismissAutoSend } from "@/components/chat/use-keyboard-dismi
 import { cancelBailoutKey } from "@/lib/push-bailout-client";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
 import type { UserIdentity } from "@/components/settings/user-identity";
-import { Video, AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X } from "lucide-react";
+import { Plus, Smile, Sticker, MapPin, Video, AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X } from "lucide-react";
 import { setDebugChatState } from "@/lib/debug-store";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import { setChatActive } from "@/lib/music-action-queue";
@@ -92,6 +92,7 @@ import { emitChatPluginEvent, getChatPluginHookBus, runChatPluginTransform } fro
 import { CHAT_PLUGIN_TOAST_EVENT, getChatPluginRuntime } from "@/lib/chat-plugin-runtime";
 import { ChatPluginSlot } from "@/components/chat/chat-plugin-slot";
 import "./chat-classic.css";
+import { IosMessageMenu, MessageDecor } from "./ios-message-menu";
 
 // ── Call system message detection ──────────────────────────
 // Call messages are stored with user/assistant role for correct prompt alternation,
@@ -740,6 +741,9 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
             label: action.label,
             onClick: () => onOpenCustomPlusAction(action),
         })),
+        { icon: <Smile size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "表情", onClick: onToggleEmojiPanel },
+        { icon: <Sticker size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "表情包", onClick: onToggleStickerPanel },
+        { icon: <MapPin size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "线下模式", onClick: onToggleOfflineMode },
     ];
 
     return (
@@ -782,6 +786,13 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                     onClose={() => setSuggestClosed(true)}
                 />
             )}
+            <div className="chat-classic-row">
+                <button type="button" onClick={onTogglePlusMenu} className="chat-classic-plus" aria-label="功能面板" aria-expanded={showPlusMenu}>
+                    <Plus size={24} strokeWidth={1.7} />
+                </button>
+                <div className="chat-classic-box">
+                    <div className="chat-classic-subject" aria-hidden>主题</div>
+                    <div className="chat-classic-line">
             <textarea
                 ref={textareaRef}
                 rows={1}
@@ -822,30 +833,10 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
 
             <div className="chat-input-actions">
                 <button
-                    onClick={onToggleOfflineMode}
-                    className="ui-bare-btn text-[var(--c-text)] chat-offline-toggle"
-                    aria-label="线下模式"
-                    title="线下模式"
-                >
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0Z" />
-                        <circle cx="12" cy="10" r="3" />
-                    </svg>
-                </button>
-                <button onClick={onToggleEmojiPanel} disabled={inputLocked} className="ui-bare-btn text-[var(--c-text)]" style={inputLocked ? { opacity: 0.35 } : undefined}>
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><line x1="9" y1="9" x2="9.01" y2="9" /><line x1="15" y1="9" x2="15.01" y2="9" /></svg>
-                </button>
-                <button onClick={onToggleStickerPanel} disabled={inputLocked} className="ui-bare-btn text-[var(--c-text)]" style={inputLocked ? { opacity: 0.35 } : undefined}>
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z" /><polyline points="14 3 14 8 21 8" /><path d="M8 13h0" /><path d="M16 13h0" /><path d="M10 17c.5.3 1.2.5 2 .5s1.5-.2 2-.5" /></svg>
-                </button>
-                <button onClick={onTogglePlusMenu} disabled={inputLocked} className="ui-bare-btn text-[var(--c-text)]" style={inputLocked ? { opacity: 0.35 } : undefined}>
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" /></svg>
-                </button>
-                <button
                     onClick={handleSubmit}
                     disabled={!isGenerating && (inputLocked || !inputText.trim())}
                     style={inputLocked && !isGenerating ? { opacity: 0.35 } : undefined}
-                    className="ui-bare-btn text-[var(--c-text)]"
+                    className="ui-bare-btn chat-classic-send"
                     aria-label={isGenerating ? "停止本轮生成" : "发送"}
                     title={isGenerating ? "停止本轮生成" : "发送"}
                 >
@@ -855,7 +846,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                             <rect x="9" y="9" width="6" height="6" rx="1" />
                         </svg>
                     ) : (
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
                     )}
                 </button>
                 {!isGenerating && (
@@ -883,10 +874,13 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                     </button>
                 )}
             </div>
+                    </div>
+                </div>
+            </div>
 
             {showPlusMenu && (
                 <div className="chat-plus-menu">
-                    {plusMenuItems.map((item, i) => (
+                    {(inputLocked ? plusMenuItems.filter(item => item.label === "线下模式") : plusMenuItems).map((item, i) => (
                         <div key={`${item.label}-${i}`} onClick={item.onClick} className="chat-plus-menu-item flex flex-col items-center gap-1.5 cursor-pointer" {...(item.active ? { "data-active": "" } : {})}>
                             <div className="chat-plus-icon-box">
                                 {item.icon}
@@ -4887,9 +4881,59 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         return "displaySourceId" in msg && msg.displaySourceId ? msg.displaySourceId : msg.id;
     };
 
+    const [iosTranslations, setIosTranslations] = useState<Record<string, string>>({});
+    const [selectingText, setSelectingText] = useState<string | null>(null);
+
+    /** 回应 / 贴纸：写入存储并同步到界面 */
+    const patchMessageDecor = (id: string, patch: Partial<Pick<ChatMessage, "reaction" | "attachedSticker">>) => {
+        updateChatMessage(id, patch);
+        setMessages(prev => prev.map(x => x.id === id ? { ...x, ...patch } : x));
+    };
+
+    const translateBubble = async (m: ChatMessage) => {
+        setIosTranslations(prev => ({ ...prev, [m.id]: "翻译中…" }));
+        const result = await translateReasoningText(m.content);
+        setIosTranslations(prev => ({ ...prev, [m.id]: result.content || result.error || "翻译失败" }));
+    };
+
     /** Reusable context menu for user/assistant bubbles */
     const renderBubbleContextMenu = (m: ChatMessage, options?: { allowMultiSelect?: boolean }) => {
         const storedMessageId = getStoredActionMessageId(m);
+        const copyMessage = () => {
+            copyTextToClipboard(m.content);
+            setActiveMessageId(null);
+        };
+        // 普通气泡用 iOS 长按菜单；群通话记录没有可复制的气泡节点，仍用旧菜单
+        if (options?.allowMultiSelect !== false) {
+            const item = (label: string, onClick: () => void, danger?: boolean) => ({ label, onClick, danger });
+            const iosMenu = (
+                <IosMessageMenu
+                    message={m}
+                    messageId={m.id}
+                    characterIds={session.isGroup ? (session.participantIds || []) : [session.contactId]}
+                    onClose={closeContextMenu}
+                    onCopy={copyMessage}
+                    onTranslate={() => void translateBubble(m)}
+                    onSelectText={() => setSelectingText(m.content)}
+                    onReact={emoji => patchMessageDecor(storedMessageId, { reaction: emoji })}
+                    onSticker={sticker => patchMessageDecor(storedMessageId, { attachedSticker: sticker })}
+                    more={[
+                        item("引用", () => setQuotingMessage(m)),
+                        item(m.role === "assistant" && (m.rawResponseText || m.editableResponseText) ? "编辑回复" : "编辑",
+                            () => m.role === "assistant" ? handleEditResponseStart(m) : handleEditMessageStart(m)),
+                        ...(m.mediaType === "audio" && m.mediaData?.label ? [item("转文字", () => setVoiceTextIds(prev => { const next = new Set(prev); if (next.has(m.id)) next.delete(m.id); else next.add(m.id); return next; }))] : []),
+                        item("多选", () => startMultiSelectFromMessage(m)),
+                        ...(m.role === "user"
+                            ? [item("撤回消息", () => handleRetractMessage(storedMessageId))]
+                            : [item("重试以下", () => handleRetry(storedMessageId), true)]),
+                        item("删除", () => handleDeleteMessage(storedMessageId), true),
+                        item("删除以下", () => handleDeleteMessagesFrom(storedMessageId), true),
+                        ...getChatPluginRuntime().getMessageActions(m).map(action => item(action.label, () => { getChatPluginRuntime().runMessageAction(action, m); })),
+                    ]}
+                />
+            );
+            return wrapperRef.current ? createPortal(iosMenu, wrapperRef.current) : iosMenu;
+        }
         const menu = (
             <div
                 onPointerDown={e => e.stopPropagation()}
@@ -4898,25 +4942,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 className="ctx-menu chat-floating-ctx-menu flex flex-col items-center gap-[6px] py-[4px] px-0"
                 data-role={m.role}>
                 <div className="flex">
-                    <button onClick={() => {
-                        const text = m.content;
-                        const fallbackCopy = () => {
-                            const ta = document.createElement("textarea");
-                            ta.value = text;
-                            ta.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0";
-                            document.body.appendChild(ta);
-                            ta.focus();
-                            ta.select();
-                            try { document.execCommand("copy"); } catch {}
-                            document.body.removeChild(ta);
-                        };
-                        if (navigator.clipboard?.writeText) {
-                            navigator.clipboard.writeText(text).catch(fallbackCopy);
-                        } else {
-                            fallbackCopy();
-                        }
-                        setActiveMessageId(null);
-                    }} className="ctx-menu-btn">复制</button>
+                    <button onClick={copyMessage} className="ctx-menu-btn">复制</button>
                     <button onClick={() => (m.role === "assistant" ? handleEditResponseStart(m) : handleEditMessageStart(m))} className="ctx-menu-btn">
                         {m.role === "assistant" && (m.rawResponseText || m.editableResponseText) ? "编辑回复" : "编辑"}
                     </button>
@@ -6071,6 +6097,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                 onActionSelect={(text) => chatTextInputRef.current?.appendText(text)}
                                                 defaultTranslationExpanded={session.collapseBilingualTranslation !== false ? false : true}
                                             />
+                                            {iosTranslations[msg.id] && <div className="ios-translation">{iosTranslations[msg.id]}</div>}
+                                            <MessageDecor message={msg} />
                                         </div>
                                         </div>}
                                         {msg.role !== "user" && !isSilentThought && !isEmptyBubble && hasFoldedPanel && (
@@ -6309,6 +6337,12 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     onConfirm={handleMultiDeleteConfirmed}
                     onCancel={() => setShowConfirmMultiDelete(false)}
                 />
+            )}
+
+            {selectingText !== null && (
+                <div className="ios-select-sheet" onClick={() => setSelectingText(null)}>
+                    <div onClick={e => e.stopPropagation()}>{selectingText}</div>
+                </div>
             )}
 
             {/* Settings Panel — portaled outside session-scoped CSS, preserves chat room mount */}
