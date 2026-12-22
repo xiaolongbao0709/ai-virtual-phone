@@ -206,8 +206,8 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
     const stateLabel = (): string => {
         switch (callState) {
             case "CONNECTING": return initiator === "character" ? "来电..." : "正在呼叫...";
-            case "IDLE": return isMuted && !holdToTalk ? "已静音" : (holdToTalk && inputMode === "voice" ? "按住麦克风说话" : "通话中");
-            case "USER_SPEAKING": return holdToTalk ? "松开发送" : "正在聆听...";
+            case "IDLE": return isMuted && !holdToTalk ? "已静音" : (holdToTalk && inputMode === "voice" ? "点一下麦克风开始免提" : "通话中");
+            case "USER_SPEAKING": return holdToTalk ? "在听，说完自动发送" : "正在聆听...";
             case "PROCESSING": return holdToTalk && holdInput.recState === "transcribing" ? "识别中..." : "对方正在思考...";
             case "AI_SPEAKING": return "对方正在说话...";
             case "ENDED": return "通话已结束";
@@ -398,6 +398,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
     // 识别配置取第一个可用的 OpenAI 兼容语音配置。
     const holdInput = useHoldToTalk({
         canStart: () => stateRef.current === "IDLE",
+        enabled: () => inputMode === "voice",
         onRecordingStart: () => {
             setInterimText("");
             if (stateRef.current === "IDLE") setCallState("USER_SPEAKING");
@@ -508,8 +509,8 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                                     : callState === "IDLE" ? "idle"
                                     : "busy"
                             }
-                            aria-label={inputMode === "text" ? "切换到语音输入" : "按住说话"}
-                            title={inputMode === "text" ? "切换到语音输入" : "按住说话"}
+                            aria-label={inputMode === "text" ? "切换到语音输入" : "开启或关闭免提"}
+                            title={inputMode === "text" ? "切换到语音输入" : "开启或关闭免提"}
                             {...(inputMode === "voice" ? holdInput.pressHandlers : { onClick: handleInputModeToggle })}
                         >
                             {inputMode === "text" ? (

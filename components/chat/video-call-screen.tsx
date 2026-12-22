@@ -13,6 +13,7 @@ import { createSTTSession, type STTSession } from "@/lib/stt-service";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
+import { CallSprite } from "./call-sprite";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
 import { BilingualTextBlock } from "./message-bubble";
 import { splitBilingualText } from "@/lib/bilingual-text";
@@ -579,6 +580,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
     const holdInput = useHoldToTalk({
         characterId: session.contactId,
         canStart: () => stateRef.current === "IDLE",
+        enabled: () => inputMode === "voice",
         onRecordingStart: () => {
             setInterimText("");
             if (stateRef.current === "IDLE") setCallState("USER_SPEAKING");
@@ -711,6 +713,8 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                 )}
             </div>
 
+            {!pipSwapped && <CallSprite characterId={session.contactId} />}
+
             {/* PIP corner (self by default, character when swapped) — click to swap */}
             <button
                 type="button"
@@ -833,9 +837,9 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             {/* 按住说话提示/错误行 */}
             {holdToTalk && inputMode === "voice" && callState !== "CONNECTING" && callState !== "ENDED" && (
                 <div className="text-center ts-12 opacity-80 px-5 relative z-[1]">
-                    {holdInput.recState === "recording" ? "松开发送"
+                    {holdInput.recState === "recording" ? "在听，说完自动发送"
                         : holdInput.recState === "transcribing" ? "识别中…"
-                        : holdInput.error || "按住麦克风说话"}
+                        : holdInput.error || "点一下麦克风开始免提"}
                 </div>
             )}
 
@@ -947,12 +951,12 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                             }
                             aria-label={
                                 holdToTalk
-                                    ? (inputMode === "text" ? "切换到语音输入" : "按住说话")
+                                    ? (inputMode === "text" ? "切换到语音输入" : "开启或关闭免提")
                                     : androidTextInputOnly ? "文字输入" : inputMode === "voice" ? "切换到文字输入" : "切换到语音输入"
                             }
                             title={
                                 holdToTalk
-                                    ? (inputMode === "text" ? "切换到语音输入" : "按住说话")
+                                    ? (inputMode === "text" ? "切换到语音输入" : "开启或关闭免提")
                                     : androidTextInputOnly ? "安卓浏览器使用文字输入" : inputMode === "voice" ? "切换到文字输入" : "切换到语音输入"
                             }
                             {...(holdToTalk && inputMode === "voice"

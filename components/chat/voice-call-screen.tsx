@@ -580,6 +580,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     const holdInput = useHoldToTalk({
         characterId: session.contactId,
         canStart: () => stateRef.current === "IDLE",
+        enabled: () => inputMode === "voice",
         onRecordingStart: () => {
             setInterimText("");
             if (stateRef.current === "IDLE") setCallState("USER_SPEAKING");
@@ -806,9 +807,9 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                 {/* 按住说话提示/错误行 */}
                 {holdToTalk && inputMode === "voice" && callState !== "CONNECTING" && callState !== "ENDED" && (
                     <div className="text-center ts-12 opacity-80 px-5">
-                        {holdInput.recState === "recording" ? "松开发送"
+                        {holdInput.recState === "recording" ? "在听，说完自动发送"
                             : holdInput.recState === "transcribing" ? "识别中…"
-                            : holdInput.error || "按住下方麦克风说话"}
+                            : holdInput.error || "点一下麦克风开始免提"}
                     </div>
                 )}
 
@@ -846,8 +847,8 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                                         : callState === "IDLE" ? "idle"
                                         : "busy"
                                 }
-                                aria-label={inputMode === "text" ? "切换到语音输入" : "按住说话"}
-                                title={inputMode === "text" ? "切换到语音输入" : "按住说话"}
+                                aria-label={inputMode === "text" ? "切换到语音输入" : "开启或关闭免提"}
+                                title={inputMode === "text" ? "切换到语音输入" : "开启或关闭免提"}
                                 {...(inputMode === "voice" ? holdInput.pressHandlers : { onClick: handleInputModeToggle })}
                             >
                                 {inputMode === "text" ? (
