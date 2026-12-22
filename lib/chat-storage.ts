@@ -49,6 +49,7 @@ export type ChatSession = {
     videoBackground?: string;
     voiceBackground?: string;
     isBlacklisted?: boolean;
+    blockedByCharacter?: boolean;
     customCSS?: string;
     isMuted?: boolean;
     bilingualTranslationEnabled?: boolean;

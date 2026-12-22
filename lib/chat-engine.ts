@@ -39,6 +39,7 @@ import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { prepareAvatarPick } from "./chat-avatar-pick";
 import { describeUserImages, resolveVisionConfig } from "./chat-vision";
 import { appendChatBackgroundContext } from "./chat-background-vision";
+import { BLOCK_HINT, getBlockState } from "./chat-block";
 import { getStatusRegionConfig, resolveStatusRegionSection, resolveStatusRegionExampleLine, resolveStatusRegionComposition, resolveStatusRegionFullExample } from "./chat-status-region";
 import {
     buildProviderDebugMessages,
@@ -1884,6 +1885,9 @@ export async function buildChatPromptMessages(
     const promptTimestampOptions = getPromptTimestampOptionsForTimeContext(promptTimeContext);
     const memConfig = loadMemoryConfig();
     const isOfflineMode = options?.appTags?.includes("offline") === true;
+    if (resolvedAppId === "chat" && !isOfflineMode && getBlockState(session.id).blocked) {
+        throw new ChatEngineError("已拉黑，无法在聊天里发消息，请用短信联系。");
+    }
     const effectiveAppTags = mergeAppTags(options?.appTags, promptProfile?.appTags, resolvedAppId);
     const toolsAllowed = options?.toolsAllowed !== false && !isOfflineMode;
     const enabledTools = toolsAllowed ? getEnabledTools(resolvedAppId) : [];
@@ -2635,6 +2639,11 @@ async function generateChatCompletionCore(
                 ? messages => sendLLMRequest(visionConfig, null, messages, [])
                 : undefined,
         });
+    }
+
+    // 只在前台单聊里允许角色拉黑（由聊天室解析标记）
+    if (!session.isGroup && !options?.appTags && (options?.appId ?? "chat") === "chat") {
+        llmMessages.push({ role: "system", content: BLOCK_HINT });
     }
 
     // 放在离线兜底快照之后：服务端接管生成时换不了本地头像
