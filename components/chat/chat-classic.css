@@ -147,3 +147,10 @@
 /* 引用框比正文宽时，气泡仍按自己的文字收缩，不跟着拉长 */
 .chat-classic .chat-classic-reply ~ [data-msg-id]:not(.chat-bubble-media) { width: fit-content; align-self: flex-start; }
 .chat-classic .chat-msg-wrapper[data-role="user"] .chat-classic-reply ~ [data-msg-id]:not(.chat-bubble-media) { align-self: flex-end; margin-left: auto; }
+
+/* 加号菜单固定为竖排列表：自定义美化 CSS 里的宫格、分页写法不再覆盖这里 */
+.chat-app .chat-classic .chat-plus-menu { position: absolute !important; top: auto !important; bottom: calc(100% + 6px) !important; display: flex !important; flex-direction: column !important; flex-wrap: nowrap !important; width: 250px !important; height: auto !important; max-height: 52vh !important; overflow: hidden auto !important; scroll-snap-type: none !important; scroll-marker-group: none !important; }
+.chat-app .chat-classic .chat-plus-menu::before,
+.chat-app .chat-classic .chat-plus-menu::after { display: none !important; }
+.chat-app .chat-classic .chat-plus-menu-item { display: flex !important; flex: 0 0 42px !important; flex-direction: row !important; align-items: center !important; justify-content: flex-start !important; width: 100% !important; min-height: 42px; }
+.chat-app .chat-classic .chat-plus-menu-item > span { white-space: nowrap !important; writing-mode: horizontal-tb !important; }

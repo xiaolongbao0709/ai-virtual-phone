@@ -885,9 +885,8 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                             onClosePanels();
                         }}
                     >
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.582a.5.5 0 0 1 0 .963L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
-                            <path d="M20 3v4" /><path d="M22 5h-4" />
+                        <svg width="23" height="23" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path fillRule="evenodd" d="M12 3C6.5 3 2 6.7 2 11.25c0 2.6 1.45 4.9 3.75 6.4-.15 1.2-.7 2.3-1.6 3.15 1.9-.1 3.6-.8 4.9-1.85.95.2 1.9.3 2.95.3 5.5 0 10-3.55 10-8S17.500 3 12 3zM6.2 11.25a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0zM10.7 11.25a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0zM15.2 11.25a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0z" />
                         </svg>
                     </button>
                 )}
