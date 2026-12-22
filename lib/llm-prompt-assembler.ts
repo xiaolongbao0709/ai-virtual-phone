@@ -1,4 +1,5 @@
 import { getChatPrefs } from "./chat-prefs";
+import { recentSmsForChat } from "./sms-context";
 import { describeReactions, REACTION_PROMPT } from "./chat-reactions";
 // lib/llm-prompt-assembler.ts
 
@@ -1049,6 +1050,9 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         });
     }
 
+    // 聊天会话里带上最近的短信，还没总结进记忆的内容也能接得上
+    const sms = history[0]?.sessionId ? recentSmsForChat(character.id, character.name, resolvedUserName) : "";
+    if (sms) blocks.push({ text: sms, role: "system", depth: 0, order: 999, marker: "Recent SMS" });
     if (getChatPrefs(history[0]?.sessionId).quoteTranslate) blocks.push({ text: "复述或引用用户说过的话时，自然转换为你当前使用的语言。", role: "system", depth: 0, order: 1003, marker: "Quote translation" });
     blocks.push({ text: REACTION_PROMPT, role: "system", depth: 0, order: 1002, marker: "Reaction hint" });
 
