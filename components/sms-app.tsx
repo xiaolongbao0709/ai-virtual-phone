@@ -28,6 +28,7 @@ import { SmsSettingsPage } from "@/components/sms-settings";
 import { EmojiPanel, StickerPanel } from "@/components/chat/emoji-panel";
 import { getBlockState, setBlock, UNBLOCK_TAG } from "@/lib/chat-block";
 import { sendBrowserNotification } from "@/lib/browser-notification";
+import { VISION_PRECISION, visionPrecision } from "@/lib/image-memory";
 import { relationPrompt } from "@/lib/relationship";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import { IosMessageMenu, MessageDecor } from "@/components/chat/ios-message-menu";
@@ -194,12 +195,16 @@ async function requestReply(c: Character, initiate = false, occasion = "") {
         // 只处理最近几张照片（表情包有名字，不用识图），避免请求过大
         const photos = recent.filter(m => m.image && m.text === "[图片]").slice(-3);
         const visionConfig = resolveVisionConfig();
-        if (visionConfig) {
+        // 记忆识图开着时，即使聊天模型能直接看图也留一份文字描述
+        const precision = visionPrecision();
+        const describer = visionConfig ?? (precision !== "off" && config.enableImageRecognition ? config : null);
+        const level = VISION_PRECISION[precision === "off" ? "low" : precision];
+        if (describer) {
             for (const m of photos.filter(p => !p.imageDesc)) {
                 try {
-                    const desc = (await sendLLMRequest(visionConfig, null, [{ role: "user", content: [
-                        { type: "text", text: "用中文客观描述这张图片的主体、场景和图中文字，150字以内。只输出描述。" },
-                        { type: "image_url", image_url: { url: m.image!, detail: "low" } },
+                    const desc = (await sendLLMRequest(describer, null, [{ role: "user", content: [
+                        { type: "text", text: level.prompt },
+                        { type: "image_url", image_url: { url: m.image!, detail: level.detail } },
                     ] }], [], undefined, { signal })).trim();
                     if (!desc) continue;
                     m.imageDesc = desc; // 存下来，下次不重复识图
@@ -224,7 +229,7 @@ async function requestReply(c: Character, initiate = false, occasion = "") {
                 else if (isPhoto && !direct) content += "（系统注：这张图片的内容没有读取到，不要编造）";
                 return {
                     role: m.me ? "user" : "assistant",
-                    content: isPhoto && direct && !m.imageDesc
+                    content: isPhoto && direct
                         ? [{ type: "text", text: content }, { type: "image_url", image_url: { url: m.image!, detail: "low" } }]
                         : content,
                 };
