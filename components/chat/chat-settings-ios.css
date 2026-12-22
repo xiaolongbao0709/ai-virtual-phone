@@ -84,3 +84,11 @@
 
 /* 整页同一个底色，避免顶栏与列表分层 */
 .cs-panel,.cs-panel>.page-body,.cs-panel .chat-info-menu{background:color-mix(in srgb,var(--c-card,#fff) 94%,var(--c-text,#000))!important}
+.cs-presets-item{flex-direction:column;align-items:stretch;gap:10px;cursor:default}
+.cs-presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;width:100%}
+.cs-preset{display:flex;flex-direction:column;gap:4px;padding:8px;border:2px solid transparent;border-radius:14px;background:color-mix(in srgb,var(--c-text,#000) 6%,transparent);color:inherit}
+.cs-preset[aria-pressed="true"]{border-color:#0a84ff}
+.cs-preset-them,.cs-preset-me{padding:3px 8px;border-radius:10px;font-size:11px;line-height:1.3}
+.cs-preset-them{align-self:flex-start}
+.cs-preset-me{align-self:flex-end}
+.cs-preset-name{font-size:12px;text-align:center}

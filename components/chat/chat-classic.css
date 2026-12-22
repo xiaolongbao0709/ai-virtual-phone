@@ -28,7 +28,7 @@
   position: relative; overflow: visible; border-radius: 21px; padding: 10px 15px; box-shadow: none;
   font-size: calc(13px*var(--app-text-scale,1)); line-height: 1.38; overflow-wrap: anywhere;
 }
-.chat-classic .chat-msg-wrapper .chat-bubble-role-user:not(.chat-bubble-media) { background: var(--cc-me); color: #fff; }
+.chat-classic .chat-msg-wrapper .chat-bubble-role-user:not(.chat-bubble-media) { background: var(--cc-me); color: var(--cc-me-text, #fff); }
 .chat-classic .chat-msg-wrapper .chat-bubble-role-assistant:not(.chat-bubble-media) { background: var(--cc-them); color: var(--cc-them-text); }
 
 /* 小尾巴：只有一组的最后一条 */
@@ -88,7 +88,7 @@
 .chat-classic .chat-input-bar .chat-classic-box .chat-input-textarea { padding: 11px 6px 11px 0; font-size: calc(15px*var(--app-text-scale,1)); line-height: 22px; }
 .chat-classic .chat-input-bar .chat-classic-box .chat-input-actions { flex-direction: row-reverse; align-items: center; gap: 6px; padding: 0 0 6px; margin-right: -6px; }
 .chat-classic .chat-classic-box .chat-input-actions .ui-bare-btn { color: #8e8e93; }
-.chat-classic .chat-classic-box .chat-input-actions .chat-classic-send { width: 44px; height: 32px; border-radius: 999px; background: var(--cc-me); color: #fff; box-shadow: 0 4px 12px rgba(56,172,252,.28); }
+.chat-classic .chat-classic-box .chat-input-actions .chat-classic-send { width: 44px; height: 32px; border-radius: 999px; background: var(--cc-me); color: var(--cc-me-text, #fff); box-shadow: 0 4px 12px rgba(56,172,252,.28); }
 .chat-classic .chat-classic-box .chat-input-actions .chat-classic-send:disabled { display: none; }
 
 /* 长按菜单的「选择」文本 */

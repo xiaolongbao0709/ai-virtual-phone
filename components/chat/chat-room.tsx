@@ -93,6 +93,8 @@ import { emitChatPluginEvent, getChatPluginHookBus, runChatPluginTransform } fro
 import { CHAT_PLUGIN_TOAST_EVENT, getChatPluginRuntime } from "@/lib/chat-plugin-runtime";
 import { ChatPluginSlot } from "@/components/chat/chat-plugin-slot";
 import "./chat-classic.css";
+import { CHAT_PREFS_EVENT, getChatPrefs } from "@/lib/chat-prefs";
+import { buildBubbleCss } from "@/lib/chat-bubble-theme";
 import { ChatImageStack } from "./chat-image-stack";
 import { IosMessageMenu, MessageDecor } from "./ios-message-menu";
 
@@ -1096,6 +1098,13 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
 
 export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const [liveCSS, setLiveCSS] = useState(session.customCSS || "");
+    const [bubbleCSS, setBubbleCSS] = useState("");
+    useEffect(() => {
+        const apply = () => setBubbleCSS(buildBubbleCss(getChatPrefs(session.id), `.session-${session.id}`));
+        apply();
+        window.addEventListener(CHAT_PREFS_EVENT, apply);
+        return () => window.removeEventListener(CHAT_PREFS_EVENT, apply);
+    }, [session.id]);
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [transientMessages, setTransientMessages] = useState<ChatMessage[]>([]);
     const [stickerReady, setStickerReady] = useState(false);
@@ -5506,6 +5515,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
 
     return (
         <div ref={wrapperRef} className={`session-${session.id} chat-room-wrapper chat-classic ${session.isGroup ? "chat-classic-group" : ""} page-shell inset-0 flex flex-col z-20`} style={chatRoomBackgroundStyle} onTouchStart={handleSwipeStart} onTouchMove={handleSwipeMove} onTouchEnd={() => handleSwipeEnd(projectedMessages.find(m => m.id === swipeRef.current?.id))} onTouchCancel={() => handleSwipeEnd(undefined)} {...(bgLoading ? { "data-loading": "" } : {})} {...(bgImageResolved ? { "data-has-bg-image": "" } : {})} {...(showSettings ? { "data-settings-open": "" } : {})}>
+            {/* 气泡预设与颜色；放在自定义 CSS 之前，让自定义 CSS 仍可覆盖 */}
+            {bubbleCSS && <style dangerouslySetInnerHTML={{ __html: bubbleCSS }} />}
             {/* Custom CSS Injection for this session — scoped to prevent leaking */}
             {liveCSS && (
                 <SessionCustomCSS css={liveCSS} scope={`.session-${session.id}`} />

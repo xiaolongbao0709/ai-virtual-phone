@@ -54,8 +54,10 @@ export function IosMessageMenu(p: Props) {
     const mine = p.message.role === "user";
 
     useLayoutEffect(() => {
-        const source = document.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(p.messageId)}"]`);
         const root = rootRef.current, stage = stageRef.current, holder = bubbleRef.current;
+        // 只在当前聊天室里找气泡：隐藏着的小聊天窗口可能有同一条消息，量出来宽高全是 0，气泡会被挤成竖长条
+        const scope: ParentNode = root?.closest(".chat-room-wrapper") ?? document;
+        const source = scope.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(p.messageId)}"]`);
         if (!source || !root || !stage || !holder) return;
         const r = source.getBoundingClientRect();
         if (!holder.firstChild) {
