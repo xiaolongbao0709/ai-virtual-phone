@@ -1193,7 +1193,7 @@ export function MascotChatRoom({ onBack, onDeleted }: MascotChatRoomProps) {
                         {chat.isThinking ? (
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                 <circle cx="12" cy="12" r="10" />
-                                <rect x="9" y="9" width="6" height="6" rx="1" />
+                                <rect x="9.25" y="9.25" width="5.5" height="5.5" rx="1" fill="currentColor" stroke="none" />
                             </svg>
                         ) : (
                             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
