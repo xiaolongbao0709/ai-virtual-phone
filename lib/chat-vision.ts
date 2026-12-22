@@ -1,6 +1,7 @@
 // 单独的识图 API：先把图片转成文字描述，再交给聊天模型
 import { loadApiConfigs, loadBindingConfig } from "./settings-storage";
 import { kvGet, kvSet } from "./kv-db";
+import { loadChatSessions } from "./chat-storage";
 import type { ApiConfig } from "./settings-types";
 import type { ChatMessage } from "./chat-storage";
 import type { LLMMessage } from "./llm-prompt-assembler";
@@ -22,7 +23,14 @@ export async function describeUserImages(
             || (m.mediaType === "media_file" && m.mediaData?.fileType === "image");
         if (m.role !== "user" || !isImage || !m.mediaUrl) continue;
         const key = `chat-vision-desc:${m.id}`;
-        let desc = kvGet(key);
+        // 记忆识图开着时复用同一份描述，避免一张图识别两次
+        let desc = m.mediaData?.visionDesc || kvGet(key);
+        if (!desc && !m.id.startsWith("video-frame-")) {
+            const { describePhoto } = await import("./image-memory");
+            const session = loadChatSessions().find(s => s.id === m.sessionId);
+            const characterId = session?.isGroup ? session.participantIds?.[0] : session?.contactId;
+            if (characterId) desc = await describePhoto(m, characterId);
+        }
         if (!desc) {
             try {
                 const url = await resolveImage(m.mediaUrl);

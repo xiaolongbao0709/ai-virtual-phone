@@ -45,6 +45,7 @@ export type ChatSession = {
     updatedAt: string; // ISO date
     isPinned: boolean;
     backgroundImage?: string; // Add support for custom background
+    backgroundOriginal?: string; // 上传的原图（backgroundImage 是用于显示的副本）
     autoReplied?: boolean; // Whether the initial greeting auto-reply has been triggered
     alias?: string;
     videoBackground?: string;
@@ -139,6 +140,7 @@ export type ChatMessage = {
         count?: number;           // 红包个数
         label?: string;           // 红包留言/转账备注/照片描述/位置名/表情名
         liveVideoRef?: string;    // 实况图的视频部分（IndexedDB id）
+        visionDesc?: string;      // 用户照片的识图描述（记忆库用）
         status?: "pending" | "opened" | "received" | "declined" | "paid" | "canceled";  // 红包/转账/代付状态
         recordTitle?: string;     // 合并转发的聊天记录
         recordItems?: { name: string; text: string }[];
@@ -1118,6 +1120,11 @@ export function createGroupSession(groupName: string, participantIds: string[], 
 
 export function deleteChatSession(sessionId: string) {
     const sessions = loadChatSessions();
+    const removed = sessions.find(s => s.id === sessionId);
+    if (removed?.backgroundOriginal) {
+        // 动态引入避免循环依赖；仍被其他会话引用的文件会保留
+        void import("./chat-background").then(m => m.releaseChatBackground(removed.backgroundImage, removed.backgroundOriginal));
+    }
     const filtered = sessions.filter(s => s.id !== sessionId);
     saveChatSessions(filtered);
     dbDeleteSession(sessionId);

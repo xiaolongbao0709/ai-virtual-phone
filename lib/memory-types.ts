@@ -16,7 +16,10 @@ export type MemoryEntry = {
     metadata?: Record<string, unknown>;
 };
 
+export type VisionPrecision = "off" | "low" | "standard" | "high";
+
 export type MemoryConfig = {
+    visionPrecision?: VisionPrecision;      // 用户照片的识图精度，默认高精度
     autoSummarizeEnabled: boolean;          // whether auto-summarization runs after N events
     autoBuildCoreEnabled: boolean;          // whether core memories rebuild after long-term summarization
     vectorRecallEnabled: boolean;           // whether vector embedding recall is used for memory retrieval

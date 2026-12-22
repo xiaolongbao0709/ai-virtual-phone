@@ -45,6 +45,10 @@ import {
 } from "./prompt-time";
 
 function formatPhotoDirectiveForPrompt(msg: ChatMessage): string {
+    if (msg.role === "user" && msg.mediaData?.visionDesc) {
+        const note = msg.mediaData.label?.trim();
+        return `[发来一张照片${note ? `（${note}）` : ""}：${msg.mediaData.visionDesc}]`;
+    }
     const description = msg.mediaData?.label?.trim() || "图片";
     const mode = msg.mediaData?.useReferenceImage === true ? "使用参考图" : "不使用参考图";
     return `[照片:${mode}:${description}]`;
@@ -799,7 +803,7 @@ export function loadNativeTimeline(
                 sourceApp: "sms",
                 authorType: msg.me ? "user" : "character",
                 timestamp,
-                content: `${formatPromptEventLabel("短信", timestamp, timeAware, timestampOptions)} ${msg.me ? userName : charName}: ${msg.text}`,
+                content: `${formatPromptEventLabel("短信", timestamp, timeAware, timestampOptions)} ${msg.me ? userName : charName}: ${msg.text}${msg.imageDesc ? `（图片内容：${msg.imageDesc}）` : ""}`,
             });
         }
     }

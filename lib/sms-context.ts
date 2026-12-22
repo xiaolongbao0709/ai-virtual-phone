@@ -21,7 +21,7 @@ export type SmsSettings = {
 export const DEFAULT_SMS_SETTINGS: SmsSettings = { useMemory: true, chatLog: 12, context: 30, autoSummarize: true, every: 10, shareToChat: 10, delay: false, sendPhoto: false, morning: "", night: "", birthday: "", anniversary: "" };
 
 // 某个角色的全部短信，不含撤回和匿名的
-export function loadSmsMessages(characterId: string): { id: string; me: boolean; text: string; at: number }[] {
+export function loadSmsMessages(characterId: string): { id: string; me: boolean; text: string; at: number; imageDesc?: string }[] {
     try {
         const thread = JSON.parse(kvGet(SMS_STORE_KEY) || "{}")[characterId];
         return (thread?.messages ?? []).filter((m: { retracted?: boolean; anon?: boolean }) => !m.retracted && !m.anon);

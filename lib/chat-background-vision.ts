@@ -2,6 +2,7 @@
 // 更换背景后下一轮自动用新图，移除后不再附加。
 import { loadChatSessions, type ChatSession } from "./chat-storage";
 import { getChatImageFromIndexedDB } from "./chat-asset-storage";
+import { isMediaStoreRef } from "./media-cache-storage";
 import { kvGet, kvSet } from "./kv-db";
 import type { LLMMessage } from "./llm-prompt-assembler";
 
@@ -29,7 +30,7 @@ export async function appendChatBackgroundContext(
     if (!ref) return;
 
     try {
-        const source = ref.startsWith("data:") || ref.startsWith("http") ? ref : await getChatImageFromIndexedDB(ref);
+        const source = ref.startsWith("data:") || ref.startsWith("http") || isMediaStoreRef(ref) ? ref : await getChatImageFromIndexedDB(ref);
         if (!source) return;
 
         let content: LLMMessage["content"];
