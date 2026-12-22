@@ -1,5 +1,6 @@
 "use client";
 
+import { LivePhoto } from "./live-photo";
 import { useState, useEffect, useCallback, useRef, useMemo, memo } from "react";
 import { findCustomStickerByName, resolveCustomStickerUrl } from "@/lib/custom-sticker-storage";
 import { isMediaStoreRef, loadMediaObjectUrl } from "@/lib/media-cache-storage";
@@ -103,7 +104,7 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         case "app_card":
             return <AppCardBubble msg={msg} characterId={characterId} characterName={msg.senderName || charName} />;
         case "image":
-            return <ImageBubble msg={msg} onUpdate={onUpdate} characterId={characterId} />;
+            return <LivePhoto videoRef={msg.mediaData?.liveVideoRef}><ImageBubble msg={msg} onUpdate={onUpdate} characterId={characterId} /></LivePhoto>;
         case "location":
             return <LocationBubble msg={msg} />;
         case "poke":

@@ -29,6 +29,7 @@ import { createPortal } from "react-dom";
 
 import { loadCharacters } from "@/lib/character-storage";
 import { applyAvatarPick } from "@/lib/chat-avatar-pick";
+import { saveChatImageToIndexedDB } from "@/lib/chat-asset-storage";
 import { resolveCompressedImageDataUrl } from "@/lib/chat-engine";
 import { Character } from "@/lib/character-types";
 import { loadCustomAppChatPlusActions, type RegisteredCustomAppChatPlusAction } from "@/lib/custom-app-chat-directives";
@@ -6408,7 +6409,13 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             )}
             {richModal === "photo" && (
                 <PhotoInputModal
-                    onSend={(desc, imageDataUrl) => { setRichModal(null); sendRichMessage("image", { label: desc }, "", imageDataUrl); }}
+                    onSend={async (photos) => {
+                        setRichModal(null);
+                        const refs = await Promise.all(photos.map(p => p.video
+                            ? saveChatImageToIndexedDB(p.video).catch(() => undefined)
+                            : undefined));
+                        photos.every((p, i) => sendRichMessage("image", refs[i] ? { label: "实况照片", liveVideoRef: refs[i] } : { label: "" }, "", p.image));
+                    }}
                     onClose={() => setRichModal(null)}
                 />
             )}
