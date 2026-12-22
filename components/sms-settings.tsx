@@ -35,13 +35,32 @@ export function SmsSettingsPage({ characterId, name, settings, onChange, onSumma
         </label>
     );
 
+    const field = (key: "morning" | "night" | "birthday" | "anniversary", label: string, type: "time" | "date") => (
+        <label className="sms-set-row">{label}<input type={type} value={settings[key]} onChange={e => onChange({ [key]: e.target.value })} /></label>
+    );
+    const flag = (key: "delay" | "sendPhoto", label: string) => (
+        <label className="sms-set-row">{label}<input type="checkbox" checked={settings[key]} onChange={e => onChange({ [key]: e.target.checked })} /></label>
+    );
+
     return (
         <div className="sms-set">
             <header>
                 <button type="button" className="sms-glass sms-round" aria-label="返回" onClick={onClose}><ChevronLeft /></button>
-                <b>{name} · 短信记忆</b>
+                <b>{name} · 短信设置</b>
             </header>
             <div className="sms-set-body">
+                <p>互动</p>
+                <section>
+                    {flag("delay", "按日程延迟回复（忙时 1～3 分钟）")}
+                    {flag("sendPhoto", "允许对方发照片（需开启生图）")}
+                </section>
+                <p>定时短信（应用开着时发送）</p>
+                <section>
+                    {field("morning", "早安", "time")}
+                    {field("night", "晚安", "time")}
+                    {field("birthday", "我的生日", "date")}
+                    {field("anniversary", "纪念日", "date")}
+                </section>
                 <p>回短信时</p>
                 <section>
                     {toggle("useMemory", "带入核心记忆和长期记忆")}
