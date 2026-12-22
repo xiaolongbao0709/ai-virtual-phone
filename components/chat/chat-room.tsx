@@ -3046,7 +3046,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             });
         };
 
-        const publishVisibleMessage = (entry: { draft: AssistantMessageDraft; afterPublish?: (message: ChatMessage) => void }): ChatMessage => {
+        const publishVisibleMessage = (entry: { draft: AssistantMessageDraft; afterPublish?: (message: ChatMessage) => void | Promise<unknown> }): ChatMessage => {
             throwIfGenerationStopped(options);
             const msg = pushChatMessage(entry.draft);
             setMessages(prev => [...prev, msg]);
