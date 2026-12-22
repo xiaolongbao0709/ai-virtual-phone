@@ -10,7 +10,25 @@ import { ConfirmDialog } from "@/components/ui/modal";
 import { Toggle, Input } from "@/components/ui/form";
 import { Alert } from "@/components/ui/feedback";
 
-const SUPPORTED_VOICE_PROVIDERS = new Set(["Minimax", "OpenAI"]);
+const EXTRA_PROVIDERS: Record<string, { label: string; baseUrl: string; model: string; stt?: boolean }> = {
+    ElevenLabs: { label: "ElevenLabs", baseUrl: "https://api.elevenlabs.io", model: "eleven_multilingual_v2" },
+    FishAudio: { label: "Fish Audio", baseUrl: "https://api.fish.audio", model: "s2.1-pro-free" },
+    GPTSoVITS: { label: "GPT-SoVITS（本地）", baseUrl: "http://192.168.1.10:9880", model: "" },
+    SiliconFlow: { label: "SiliconFlow 语音识别", baseUrl: "https://api.siliconflow.cn/v1", model: "FunAudioLLM/SenseVoiceSmall", stt: true },
+    Deepgram: { label: "Deepgram 语音识别", baseUrl: "https://api.deepgram.com/v1", model: "nova-2", stt: true },
+};
+const KEY_URLS: Record<string, string> = {
+    OpenAI: "https://platform.openai.com/api-keys",
+    MinimaxCN: "https://platform.minimaxi.com/user-center/basic-information/interface-key",
+    MinimaxGlobal: "https://platform.minimax.io/user-center/basic-information/interface-key",
+    ElevenLabs: "https://elevenlabs.io/app/settings/api-keys",
+    FishAudio: "https://fish.audio/app/api-keys/",
+    SiliconFlow: "https://cloud.siliconflow.cn/account/ak",
+    Deepgram: "https://console.deepgram.com/",
+};
+
+const SUPPORTED_VOICE_PROVIDERS = new Set(["Minimax", "OpenAI", "ElevenLabs", "FishAudio", "GPTSoVITS", "SiliconFlow", "Deepgram"]);
+
 const MINIMAX_BASE_URL_OPTIONS = [
     { id: "cn", label: "国内版", baseUrl: "https://api.minimaxi.com/v1" },
     { id: "global", label: "海外版", baseUrl: "https://api.minimax.io/v1" },
@@ -28,6 +46,7 @@ const MINIMAX_PITCH_STEP = 1;
 const DEFAULT_SPEECH_PITCH = 0;
 const VOICE_PROVIDER_OPTIONS = [
     { value: "OpenAI", label: "OpenAI TTS" },
+    ...Object.entries(EXTRA_PROVIDERS).map(([value, p]) => ({ value, label: p.label })),
     { value: "MinimaxCN", label: "Minimax 语音国内版" },
     { value: "MinimaxGlobal", label: "Minimax 语音海外版" },
 ];
@@ -182,7 +201,7 @@ function uniqueOptions(options: VoiceOption[]): VoiceOption[] {
 }
 
 function defaultVoiceOptions(provider: string): VoiceOption[] {
-    return provider === "OpenAI" ? DEFAULT_OPENAI_VOICES : DEFAULT_MINIMAX_VOICES;
+    return EXTRA_PROVIDERS[provider] ? [] : provider === "OpenAI" ? DEFAULT_OPENAI_VOICES : DEFAULT_MINIMAX_VOICES;
 }
 
 function voiceOptionsForConfig(config: VoiceApiConfig, fetchedVoices: Record<string, VoiceOption[]>): VoiceOption[] {
@@ -221,7 +240,7 @@ function makeCloneVoiceId(config: VoiceApiConfig): string {
 }
 
 function providerSelectValue(config: VoiceApiConfig): string {
-    if (config.provider === "OpenAI") return "OpenAI";
+    if (config.provider === "OpenAI" || EXTRA_PROVIDERS[config.provider]) return config.provider;
     return config.baseUrl === GLOBAL_MINIMAX_BASE_URL ? "MinimaxGlobal" : "MinimaxCN";
 }
 
@@ -304,9 +323,20 @@ export function VoiceSettings() {
 
     const updateProvider = (id: string, providerOption: string) => {
         const current = configs.find(c => c.id === id);
+        const extra = EXTRA_PROVIDERS[providerOption];
+        if (extra) {
+            updateConfig(id, {
+                provider: providerOption, apiKey: "", baseUrl: extra.baseUrl, defaultVoice: "",
+                model: extra.stt ? "" : extra.model, sttModel: extra.stt ? extra.model : "",
+                enableSTT: !!extra.stt, enableTTS: !extra.stt,
+            });
+            setManualVoiceIds(prev => ({ ...prev, [id]: true }));
+            return;
+        }
         if (providerOption === "OpenAI") {
             updateConfig(id, {
                 provider: "OpenAI",
+                enableSTT: true, enableTTS: true,
                 baseUrl: "https://api.openai.com/v1",
                 model: "tts-1",
                 defaultVoice: "alloy",
@@ -318,6 +348,7 @@ export function VoiceSettings() {
         const wasMinimax = current?.provider === "Minimax";
         updateConfig(id, {
             provider: "Minimax",
+            enableSTT: true, enableTTS: true,
             baseUrl: providerOption === "MinimaxGlobal" ? GLOBAL_MINIMAX_BASE_URL : DEFAULT_MINIMAX_BASE_URL,
             model: wasMinimax ? (current?.model || "speech-2.8-turbo") : "speech-2.8-turbo",
             defaultVoice: wasMinimax ? (current?.defaultVoice || "male-qn-qingse") : "male-qn-qingse",
@@ -676,7 +707,32 @@ export function VoiceSettings() {
                                                 onChange={(e) => updateConfig(config.id, { apiKey: e.target.value })}
                                                 placeholder="输入密钥..."
                                             />
+                                            {KEY_URLS[providerSelectValue(config)] && (
+                                                <a href={KEY_URLS[providerSelectValue(config)]} target="_blank" rel="noopener noreferrer" className="menu-desc ml-1 underline">
+                                                    前往获取密钥 ↗
+                                                </a>
+                                            )}
                                         </div>
+                                        {EXTRA_PROVIDERS[config.provider] && (
+                                            <>
+                                                {([
+                                                    ["baseUrl", "接口地址"],
+                                                    EXTRA_PROVIDERS[config.provider].stt
+                                                        ? ["sttModel", "识别模型（TeleSpeech 填 TeleAI/TeleSpeechASR）"]
+                                                        : ["model", "语音模型"],
+                                                    ...(config.provider === "GPTSoVITS" ? [["promptText", "参考音频文本（音色处填参考音频路径）"]] : []),
+                                                ] as ["baseUrl" | "sttModel" | "model" | "promptText", string][]).map(([field, label]) => (
+                                                    <div key={field} className="flex flex-col gap-1">
+                                                        <label className="menu-desc ml-1">{label}</label>
+                                                        <Input
+                                                            type="text"
+                                                            value={config[field] || ""}
+                                                            onChange={(e) => updateConfig(config.id, { [field]: e.target.value })}
+                                                        />
+                                                    </div>
+                                                ))}
+                                            </>
+                                        )}
                                         {config.provider === "OpenAI" && (
                                             <>
                                                 <div className="flex flex-col gap-1">
