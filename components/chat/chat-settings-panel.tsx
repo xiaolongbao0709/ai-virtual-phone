@@ -827,6 +827,20 @@ export function ChatSettingsPanel({
         );
     };
 
+    // 打开设置页时让系统状态栏跟页面同色，关闭后还原
+    useEffect(() => {
+        const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+        const panel = document.querySelector<HTMLElement>(".cs-panel");
+        const ctx = document.createElement("canvas").getContext("2d");
+        if (!meta || !panel || !ctx) return;
+        const before = meta.content;
+        ctx.fillStyle = getComputedStyle(panel).backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+        meta.content = `rgb(${r}, ${g}, ${b})`;
+        return () => { meta.content = before; };
+    }, []);
+
     const searchMode = submittedSearchQuery.trim().length > 0;
     const displayedSearchMessages = searchMode ? searchResults : searchHistoryMessages;
 

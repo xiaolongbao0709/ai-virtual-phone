@@ -81,3 +81,6 @@
 .cs-select{border:0;border-radius:12px;padding:10px 16px;background:color-mix(in srgb,var(--c-text,#000) 7%,transparent);color:inherit;font-size:15px}
 .cs-colors{display:flex;flex-wrap:wrap;gap:14px;font-size:14px}
 .cs-colors label{display:flex;align-items:center;gap:6px}
+
+/* 整页同一个底色，避免顶栏与列表分层 */
+.cs-panel,.cs-panel>.page-body,.cs-panel .chat-info-menu{background:color-mix(in srgb,var(--c-card,#fff) 94%,var(--c-text,#000))!important}

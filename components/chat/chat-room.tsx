@@ -92,6 +92,7 @@ import { emitChatPluginEvent, getChatPluginHookBus, runChatPluginTransform } fro
 import { CHAT_PLUGIN_TOAST_EVENT, getChatPluginRuntime } from "@/lib/chat-plugin-runtime";
 import { ChatPluginSlot } from "@/components/chat/chat-plugin-slot";
 import "./chat-classic.css";
+import { ChatImageStack } from "./chat-image-stack";
 import { IosMessageMenu, MessageDecor } from "./ios-message-menu";
 
 // ── Call system message detection ──────────────────────────
@@ -109,6 +110,16 @@ function canCarryFoldedPanel(part: { content?: string; mediaType?: ChatMessage["
     if (part.mediaType === "poke" || part.mediaType === "group_admin_notice") return false;
     return !CALL_SYS_RE.test(part.content || "");
 }
+/** 可堆叠的图片消息 */
+function isStackableImage(msg: ChatMessage | undefined): boolean {
+    if (!msg || msg.isRetracted) return false;
+    return msg.mediaType === "image" || (msg.mediaType === "media_file" && !!msg.mediaData?.fileType?.startsWith("image"));
+}
+
+function sameImageRun(a: ChatMessage, b: ChatMessage | undefined): boolean {
+    return isStackableImage(a) && isStackableImage(b) && a.role === b!.role && a.senderCharacterId === b!.senderCharacterId;
+}
+
 function uiRole(msg: ChatMessage): string {
     if (msg.role === "system" || ACTION_MEDIA_TYPES.has(msg.mediaType || "")) return "system";
     if (isCallSysMsg(msg)) return "system";
@@ -629,7 +640,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     onOpenCustomPlusAction: (action: RegisteredCustomAppChatPlusAction) => void;
     onStartVideoCall: () => void;
     onStartVoiceCall: () => void;
-    onSendText: (text: string, options?: { autoReply?: boolean }) => boolean;
+    onSendText: (text: string, options?: { autoReply?: boolean; subtext?: string }) => boolean;
     onStopGeneration: () => void;
     onTriggerAIResponse: () => void;
 	onSendSticker: (name: string, url?: string) => void;
@@ -702,6 +713,13 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
         },
     }), [appendText]);
 
+    const [subject, setSubject] = useState("");
+    const sendWithSubject = (text: string, autoReply?: boolean) => {
+        const ok = onSendText(text, { autoReply, subtext: subject.trim() || undefined });
+        if (ok) setSubject("");
+        return ok;
+    };
+
     const handleSubmit = () => {
         if (inputLocked) return;
         if (isGenerating) {
@@ -710,7 +728,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
         }
         const trimmed = inputText.trim();
         if (!trimmed) return;
-        if (!onSendText(trimmed)) return;
+        if (!sendWithSubject(trimmed)) return;
         setInputText("");
         resetTextareaHeight();
         onClosePanels();
@@ -791,7 +809,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                     <Plus size={24} strokeWidth={1.7} />
                 </button>
                 <div className="chat-classic-box">
-                    <div className="chat-classic-subject" aria-hidden>主题</div>
+                    <input className="chat-classic-subject" value={subject} onChange={e => setSubject(e.target.value)} placeholder="主题" aria-label="主题（潜台词）" disabled={inputLocked} />
                     <div className="chat-classic-line">
             <textarea
                 ref={textareaRef}
@@ -858,7 +876,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                             // 输入框已有文字：发送输入框内容并立即触发模型回复（一次按键完成），
                             // 避免「打完字却忘记发送」；没文字时才只触发 AI 主动回复
                             if (!inputLocked && trimmed) {
-                                if (!onSendText(trimmed, { autoReply: true })) return;
+                                if (!sendWithSubject(trimmed, true)) return;
                                 setInputText("");
                                 resetTextareaHeight();
                             } else {
@@ -878,6 +896,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 </div>
             </div>
 
+            {showPlusMenu && <div className="chat-classic-shade" onClick={onClosePanels} />}
             {showPlusMenu && (
                 <div className="chat-plus-menu">
                     {(inputLocked ? plusMenuItems.filter(item => item.label === "线下模式") : plusMenuItems).map((item, i) => (
@@ -1327,6 +1346,37 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const longPressTimerRef = useRef<NodeJS.Timeout | null>(null);
     const startPosRef = useRef<{ x: number, y: number } | null>(null);
     const longPressTriggeredRef = useRef(false);
+    const [stackIndex, setStackIndex] = useState<Record<string, number>>({});
+    // 左右滑动气泡 = 引用
+    const swipeRef = useRef<{ el: HTMLElement; id: string; x: number; y: number; dx: number; active: boolean } | null>(null);
+    const handleSwipeStart = (e: React.TouchEvent) => {
+        const el = (e.target as HTMLElement).closest<HTMLElement>("[data-msg-id]");
+        const t = e.touches[0];
+        swipeRef.current = el && e.touches.length === 1 ? { el, id: el.dataset.msgId!, x: t.clientX, y: t.clientY, dx: 0, active: false } : null;
+    };
+    const handleSwipeMove = (e: React.TouchEvent) => {
+        const sw = swipeRef.current;
+        if (!sw) return;
+        const dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y;
+        if (!sw.active) {
+            if (Math.abs(dy) > 10) { swipeRef.current = null; return; }
+            if (Math.abs(dx) < 12) return;
+            sw.active = true;
+            if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+        }
+        sw.dx = Math.max(-72, Math.min(72, dx));
+        sw.el.style.transform = `translateX(${sw.dx}px)`;
+    };
+    const handleSwipeEnd = (message: ChatMessage | undefined) => {
+        const sw = swipeRef.current;
+        swipeRef.current = null;
+        if (!sw) return;
+        sw.el.style.transform = "";
+        if (message && Math.abs(sw.dx) >= 50) {
+            setQuotingMessage(message);
+            navigator.vibrate?.(10);
+        }
+    };
 
     const scrollRef = useRef<HTMLDivElement>(null);
     const mountedRef = useRef(true);
@@ -3943,7 +3993,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         return true;
     };
 
-    const handleSendText = (text: string, options?: { autoReply?: boolean }): boolean => {
+    const handleSendText = (text: string, options?: { autoReply?: boolean; subtext?: string }): boolean => {
         if (!ensureGroupSpeakPermission()) return false;
         if (isGenerating) {
             showChatToast("请先等待对方回复");
@@ -3974,6 +4024,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 sessionId: session.id,
                 role: "user",
                 content: currentText,
+                subtext: diceOnly ? undefined : options?.subtext,
                 mediaType: diceOnly ? "dice" : isQuoting ? "quote" : undefined,
                 mediaData: diceOnly ? { diceFace } : isQuoting ? quoteData : undefined,
             });
@@ -5447,7 +5498,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     } : undefined;
 
     return (
-        <div ref={wrapperRef} className={`session-${session.id} chat-room-wrapper chat-classic ${session.isGroup ? "chat-classic-group" : ""} page-shell inset-0 flex flex-col z-20`} style={chatRoomBackgroundStyle} {...(bgLoading ? { "data-loading": "" } : {})} {...(bgImageResolved ? { "data-has-bg-image": "" } : {})} {...(showSettings ? { "data-settings-open": "" } : {})}>
+        <div ref={wrapperRef} className={`session-${session.id} chat-room-wrapper chat-classic ${session.isGroup ? "chat-classic-group" : ""} page-shell inset-0 flex flex-col z-20`} style={chatRoomBackgroundStyle} onTouchStart={handleSwipeStart} onTouchMove={handleSwipeMove} onTouchEnd={() => handleSwipeEnd(projectedMessages.find(m => m.id === swipeRef.current?.id))} onTouchCancel={() => handleSwipeEnd(undefined)} {...(bgLoading ? { "data-loading": "" } : {})} {...(bgImageResolved ? { "data-has-bg-image": "" } : {})} {...(showSettings ? { "data-settings-open": "" } : {})}>
             {/* Custom CSS Injection for this session — scoped to prevent leaking */}
             {liveCSS && (
                 <SessionCustomCSS css={liveCSS} scope={`.session-${session.id}`} />
@@ -5705,6 +5756,12 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     </button>
                 )}
                 {!offlineMode && projectedMessages.map((msg, idx) => {
+                    // ── 连续图片合成一叠（多选时展开，方便逐张勾选） ──
+                    if (!isMultiSelectMode && idx > 0 && sameImageRun(msg, projectedMessages[idx - 1])) return null;
+                    const stack = [msg];
+                    while (!isMultiSelectMode && sameImageRun(msg, projectedMessages[idx + stack.length])) stack.push(projectedMessages[idx + stack.length]);
+                    const stackAt = Math.min(stackIndex[msg.id] ?? 0, stack.length - 1);
+                    const target = stack[stackAt]; // 长按、菜单都针对当前这张
                     // ── Voice call group: collapsed widget ──
                     const vcGroup = voiceCallGroups.groups.find(g => g.startIdx === idx);
                     if (vcGroup) {
@@ -6052,9 +6109,12 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                             {session.isGroup && msg.role !== "user" && (
                                                 <span className="chat-group-sender-name">{msg.senderName || ""}{renderGroupRoleBadge(msg.senderCharacterId)}</span>
                                             )}
+                                            {msg.mediaType === "quote" && msg.mediaData?.quotePreview && (
+                                                <div className="chat-classic-reply">{msg.mediaData.quotePreview}</div>
+                                            )}
                                             <div
                                             {...(editingMessageId !== msg.id ? {
-                                                onPointerDown: (e: React.PointerEvent) => { e.stopPropagation(); handleMessagePointerDown(e, msg.id); },
+                                                onPointerDown: (e: React.PointerEvent) => { e.stopPropagation(); handleMessagePointerDown(e, target.id); },
                                                 onPointerUp: (e: React.PointerEvent) => handleMessagePointerUp(e),
                                                 onPointerCancel: handleMessagePointerCancel,
                                                 onPointerLeave: handleMessagePointerCancel,
@@ -6065,17 +6125,32 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                         if (dx > 10 || dy > 10) handleMessagePointerCancel();
                                                     }
                                                 },
-                                                onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); openMessageContextMenu(msg.id, { x: e.clientX, y: e.clientY }); },
+                                                onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); openMessageContextMenu(target.id, { x: e.clientX, y: e.clientY }); },
                                             } : {})}
                                             className={`chat-bubble-role-${msg.role} ${isMediaBubble ? "chat-bubble-media" : ""} ${isStandaloneHtmlPreview ? "chat-bubble-html-preview" : ""} ${renderMsg.mediaType === "music_share" ? "chat-bubble-music-share" : ""} ${renderMsg.mediaType === "gift" || renderMsg.mediaType === "image" || isStandaloneHtmlPreview ? "rounded-none" : "rounded-md"} break-words relative cursor-pointer select-none`}
                                             style={isStandaloneHtmlPreview ? STANDALONE_CARD_BUBBLE_STYLE : undefined}
                                             data-ui={msg.role === "user" ? "bubble-user" : "bubble-bot"}
-                                            data-msg-id={msg.id}
-                                            {...(activeMessageId === msg.id ? { "data-active": "" } : {})}
+                                            data-msg-id={target.id}
+                                            {...(activeMessageId === target.id ? { "data-active": "" } : {})}
                                             >
                                             {/* Message Actions Popup */}
-                                            {activeMessageId === msg.id && renderBubbleContextMenu(msg)}
+                                            {activeMessageId === target.id && renderBubbleContextMenu(target)}
 
+                                            {msg.subtext && <strong className="chat-classic-subtext">{msg.subtext}</strong>}
+                                            {stack.length > 1 ? (
+                                                <ChatImageStack
+                                                    count={stack.length}
+                                                    index={stackAt}
+                                                    onIndex={i => setStackIndex(prev => ({ ...prev, [msg.id]: i }))}
+                                                    renderCard={i => (
+                                                        <MessageBubble
+                                                            msg={stack[i]}
+                                                            characterId={stack[i].senderCharacterId || session.contactId}
+                                                            onUpdate={(updated) => setMessages(prev => prev.map(m => m.id === updated.id ? updated : m))}
+                                                        />
+                                                    )}
+                                                />
+                                            ) : (
                                             <MessageBubble
                                                 msg={renderMsg}
                                                 displayContent={msg.displayProjected ? undefined : bubbleDisplayContent}
@@ -6097,8 +6172,9 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                 onActionSelect={(text) => chatTextInputRef.current?.appendText(text)}
                                                 defaultTranslationExpanded={session.collapseBilingualTranslation !== false ? false : true}
                                             />
-                                            {iosTranslations[msg.id] && <div className="ios-translation">{iosTranslations[msg.id]}</div>}
-                                            <MessageDecor message={msg} />
+                                            )}
+                                            {iosTranslations[target.id] && <div className="ios-translation">{iosTranslations[target.id]}</div>}
+                                            <MessageDecor message={target} />
                                         </div>
                                         </div>}
                                         {msg.role !== "user" && !isSilentThought && !isEmptyBubble && hasFoldedPanel && (
