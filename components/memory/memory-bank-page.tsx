@@ -254,7 +254,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
             await new Promise(resolve => setTimeout(resolve, 0));
             if (isCancelled?.()) return;
             let stCount = 0;
-            try { stCount = loadNativeTimeline(info.character.id).length; } catch { /* ignore */ }
+            try { stCount = loadNativeTimeline(info.character.id, { includeSms: true }).length; } catch { /* ignore */ }
             if (isCancelled?.()) return;
             setCharacters(prev => prev.map(item =>
                 item.character.id === info.character.id ? { ...item, shortTermCount: stCount } : item));
@@ -284,7 +284,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         }
         // Native timeline is sync (localStorage) — no await needed.
         // 只取最近一段（全量可能几万条），防止解析+渲染把 iOS Safari 内存顶爆
-        const timeline = loadNativeTimeline(charId).slice(-MEMORY_TIMELINE_ENTRY_CAP);
+        const timeline = loadNativeTimeline(charId, { includeSms: true }).slice(-MEMORY_TIMELINE_ENTRY_CAP);
         setShortTermEvents(timeline.filter(e =>
             !(e.sourceApp === "moments" && e.postAuthorType === "user")
             && !(e.sourceApp === "interview_magazine" && e.sourceDetail === "interview_shared_issue")
