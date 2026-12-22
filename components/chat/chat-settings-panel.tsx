@@ -683,6 +683,15 @@ export function ChatSettingsPanel({
         setEditingBilingualPrompt(false);
     };
 
+    // 聊天背景变动时，在聊天记录里插入一条系统提示
+    const pushBackgroundNotice = (action: string) => {
+        pushChatMessage({
+            sessionId: session.id,
+            role: "system",
+            content: `${userName}${action}`,
+        });
+    };
+
     const handleImageUpload = async (
         e: React.ChangeEvent<HTMLInputElement>,
         setter: React.Dispatch<React.SetStateAction<string>>,
@@ -696,6 +705,7 @@ export function ChatSettingsPanel({
             const id = await saveChatImageToIndexedDB(file);
             setter(id);
             updateSession({ [key]: id });
+            if (key === "backgroundImage") pushBackgroundNotice("更换了聊天背景");
         } catch (error) {
             console.error("Failed to save image", error);
             alert("图片保存失败，请重试");
@@ -1168,10 +1178,10 @@ export function ChatSettingsPanel({
                         <ChatInfoIcon icon={ImageIcon} color={BINDING_ACCENTS.api} />
                         <div className="menu-label-group"><span className="menu-label">聊天背景</span></div>
                         <div className="menu-right">
-                            {backgroundImage && <><span className="menu-desc mr-1">已设置</span><button className="menu-desc mr-1 text-[var(--c-danger)]" onClick={e => { e.preventDefault(); setBackgroundImage(""); updateSession({ backgroundImage: "" }); }}>清除</button></>}
+                            {backgroundImage && <><span className="menu-desc mr-1">已设置</span><button className="menu-desc mr-1 text-[var(--c-danger)]" onClick={e => { e.preventDefault(); setBackgroundImage(""); updateSession({ backgroundImage: "" }); pushBackgroundNotice("移除了聊天背景"); }}>清除</button></>}
                             <ChevronRight size={16} />
                         </div>
-                        <input type="file" accept="image/*" onChange={e => handleImageUpload(e, setBackgroundImage, "backgroundImage")} className="hidden" />
+                        <input type="file" accept="image/*" onChange={async e => { const input = e.currentTarget; await handleImageUpload(e, setBackgroundImage, "backgroundImage"); input.value = ""; }} className="hidden" />
                     </label>
                     <button className="menu-item" onClick={() => setShowColors(v => !v)}>
                         <div className="menu-label-group"><span className="menu-label">气泡改色</span></div>
