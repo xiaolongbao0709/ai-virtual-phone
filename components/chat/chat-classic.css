@@ -47,7 +47,36 @@
 /* 时间与系统提示 */
 .chat-classic .page-body .chat-sys-msg { background: transparent; box-shadow: none; color: #8e8e93; font-size: calc(10.5px*var(--app-text-scale,1)); }
 
-/* 输入区 */
-.chat-classic .chat-input-bar { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; padding-left: 26px; padding-right: 26px; }
-.chat-classic .chat-input-bar .chat-input-textarea { border-radius: 25px; background: var(--cc-glass); color: var(--cc-ink); padding: 11px 16px; box-shadow: 0 7px 24px rgba(53,61,73,.12); }
-.chat-classic .chat-input-bar .chat-input-actions .ui-bare-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--cc-glass); display: grid; place-items: center; }
+/* 输入区：左边加号，发送类按钮收在输入框内 */
+.chat-classic .chat-input-bar { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; padding-left: 16px; padding-right: 16px; }
+.chat-classic-row { display: flex; align-items: flex-end; gap: 10px; }
+.chat-classic-plus { flex: 0 0 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--cc-glass); color: var(--cc-ink); box-shadow: 0 7px 24px rgba(53,61,73,.12); }
+.chat-classic-box { flex: 1; min-width: 0; display: flex; align-items: flex-end; border-radius: 22px; background: var(--cc-glass); box-shadow: 0 7px 24px rgba(53,61,73,.12); }
+.chat-classic .chat-input-bar .chat-classic-box .chat-input-textarea { flex: 1; min-width: 0; min-height: 44px; border: 0; background: transparent; box-shadow: none; color: var(--cc-ink); padding: 11px 6px 11px 16px; }
+.chat-classic .chat-classic-box .chat-input-actions { display: flex; flex: 0 0 auto; gap: 2px; margin: 0; padding: 0 6px 5px 0; }
+.chat-classic .chat-classic-box .chat-input-actions .ui-bare-btn { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; }
+.chat-classic .chat-classic-box .chat-input-actions .ui-bare-btn:disabled { display: none; }
+
+/* 液态玻璃按钮：高透底色 + 高斯模糊 + 边缘高光。深色模式只换下面几个变量 */
+.chat-classic {
+  --lg-bg: linear-gradient(135deg, rgba(255,255,255,.62), rgba(255,255,255,.28) 55%, rgba(255,255,255,.46));
+  --lg-edge: rgba(255,255,255,.75);
+  --lg-shadow: 0 8px 24px rgba(31,38,52,.14), inset 0 1px 1px rgba(255,255,255,.95), inset 0 -1px 2px rgba(255,255,255,.55);
+}
+@media (prefers-color-scheme: dark) {
+  .chat-classic {
+    --lg-bg: linear-gradient(135deg, rgba(90,90,98,.55), rgba(40,40,44,.38) 55%, rgba(70,70,76,.48));
+    --lg-edge: rgba(255,255,255,.16);
+    --lg-shadow: 0 8px 26px rgba(0,0,0,.38), inset 0 1px 1px rgba(255,255,255,.22), inset 0 -1px 2px rgba(255,255,255,.08);
+  }
+}
+.chat-classic .page-header .page-back-btn,
+.chat-classic .chat-classic-name,
+.chat-classic .chat-classic-plus,
+.chat-classic .chat-classic-box {
+  background: var(--lg-bg);
+  border: 1px solid var(--lg-edge);
+  box-shadow: var(--lg-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}

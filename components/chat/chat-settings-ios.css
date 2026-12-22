@@ -68,8 +68,11 @@
 .page-menu.chat-info-menu .menu-group { margin: 0 0 10px !important; }
 
 /* 头像顶部 + 分区标题布局 */
-.cs-panel .page-header{background:transparent!important;border:0!important}
-.cs-panel .page-back-btn{width:42px;height:42px;border-radius:50%;background:var(--c-card,#fff);box-shadow:0 4px 14px rgba(0,0,0,.07)}
+/* 顶栏本身不模糊、不挡点击，只在最顶部（状态栏一带）保留一条向下淡出的模糊 */
+.cs-panel .page-header{background:transparent!important;border:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;pointer-events:none}
+.cs-panel .page-header::before{content:"";position:absolute;top:0;left:0;right:0;z-index:-1;height:calc(var(--page-header-safe-top,48px) + 12px);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);-webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent);mask-image:linear-gradient(to bottom,#000 55%,transparent)}
+/* 返回键：液态玻璃 */
+.cs-panel .page-back-btn{width:42px;height:42px;border-radius:50%;pointer-events:auto;background:linear-gradient(135deg,color-mix(in srgb,var(--c-card,#fff) 65%,transparent),color-mix(in srgb,var(--c-card,#fff) 30%,transparent) 55%,color-mix(in srgb,var(--c-card,#fff) 50%,transparent));border:1px solid color-mix(in srgb,var(--c-card,#fff) 75%,transparent);box-shadow:0 8px 24px rgba(31,38,52,.14),inset 0 1px 1px rgba(255,255,255,.6);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%)}
 .cs-panel .chat-info-icon{display:none!important}
 .cs-panel .menu-item + .menu-item::before{left:16px}
 .cs-profile{display:flex;flex-direction:column;align-items:center;gap:10px;margin:-44px 0 26px}
