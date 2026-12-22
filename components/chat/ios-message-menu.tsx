@@ -1,0 +1,128 @@
+"use client";
+// 仿 iOS「信息」长按菜单
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { ChatMessage } from "@/lib/chat-storage";
+import { EmojiPanel, StickerPanel } from "./emoji-panel";
+import "./ios-message-menu.css";
+
+export type IosMenuItem = { label: string; onClick: () => void; danger?: boolean };
+type Props = {
+    message: ChatMessage;
+    messageId: string;
+    characterIds: string[];
+    onClose: () => void;
+    onCopy: () => void;
+    onTranslate: () => void;
+    onSelectText: () => void;
+    onReact: (emoji?: string) => void;
+    onSticker: (sticker?: { name: string; url: string }) => void;
+    more: IosMenuItem[];
+};
+
+const TAPBACKS = ["❤️", "👍", "👎", "😂", "‼️", "❓"];
+
+const Icon = ({ d, children }: { d?: string; children?: ReactNode }) => (
+    <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        {d && <path d={d} />}{children}
+    </svg>
+);
+const ICONS = {
+    sticker: <Icon d="M4 11a8.5 8.5 0 0 1 7-8c1 5 4 8 10 9a9 9 0 0 1-10 8.500M11 3c5 .5 9.500 4.500 10 9"><circle cx="6" cy="18" r="5" fill="currentColor" stroke="none" /><path d="M6 15.500v5M3.500 18h5" stroke="#fff" /></Icon>,
+    copy: <Icon d="M8 6V4a2 2 0 0 1 2-2h5l5 5v9a2 2 0 0 1-2 2h-2M14 2v4a2 2 0 0 0 2 2h4M5 6h5l5 5v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM9 6v4a2 2 0 0 0 2 2h4" />,
+    translate: <Icon><path d="M13 9V5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h1v3l4-3" /><path d="M11 9h9a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-4a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z" fill="currentColor" /><text x="4" y="11" fontSize="8" fill="currentColor" stroke="none" fontWeight="700">A</text><text x="11.500" y="17.500" fontSize="8" fill="#fff" stroke="none">文</text></Icon>,
+    select: <Icon d="M6 3v14a2 2 0 0 0 2 2h10M6 6h10a2 2 0 0 1 2 2v13"><circle cx="6" cy="3" r="1.800" fill="currentColor" /><circle cx="18" cy="21" r="1.800" fill="currentColor" /></Icon>,
+    more: <Icon><circle cx="12" cy="12" r="10" />{[7.500, 12, 16.500].map(x => <circle key={x} cx={x} cy="12" r="1.200" fill="currentColor" stroke="none" />)}</Icon>,
+};
+
+export function MessageDecor({ message }: { message: ChatMessage }) {
+    return (<>
+        {message.reaction && <span className="ios-reaction-badge" data-role={message.role}>{message.reaction}</span>}
+        {message.attachedSticker && <img className="ios-attached-sticker" data-role={message.role} src={message.attachedSticker.url} alt={message.attachedSticker.name} />}
+    </>);
+}
+
+export function IosMessageMenu(p: Props) {
+    const [view, setView] = useState<"main" | "more" | "react" | "emoji" | "sticker">("main");
+    const rootRef = useRef<HTMLDivElement>(null);
+    const stageRef = useRef<HTMLDivElement>(null);
+    const panelRef = useRef<HTMLDivElement>(null);
+    const bubbleRef = useRef<HTMLDivElement>(null);
+    const armed = useRef(false); // 防止长按松手时立刻关闭
+    const mine = p.message.role === "user";
+
+    useLayoutEffect(() => {
+        const source = document.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(p.messageId)}"]`);
+        const root = rootRef.current, stage = stageRef.current, holder = bubbleRef.current;
+        if (!source || !root || !stage || !holder) return;
+        const r = source.getBoundingClientRect();
+        if (!holder.firstChild) {
+            const clone = source.cloneNode(true) as HTMLElement;
+            clone.removeAttribute("data-msg-id");
+            clone.style.width = `${r.width}px`;
+            clone.style.margin = "0";
+            holder.appendChild(clone);
+        }
+        const H = root.clientHeight, W = root.clientWidth;
+        const panelH = panelRef.current?.offsetHeight ?? 260;
+        const shownH = Math.min(r.height, Math.max(80, H - panelH - 140));
+        holder.style.maxHeight = `${shownH}px`;
+        holder.style.width = `${r.width}px`;
+        stage.style.top = `${Math.max(70, Math.min(r.top, H - shownH - panelH - 40))}px`;
+        stage.style.left = `${r.left}px`;
+        stage.style.width = `${r.width}px`;
+        const panel = panelRef.current;
+        if (panel) {
+            const want = mine ? r.right - panel.offsetWidth : r.left;
+            panel.style.marginLeft = `${Math.max(10, Math.min(want, W - panel.offsetWidth - 10)) - r.left}px`;
+        }
+    }, [view, p.messageId, mine]);
+
+    const run = (fn: () => void) => () => { fn(); p.onClose(); };
+    const row = (label: string, onClick: () => void, icon?: ReactNode, danger?: boolean) => (
+        <button key={label} className="ios-menu-row" data-danger={danger || undefined} onClick={onClick}>
+            <span className="ios-menu-icon">{icon}</span>{label}
+        </button>
+    );
+
+    return (
+        <div ref={rootRef} className="ios-menu-overlay" data-role={p.message.role}
+            onPointerDown={e => { e.stopPropagation(); armed.current = e.target === e.currentTarget; }}
+            onClick={e => { e.stopPropagation(); if (armed.current && e.target === e.currentTarget) p.onClose(); }}
+            onContextMenu={e => { e.preventDefault(); e.stopPropagation(); }}>
+            <div ref={stageRef} className="ios-menu-stage">
+                {(view === "react" || view === "emoji") && (
+                    <div className="ios-tapbacks">
+                        {TAPBACKS.map(e => <button key={e} data-on={p.message.reaction === e || undefined} onClick={run(() => p.onReact(p.message.reaction === e ? undefined : e))}>{e}</button>)}
+                        <button onClick={() => setView("emoji")}>＋</button>
+                    </div>
+                )}
+                <div className="ios-menu-bubble">
+                    <div ref={bubbleRef} className="chat-msg-wrapper ios-menu-clone" data-role={p.message.role} />
+                    <button className="ios-react-trigger" aria-label="表情回应" onClick={() => setView("react")}>
+                        <Icon><circle cx="12" cy="12" r="10" /><path d="M7 13.500c1 5 9 5 10 0z" /><circle cx="9" cy="9" r="1" fill="currentColor" /><circle cx="15" cy="9" r="1" fill="currentColor" /></Icon>
+                    </button>
+                </div>
+                <div ref={panelRef} className={view === "emoji" || view === "sticker" ? "ios-menu ios-menu-wide" : "ios-menu"}>
+                    {(view === "main" || view === "react") && (<>
+                        {row("附加贴纸", () => setView("sticker"), ICONS.sticker)}
+                        <hr />
+                        {row("拷贝", run(p.onCopy), ICONS.copy)}
+                        {row("翻译", run(p.onTranslate), ICONS.translate)}
+                        {row("选择", run(p.onSelectText), ICONS.select)}
+                        {row("更多…", () => setView("more"), ICONS.more)}
+                    </>)}
+                    {view === "more" && (<>
+                        {row("返回", () => setView("main"), "‹")}
+                        <hr />
+                        {p.more.map(item => row(item.label, run(item.onClick), null, item.danger))}
+                    </>)}
+                    {view === "emoji" && <EmojiPanel onSelect={e => run(() => p.onReact(e))()} />}
+                    {view === "sticker" && (<>
+                        {p.message.attachedSticker && row("移除贴纸", run(() => p.onSticker(undefined)), null, true)}
+                        <StickerPanel characterIds={p.characterIds} onSend={(name, url) => { if (url) run(() => p.onSticker({ name, url }))(); }} />
+                    </>)}
+                </div>
+            </div>
+        </div>
+    );
+}

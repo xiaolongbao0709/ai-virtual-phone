@@ -26,6 +26,7 @@ import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 import { createPortal } from "react-dom";
+import { IosMessageMenu, MessageDecor, type IosMenuItem } from "./ios-message-menu";
 
 import { loadCharacters } from "@/lib/character-storage";
 import { applyAvatarPick } from "@/lib/chat-avatar-pick";
@@ -1283,6 +1284,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     // Message Actions state
     const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
     const [contextMenuAnchor, setContextMenuAnchor] = useState<ContextMenuAnchor | null>(null);
+    const [translations, setTranslations] = useState<Record<string, string>>({});
     const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
     const [selectedMessageIds, setSelectedMessageIds] = useState<Set<string>>(new Set());
     const [showConfirmMultiDelete, setShowConfirmMultiDelete] = useState(false);
@@ -4889,75 +4891,57 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     /** Reusable context menu for user/assistant bubbles */
     const renderBubbleContextMenu = (m: ChatMessage, options?: { allowMultiSelect?: boolean }) => {
         const storedMessageId = getStoredActionMessageId(m);
+        const patch = (p: Parameters<typeof updateChatMessage>[1]) => { updateChatMessage(storedMessageId, p); syncMessagesFromStorage(); };
+        const more: IosMenuItem[] = [
+            { label: "引用", onClick: () => setQuotingMessage(m) },
+            { label: m.role === "assistant" && (m.rawResponseText || m.editableResponseText) ? "编辑回复" : "编辑", onClick: () => (m.role === "assistant" ? handleEditResponseStart(m) : handleEditMessageStart(m)) },
+        ];
+        if (m.mediaType === "audio" && m.mediaData?.label) more.push({ label: "转文字", onClick: () => setVoiceTextIds(prev => { const next = new Set(prev); if (next.has(m.id)) next.delete(m.id); else next.add(m.id); return next; }) });
+        if (options?.allowMultiSelect !== false) more.push({ label: "多选", onClick: () => startMultiSelectFromMessage(m) });
+        if (m.role === "user") more.push({ label: "撤回消息", onClick: () => handleRetractMessage(storedMessageId) });
+        if (m.role === "assistant") more.push({ label: "重试以下", danger: true, onClick: () => handleRetry(storedMessageId) });
+        more.push(
+            { label: "删除", danger: true, onClick: () => handleDeleteMessage(storedMessageId) },
+            { label: "删除以下", danger: true, onClick: () => handleDeleteMessagesFrom(storedMessageId) },
+            ...getChatPluginRuntime().getMessageActions(m).map(action => ({ label: action.label, onClick: () => { getChatPluginRuntime().runMessageAction(action, m); } })),
+        );
         const menu = (
-            <div
-                onPointerDown={e => e.stopPropagation()}
-                ref={positionFloatingContextMenu}
-                style={getContextMenuInitialStyle()}
-                className="ctx-menu chat-floating-ctx-menu flex flex-col items-center gap-[6px] py-[4px] px-0"
-                data-role={m.role}>
-                <div className="flex">
-                    <button onClick={() => {
-                        const text = m.content;
-                        const fallbackCopy = () => {
-                            const ta = document.createElement("textarea");
-                            ta.value = text;
-                            ta.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0";
-                            document.body.appendChild(ta);
-                            ta.focus();
-                            ta.select();
-                            try { document.execCommand("copy"); } catch {}
-                            document.body.removeChild(ta);
-                        };
-                        if (navigator.clipboard?.writeText) {
-                            navigator.clipboard.writeText(text).catch(fallbackCopy);
-                        } else {
-                            fallbackCopy();
-                        }
-                        setActiveMessageId(null);
-                    }} className="ctx-menu-btn">复制</button>
-                    <button onClick={() => (m.role === "assistant" ? handleEditResponseStart(m) : handleEditMessageStart(m))} className="ctx-menu-btn">
-                        {m.role === "assistant" && (m.rawResponseText || m.editableResponseText) ? "编辑回复" : "编辑"}
-                    </button>
-                    {m.mediaType === "audio" && m.mediaData?.label && (
-                        <button onClick={() => { setVoiceTextIds(prev => { const next = new Set(prev); if (next.has(m.id)) next.delete(m.id); else next.add(m.id); return next; }); setActiveMessageId(null); }} className="ctx-menu-btn">转文字</button>
-                    )}
-                    {m.role === "user" && (
-                        <button onClick={() => handleRetractMessage(storedMessageId)} className="ctx-menu-btn">撤回消息</button>
-                    )}
-                    {m.role === "assistant" && (
-                        <button onClick={() => handleRetry(storedMessageId)} className="ctx-menu-btn ctx-menu-btn-danger">重试以下</button>
-                    )}
-                </div>
-                <div className="flex">
-                    <button onClick={() => { setQuotingMessage(m); setActiveMessageId(null); }} className="ctx-menu-btn">引用</button>
-                    {options?.allowMultiSelect !== false && (
-                        <button onClick={() => startMultiSelectFromMessage(m)} className="ctx-menu-btn">多选</button>
-                    )}
-                    <button onClick={() => handleDeleteMessage(storedMessageId)} className="ctx-menu-btn ctx-menu-btn-danger">删除</button>
-                    <button onClick={() => handleDeleteMessagesFrom(storedMessageId)} className="ctx-menu-btn ctx-menu-btn-danger">删除以下</button>
-                </div>
-                {(() => {
-                    // 聊天插件注册的消息操作菜单项
-                    const pluginActions = getChatPluginRuntime().getMessageActions(m);
-                    if (pluginActions.length === 0) return null;
-                    return (
-                        <div className="flex">
-                            {pluginActions.map(action => (
-                                <button
-                                    key={`${action.pluginId}:${action.id}`}
-                                    className="ctx-menu-btn"
-                                    onClick={() => {
-                                        getChatPluginRuntime().runMessageAction(action, m);
-                                        setActiveMessageId(null);
-                                    }}
-                                >{action.label}</button>
-                            ))}
-                        </div>
-                    );
-                })()}
-                <div data-menu-triangle className="ctx-menu-triangle absolute -top-[6px] w-0 h-0" />
-            </div>
+            <IosMessageMenu
+                key={m.id}
+                message={m}
+                messageId={m.id}
+                characterIds={(session.isGroup ? session.participantIds : [session.contactId]) || []}
+                onClose={closeContextMenu}
+                more={more}
+                onCopy={() => {
+                    const fallback = () => {
+                        const ta = document.createElement("textarea");
+                        ta.value = m.content;
+                        ta.style.cssText = "position:fixed;left:-9999px;opacity:0";
+                        document.body.appendChild(ta);
+                        ta.select();
+                        try { document.execCommand("copy"); } catch {}
+                        ta.remove();
+                    };
+                    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(m.content).catch(fallback);
+                    else fallback();
+                }}
+                onTranslate={() => {
+                    setTranslations(prev => ({ ...prev, [m.id]: "翻译中…" }));
+                    translateReasoningText(m.content)
+                        .then(r => setTranslations(prev => ({ ...prev, [m.id]: r.content || r.error || "翻译失败" })))
+                        .catch(() => setTranslations(prev => ({ ...prev, [m.id]: "翻译失败，请重试" })));
+                }}
+                onSelectText={() => setTimeout(() => {
+                    const el = document.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(m.id)}"]`);
+                    if (!el) return;
+                    el.style.userSelect = "text";
+                    el.style.setProperty("-webkit-user-select", "text");
+                    window.getSelection()?.selectAllChildren(el);
+                }, 50)}
+                onReact={reaction => patch({ reaction })}
+                onSticker={attachedSticker => patch({ attachedSticker })}
+            />
         );
         return wrapperRef.current ? createPortal(menu, wrapperRef.current) : menu;
     };
@@ -5768,6 +5752,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                             }}
                                                             onContextMenu={(e) => { e.preventDefault(); openMessageContextMenu(gMsg.id, { x: e.clientX, y: e.clientY }); }}
                                                             className={`chat-bubble-role-${gMsg.role} py-2 px-3 rounded-md break-words relative cursor-pointer`}
+                                                            data-msg-id={gMsg.id}
                                                             {...(activeMessageId === gMsg.id ? { "data-active": "" } : {})}
                                                         >
                                                             <BilingualTextBlock
@@ -5775,6 +5760,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                                 mode="markdown"
                                                                 defaultExpanded={session.collapseBilingualTranslation !== false ? false : true}
                                                             />
+                                                            <MessageDecor message={gMsg} />
+                                                            {translations[gMsg.id] && <div className="ios-translation">{translations[gMsg.id]}</div>}
                                                             {activeMessageId === gMsg.id && renderBubbleContextMenu(gMsg, { allowMultiSelect: false })}
                                                         </div>
                                                     </div>
@@ -6024,6 +6011,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                             >
                                             {/* Message Actions Popup */}
                                             {activeMessageId === msg.id && renderBubbleContextMenu(msg)}
+                                            <MessageDecor message={msg} />
 
                                             <MessageBubble
                                                 msg={renderMsg}
@@ -6046,6 +6034,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                 onActionSelect={(text) => chatTextInputRef.current?.appendText(text)}
                                                 defaultTranslationExpanded={session.collapseBilingualTranslation !== false ? false : true}
                                             />
+                                            {translations[msg.id] && <div className="ios-translation">{translations[msg.id]}</div>}
                                         </div>
                                         </div>}
                                         {msg.role !== "user" && !isSilentThought && !isEmptyBubble && hasFoldedPanel && (
