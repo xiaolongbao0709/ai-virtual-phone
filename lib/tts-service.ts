@@ -43,6 +43,10 @@ export async function synthesizeSpeech(
         return synthesizeOpenAI(text, voiceConfig);
     }
 
+    if (provider === "ElevenLabs" || provider === "FishAudio" || provider === "GPTSoVITS") {
+        return synthesizeExtra(text, voiceConfig);
+    }
+
     return null;
 }
 
@@ -464,4 +468,39 @@ export function playAudioBlob(blob: Blob): { promise: Promise<void>; abort: () =
     });
 
     return { promise, abort: finalize };
+}
+
+/** ElevenLabs / Fish Audio / GPT-SoVITS(api_v2)。defaultVoice 分别是 Voice ID / reference_id / 参考音频路径。 */
+async function synthesizeExtra(text: string, config: VoiceApiConfig): Promise<Blob | null> {
+    const base = (config.baseUrl || "").trim().replace(/\/+$/, "");
+    const key = config.apiKey.trim();
+    const voice = config.defaultVoice.trim();
+    let url: string;
+    let headers: Record<string, string> = {};
+    let body: Record<string, unknown>;
+    if (config.provider === "ElevenLabs") {
+        if (!key || !voice) return null;
+        url = `${base || "https://api.elevenlabs.io"}/v1/text-to-speech/${encodeURIComponent(voice)}`;
+        headers = { "xi-api-key": key };
+        body = { text, model_id: config.model || "eleven_multilingual_v2" };
+    } else if (config.provider === "FishAudio") {
+        if (!key) return null;
+        url = `${base || "https://api.fish.audio"}/v1/tts`;
+        headers = { Authorization: `Bearer ${key}`, model: config.model || "s2.1-pro-free" };
+        body = { text, format: "mp3", ...(voice ? { reference_id: voice } : {}) };
+    } else {
+        if (!base || !voice) return null;
+        url = `${base}/tts`;
+        body = {
+            text, text_lang: "zh", ref_audio_path: voice,
+            prompt_text: config.promptText || "", prompt_lang: "zh", text_split_method: "cut0",
+        };
+    }
+    const res = await fetchWithTimeout(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`${config.provider} 语音生成错误 ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
+    return res.blob();
 }
