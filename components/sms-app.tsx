@@ -391,7 +391,7 @@ const CSS = `
 .sms .sms-glass{background:rgba(255,255,255,.72);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(0,0,0,.08);box-shadow:0 6px 24px rgba(0,0,0,.08);border-radius:999px}
 .sms .sms-round{width:44px;height:44px;display:grid;place-items:center;flex:none}
 .sms .sms-pill{height:44px;padding:0 18px;font-weight:600}
-.sms header{display:flex;align-items:center;gap:8px;padding:calc(var(--page-header-safe-top,48px) + 4px) 16px 8px}
+.sms .sms-list-head{display:flex;align-items:center;gap:8px;padding:calc(var(--page-header-safe-top,48px) + 4px) 16px 8px}
 .sms-scroll{flex:1;overflow-y:auto;min-height:0}
 .sms h1{font-size:34px;font-weight:700;margin:4px 16px 8px}
 .sms .sms-search{margin:0 16px 8px;width:calc(100% - 32px);padding:9px 14px;border-radius:12px;background:#eeeef0;border:0;font-size:16px}
