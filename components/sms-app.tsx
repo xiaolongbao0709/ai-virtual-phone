@@ -1,15 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Camera, Check, ChevronLeft, ArrowUp, ListFilter, MessageCircle, Search, SquarePen, Users, X } from "lucide-react";
+import { Plus, Image as ImageIcon, Wallpaper, Camera, Check, ChevronLeft, ArrowUp, ListFilter, MessageCircle, Search, SquarePen, Users, X } from "lucide-react";
 import { hydrateKvDb, kvGet, kvSet } from "@/lib/kv-db";
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
-import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "@/lib/settings-storage";
+import { loadApiConfigs, loadBindingConfig, loadWorldBooks, resolveBinding, resolveUserIdentity } from "@/lib/settings-storage";
 import { simpleLLMCallPreferStream } from "@/lib/simple-llm-stream";
+import { translateReasoningText } from "@/lib/reasoning-translate";
+import type { ChatMessage } from "@/lib/chat-storage";
+import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "@/lib/memory-service";
+import { loadMemoryConfig, saveMemoryEntry } from "@/lib/memory-storage";
+import { formatCoreMemories, formatLongTermMemories } from "@/lib/memory-injector";
+import { SessionCustomCSS } from "@/components/ui/session-custom-css";
+import { IosMessageMenu, MessageDecor } from "@/components/chat/ios-message-menu";
+import "@/components/chat/chat-classic.css";
 
-type Msg = { id: string; me: boolean; text: string; at: number };
-type Thread = { messages: Msg[]; unread: number; error?: string };
+type Sticker = { name: string; url: string };
+type Msg = { id: string; me: boolean; text: string; at: number; reaction?: string; attachedSticker?: Sticker; quote?: string; retracted?: boolean; image?: string };
+type Thread = { messages: Msg[]; unread: number; error?: string; background?: string; summarizedAt?: number };
 type Store = Record<string, Thread>;
 
 const KEY = "sms_threads_v1";
@@ -27,6 +36,59 @@ function patch(id: string, fn: (t: Thread) => Thread | null) {
 }
 const newMsg = (me: boolean, text: string): Msg => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, me, text, at: Date.now() });
 
+// 缩小到长边 1280 再存，避免原图撑爆本地存储
+async function shrink(file: File): Promise<string> {
+    const img = await createImageBitmap(file);
+    const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * k);
+    canvas.height = Math.round(img.height * k);
+    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.82);
+}
+
+// 绑定的世界书：常驻条目 + 最近消息命中关键词的条目
+function worldInfo(ids: string[], recent: string) {
+    return loadWorldBooks().filter(b => ids.includes(b.id)).flatMap(b => b.entries)
+        .filter(e => !e.disable && (e.constant || e.key.split(/[,，]/).some(k => k.trim() && recent.includes(k.trim()))))
+        .sort((a, b) => a.insertion_order - b.insertion_order).map(e => e.content).join("\n");
+}
+
+// 只读记忆库，不写入；读取失败不影响回复
+async function memories(id: string, context: string) {
+    try {
+        const config = loadMemoryConfig();
+        const [core, long] = await Promise.all([retrieveCoreMemoriesForPrompt(id, config), retrieveMemoriesForPrompt(id, context, config)]);
+        return [formatCoreMemories(core), formatLongTermMemories(long)].filter(Boolean).join("\n");
+    } catch (e) {
+        console.warn("[sms] 读取记忆失败", e);
+        return "";
+    }
+}
+
+// 每攒够一批新短信，总结成一条长期记忆；沿用记忆库的自动总结开关和间隔
+const summarizing = new Set<string>();
+async function summarize(c: Character, user: string, config: Parameters<typeof simpleLLMCallPreferStream>[0]) {
+    const memory = loadMemoryConfig();
+    const thread = read()[c.id];
+    const fresh = thread?.messages.filter(m => !m.retracted && m.at > (thread.summarizedAt ?? 0)) ?? [];
+    if (!memory.autoSummarizeEnabled || summarizing.has(c.id) || fresh.length < Math.max(4, memory.summarizationEventInterval)) return;
+    summarizing.add(c.id);
+    try {
+        const log = fresh.map(m => `${m.me ? user : c.name}：${m.text}`).join("\n");
+        const res = await simpleLLMCallPreferStream(config, [{ role: "user", content: `把下面${user}和${c.name}的短信总结成一段简短的记忆，只写发生的事和重要信息，直接输出正文。\n${log}` }], { temperature: 0.3, label: c.name });
+        const content = res.content?.trim();
+        if (!content || !read()[c.id]) return;
+        const now = new Date().toISOString();
+        await saveMemoryEntry({ id: `sms-${c.id}-${Date.now()}`, characterId: c.id, sourceApp: "chat", type: "long_term", content: `（短信）${content}`, importance: 0.5, createdAt: now, updatedAt: now, metadata: { from: "sms" } });
+        patch(c.id, t => ({ ...t, summarizedAt: fresh[fresh.length - 1].at }));
+    } catch (e) {
+        console.warn("[sms] 写入记忆失败", e);
+    } finally {
+        summarizing.delete(c.id);
+    }
+}
+
 async function requestReply(c: Character) {
     if (pending.has(c.id)) return;
     const history = read()[c.id]?.messages ?? [];
@@ -40,15 +102,21 @@ async function requestReply(c: Character) {
         if (!config) throw new Error("还没有绑定 API，请到 设置 → 绑定管理 里配置");
         const user = resolveUserIdentity(c.id, "sms")?.name || "用户";
         const system = `你是${c.name}，正在用手机短信和${user}聊天。\n人设：${c.persona}\n像真人发短信那样回复：口语、简短，1到3条，每条单独一行。不要旁白、动作描写和名字前缀。`;
+        const world = worldInfo(slot.worldBookIds ?? [], history.slice(-6).map(m => m.text).join("\n"));
+        const memory = await memories(c.id, history.slice(-6).map(m => m.text).join("\n"));
         const res = await simpleLLMCallPreferStream(config, [
-            { role: "system", content: system },
-            ...history.slice(-30).map(m => ({ role: m.me ? "user" as const : "assistant" as const, content: m.text })),
+            { role: "system", content: [system, world && `世界设定：\n${world}`, memory && `你记得的事：\n${memory}`].filter(Boolean).join("\n") },
+            ...history.filter(m => !m.retracted).slice(-30).map(m => ({
+                role: m.me ? "user" as const : "assistant" as const,
+                content: (m.quote ? `（引用：${m.quote}）` : "") + m.text + (m.reaction ? `（我对这条回应了${m.reaction}）` : "") + (m.attachedSticker ? `（我在这条上贴了贴纸：${m.attachedSticker.name}）` : ""),
+            })),
         ], { label: c.name });
         const lines = (res.content || "").split("\n").map(s => s.trim()).filter(Boolean);
         if (!lines.length) throw new Error(res.error || "对方没有回复");
         // 会话在等待期间被删除时，不再写回
         if (read()[c.id]) patch(c.id, t => ({ ...t, messages: [...t.messages, ...lines.map(l => newMsg(false, l))], unread: openId === c.id ? 0 : t.unread + lines.length }));
         pending.delete(c.id);
+        void summarize(c, user, config);
         window.dispatchEvent(new Event(EVENT));
         // 等待期间又发了新消息：挪到回复之后，接着回
         const fresh = (read()[c.id]?.messages ?? []).filter(m => m.me && !history.some(h => h.id === m.id));
@@ -79,6 +147,17 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     const [selected, setSelected] = useState<string[] | null>(null);
     const [query, setQuery] = useState<string | null>(null);
     const [draft, setDraft] = useState("");
+    const [menuId, setMenuId] = useState<string | null>(null);
+    const [picked, setPicked] = useState<string[] | null>(null);
+    const [quote, setQuote] = useState<string | null>(null);
+    const [editing, setEditing] = useState<string | null>(null);
+    const [selecting, setSelecting] = useState<string | null>(null);
+    const [translations, setTranslations] = useState<Record<string, string>>({});
+    const press = useRef<number | undefined>(undefined);
+    const [plus, setPlus] = useState(false);
+    const photo = useRef<HTMLInputElement>(null);
+    const camera = useRef<HTMLInputElement>(null);
+    const wall = useRef<HTMLInputElement>(null);
     const bottom = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -97,15 +176,42 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     const open = (c: Character) => {
         openId = c.id;
         setActive(c);
-        setDraft("");
+        setDraft(""); setQuote(null); setEditing(null); setPicked(null); setMenuId(null); setPlus(false);
         if (store[c.id]?.unread) patch(c.id, t => ({ ...t, unread: 0 }));
     };
     const send = () => {
         const text = draft.trim();
         if (!active || !text) return;
-        patch(active.id, t => ({ ...t, error: undefined, messages: [...t.messages, newMsg(true, text)] }));
-        setDraft("");
+        if (editing) {
+            patch(active.id, t => ({ ...t, messages: t.messages.map(m => m.id === editing ? { ...m, text } : m) }));
+        } else {
+            patch(active.id, t => ({ ...t, error: undefined, messages: [...t.messages, { ...newMsg(true, text), quote: quote ?? undefined }] }));
+            void requestReply(active);
+        }
+        setDraft(""); setQuote(null); setEditing(null);
+    };
+    const edit = (fn: (list: Msg[]) => Msg[]) => { if (active) patch(active.id, t => ({ ...t, error: undefined, messages: fn(t.messages) })); };
+    const update = (id: string, change: Partial<Msg>) => edit(l => l.map(m => m.id === id ? { ...m, ...change } : m));
+    const retryFrom = (id: string) => {
+        if (!active || pending.has(active.id)) return;
+        edit(l => { const head = l.slice(0, l.findIndex(m => m.id === id)); while (head.length && !head[head.length - 1].me) head.pop(); return head; });
         void requestReply(active);
+    };
+    const startPress = (id: string) => { clearTimeout(press.current); press.current = window.setTimeout(() => setMenuId(id), 450); };
+    const stopPress = () => clearTimeout(press.current);
+    const asChat = (m: Msg) => ({ id: m.id, role: m.me ? "user" : "assistant", content: m.text, reaction: m.reaction, attachedSticker: m.attachedSticker }) as ChatMessage;
+    const menuMsg = thread?.messages.find(m => m.id === menuId);
+
+    const pick = async (input: HTMLInputElement, asWall: boolean) => {
+        const file = input.files?.[0], c = active;
+        input.value = "";
+        if (!file || !c) return;
+        const url = await shrink(file);
+        if (asWall) patch(c.id, t => ({ ...t, background: url }));
+        else {
+            patch(c.id, t => ({ ...t, error: undefined, messages: [...t.messages, { ...newMsg(true, "[图片]"), image: url }] }));
+            void requestReply(c);
+        }
     };
 
     const q = (query ?? "").trim().toLowerCase();
@@ -119,36 +225,113 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
         <div className="sms">
             <style>{CSS}</style>
             {active ? (
-                <>
-                    <header className="sms-chat-head">
-                        <button className="sms-glass sms-round" aria-label="返回" onClick={() => { openId = null; setActive(null); }}><ChevronLeft /></button>
-                        <div className="sms-who"><Avatar c={active} size={48} /><b className="sms-glass">{active.name}</b></div>
-                        <span style={{ width: 44 }} />
-                    </header>
-                    <div className="sms-scroll sms-chat">
-                        {thread?.messages.map((m, i, all) => {
-                            const prev = all[i - 1], next = all[i + 1];
-                            const gap = !prev || m.at - prev.at > 15 * 60000;
-                            const tail = !next || next.me !== m.me || next.at - m.at > 15 * 60000;
-                            return (
-                                <div key={m.id} className="sms-item">
-                                    {gap && <time>{day(m.at)} {clock(m.at)}</time>}
-                                    <p className={`sms-bubble ${m.me ? "me" : "you"}${tail ? " tail" : ""}`}>{m.text}</p>
-                                    {!next && m.me && !thread.error && <small>已送达</small>}
+                <div className="chat-app absolute inset-0 flex flex-col overflow-hidden">
+                    <div className="chat-room-layer absolute inset-0">
+                        <div className="chat-room-wrapper chat-classic page-shell inset-0 flex flex-col" style={thread?.background ? { backgroundImage: `url(${thread.background})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
+                            <header className="page-header chat-room-main-pane">
+                                <div className="page-header-safe-area" />
+                                <div className="page-header-content">
+                                    <button className="page-back-btn" type="button" aria-label="返回" onClick={() => { openId = null; setActive(null); }}><ChevronLeft size={24} strokeWidth={1.5} /></button>
+                                    <span className="page-title">
+                                        <span className="chat-classic-avatar">{active.avatar ? <img src={active.avatar} alt="" /> : <Avatar c={active} size={56} />}</span>
+                                        <span className="chat-classic-name">{active.name}</span>
+                                        {typing && <span className="chat-typing-indicator">对方正在输入<span className="chat-typing-dots"><i /><i /><i /></span></span>}
+                                    </span>
+                                    <span className="page-header-right" />
                                 </div>
-                            );
-                        })}
-                        {typing && <p className="sms-bubble you tail sms-typing" aria-label="正在输入"><i /><i /><i /></p>}
-                        {thread?.error && !typing && <button className="sms-error" onClick={() => void requestReply(active)}>{thread.error}。点按重试</button>}
-                        <div ref={bottom} />
-                    </div>
-                    <footer className="sms-input">
-                        <div className="sms-glass">
-                            <input value={draft} placeholder="iMessage 信息" onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) send(); }} />
-                            {draft.trim() && <button className="sms-send" aria-label="发送" onClick={send}><ArrowUp size={18} strokeWidth={3} /></button>}
+                            </header>
+                            <div className="page-body chat-room-main-pane flex flex-col gap-4">
+                                {thread?.messages.map((m, i, all) => {
+                                    const prev = all[i - 1], next = all[i + 1];
+                                    const gap = !prev || m.at - prev.at > 15 * 60000;
+                                    const tail = !next || next.me !== m.me || next.at - m.at > 15 * 60000;
+                                    const role = m.me ? "user" : "assistant";
+                                    return (
+                                        <div key={m.id}>
+                                            {gap && <p className="sms-note">{day(m.at)} {clock(m.at)}</p>}
+                                            {m.retracted ? <p className="sms-note">你撤回了一条消息</p> : (
+                                                <div className="chat-msg-wrapper" data-role={role} {...(tail ? { "data-tail": "" } : {})} {...(prev?.me === m.me && !gap ? { "data-consecutive": "" } : {})}>
+                                                    {picked && <input type="checkbox" checked={picked.includes(m.id)} onChange={() => setPicked(picked.includes(m.id) ? picked.filter(x => x !== m.id) : [...picked, m.id])} />}
+                                                    <div className={`sms-col ${m.me ? "me" : ""}`}>
+                                                        {m.quote && <small className="sms-quote">{m.quote}</small>}
+                                                        <div className={`${m.image ? "chat-bubble-media " : ""}chat-bubble-role-${role} py-2 px-3 rounded-md break-words relative cursor-pointer select-none`} data-msg-id={m.id}
+                                                            onTouchStart={() => startPress(m.id)} onTouchEnd={stopPress} onTouchMove={stopPress} onTouchCancel={stopPress}
+                                                            onContextMenu={e => { e.preventDefault(); stopPress(); setMenuId(m.id); }}>
+                                                            {m.image ? <img className="sms-photo" src={m.image} alt="图片" /> : <span className="whitespace-pre-wrap">{m.text}</span>}
+                                                            <MessageDecor message={asChat(m)} />
+                                                        </div>
+                                                        {translations[m.id] && <small className="sms-quote">{translations[m.id]}</small>}
+                                                    </div>
+                                                </div>
+                                            )}
+                                            {!next && m.me && !m.retracted && !thread.error && <p className="sms-note sms-sent">已送达</p>}
+                                        </div>
+                                    );
+                                })}
+                                {thread?.error && !typing && <button className="sms-error" onClick={() => void requestReply(active)}>{thread.error}。点按重试</button>}
+                                <div ref={bottom} />
+                            </div>
+                            <div className="chat-input-bar chat-room-main-pane flex flex-col">
+                                {(quote || editing) && <button className="sms-note" onClick={() => { setQuote(null); if (editing) setDraft(""); setEditing(null); }}>{editing ? "正在编辑" : `引用：${quote}`} ✕</button>}
+                                {picked ? (
+                                    <div className="sms-bar">
+                                        <button onClick={() => setPicked(null)}>取消</button>
+                                        <button disabled={!picked.length} onClick={() => { edit(l => l.filter(m => !picked.includes(m.id))); setPicked(null); }}>删除（{picked.length}）</button>
+                                    </div>
+                                ) : (
+                                    <div className="chat-classic-row relative">
+                                        {plus && (
+                                            <div className="chat-plus-menu" onClick={() => setPlus(false)}>
+                                                {([
+                                                    ["照片", <ImageIcon key="i" />, () => photo.current?.click()],
+                                                    ["相机", <Camera key="c" />, () => camera.current?.click()],
+                                                    ["聊天背景", <Wallpaper key="w" />, () => wall.current?.click()],
+                                                    ...(thread?.background ? [["移除背景", <X key="x" />, () => patch(active.id, t => ({ ...t, background: undefined }))] as const] : []),
+                                                ] as const).map(([label, icon, run]) => (
+                                                    <button key={label} type="button" className="chat-plus-menu-item flex items-center" onClick={run}><span className="chat-plus-icon-box">{icon}</span><span>{label}</span></button>
+                                                ))}
+                                            </div>
+                                        )}
+                                        <button type="button" className="chat-classic-plus" aria-label="功能面板" aria-expanded={plus} onClick={() => setPlus(!plus)}><Plus /></button>
+                                        <input ref={photo} type="file" accept="image/*" hidden onChange={e => void pick(e.target, false)} />
+                                        <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={e => void pick(e.target, false)} />
+                                        <input ref={wall} type="file" accept="image/*" hidden onChange={e => void pick(e.target, true)} />
+                                        <div className="chat-classic-box">
+                                            <textarea rows={1} className="chat-input-textarea" value={draft} placeholder="iMessage 信息" onChange={e => setDraft(e.target.value)} />
+                                            <div className="chat-input-actions">
+                                                <button type="button" className="ui-bare-btn chat-classic-send" aria-label="发送" disabled={!draft.trim()} onClick={send}><ArrowUp size={20} strokeWidth={2.5} /></button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                         </div>
-                    </footer>
-                </>
+                    </div>
+                    <SessionCustomCSS css={kvGet("chat-app-custom-css") || ""} scope=".chat-app" />
+                    {menuMsg && (
+                        <IosMessageMenu message={asChat(menuMsg)} messageId={menuMsg.id} characterIds={[active.id]} onClose={() => setMenuId(null)}
+                            onCopy={() => { void navigator.clipboard?.writeText(menuMsg.text); setMenuId(null); }}
+                            onTranslate={() => {
+                                const { id, text } = menuMsg;
+                                setTranslations(t => ({ ...t, [id]: "翻译中…" }));
+                                void translateReasoningText(text).then(r => setTranslations(t => ({ ...t, [id]: r.content || r.error || "翻译失败" })));
+                            }}
+                            onSelectText={() => setSelecting(menuMsg.text)}
+                            onReact={reaction => update(menuMsg.id, { reaction })}
+                            onSticker={attachedSticker => update(menuMsg.id, { attachedSticker })}
+                            more={[
+                                { label: "引用", onClick: () => setQuote(menuMsg.text) },
+                                { label: "编辑", onClick: () => { setEditing(menuMsg.id); setDraft(menuMsg.text); } },
+                                { label: "多选", onClick: () => setPicked([menuMsg.id]) },
+                                menuMsg.me
+                                    ? { label: "撤回消息", onClick: () => update(menuMsg.id, { retracted: true }) }
+                                    : { label: "重试以下", danger: true, onClick: () => retryFrom(menuMsg.id) },
+                                { label: "删除", danger: true, onClick: () => edit(l => l.filter(m => m.id !== menuMsg.id)) },
+                                { label: "删除以下", danger: true, onClick: () => edit(l => l.slice(0, l.findIndex(m => m.id === menuMsg.id))) },
+                            ].map(x => ({ ...x, onClick: () => { x.onClick(); setMenuId(null); } }))} />
+                    )}
+                    {selecting !== null && <div className="sms-select" onClick={() => setSelecting(null)}><textarea readOnly value={selecting} onClick={e => e.stopPropagation()} /></div>}
+                </div>
             ) : (
                 <>
                     <header className="sms-list-head">
@@ -236,27 +419,22 @@ const CSS = `
 .sms-menu span{font-size:13px;color:#8e8e93;padding:4px 14px}
 .sms .sms-menu button{display:flex;gap:8px;padding:11px 12px}
 .sms-menu i{width:20px}
-.sms .sms-chat-head{justify-content:space-between;align-items:flex-start}
-.sms-who{display:flex;flex-direction:column;align-items:center;gap:4px}
-.sms .sms-who b{font-size:12px;padding:2px 12px}
-.sms-chat{padding:8px 16px;display:flex;flex-direction:column}
-.sms-item{display:flex;flex-direction:column}
-.sms-chat time{align-self:center;font-size:11px;color:#8e8e93;margin:14px 0 8px}
-.sms-bubble{position:relative;max-width:75%;margin:1px 0;padding:8px 13px;border-radius:19px;font-size:17px;line-height:1.3;white-space:pre-wrap;overflow-wrap:anywhere}
-.sms-bubble.me{align-self:flex-end;background:#007aff;color:#fff}
-.sms-bubble.you{align-self:flex-start;background:#e9e9eb}
-.sms-bubble.tail{margin-bottom:7px}
-.sms-bubble.tail::after{content:"";position:absolute;bottom:0;width:12px;height:16px;background:inherit}
-.sms-bubble.me.tail::after{right:-5px;clip-path:path("M0 0C1 9 5 14 12 16C7 17 2 15 0 13Z")}
-.sms-bubble.you.tail::after{left:-5px;clip-path:path("M12 0C11 9 7 14 0 16C5 17 10 15 12 13Z")}
-.sms-item small{align-self:flex-end;font-size:11px;color:#8e8e93}
-.sms-typing{display:flex;gap:4px;padding:14px}
-.sms-typing i{width:8px;height:8px;border-radius:50%;background:#8e8e93;animation:sms-blink 1.2s infinite}
-.sms-typing i:nth-child(2){animation-delay:.2s}.sms-typing i:nth-child(3){animation-delay:.4s}
-@keyframes sms-blink{40%{opacity:.3}}
+.sms-note{text-align:center;font-size:11px;color:#8e8e93;margin:6px 0}
+.sms-sent{text-align:right;margin:2px 0 0}
+.sms-col{display:flex;flex-direction:column;align-items:flex-start;max-width:78%}
+.sms-col.me{align-items:flex-end;margin-left:auto}
+.sms-quote{font-size:12px;color:#8e8e93;margin:2px 8px;white-space:pre-wrap}
+.sms-bar{display:flex;justify-content:space-between;padding:10px 4px}
+.sms-select{position:absolute;inset:0;z-index:1001;background:rgba(0,0,0,.35);display:grid;place-items:center}
+.sms-select textarea{width:84%;height:40%;border:0;border-radius:18px;padding:16px;font-size:17px}
 .sms .sms-error{color:#ff3b30;font-size:13px;align-self:flex-end;text-align:right}
-.sms-input{padding:8px 16px calc(env(safe-area-inset-bottom,0px) + 12px)}
-.sms-input>div{display:flex;align-items:center;min-height:42px;padding:4px 5px 4px 16px}
-.sms-input input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:17px}
-.sms .sms-send{width:32px;height:32px;border-radius:50%;background:#007aff;color:#fff;display:grid;place-items:center}
+.sms-photo{max-width:60vw;max-height:320px;border-radius:18px}
+@media (prefers-color-scheme:dark){
+.sms{background:#000;color:#fff}
+.sms .sms-glass{background:rgba(44,44,46,.72);border-color:rgba(255,255,255,.12)}
+.sms .sms-search{background:#1c1c1e;color:#fff}
+.sms-text{border-color:#38383a}
+.sms .sms-tabs button.on{background:rgba(255,255,255,.14)}
+.sms .chat-room-wrapper{background-color:#000}
+}
 `;
