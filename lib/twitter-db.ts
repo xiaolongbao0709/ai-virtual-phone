@@ -1,0 +1,41 @@
+// lib/twitter-db.ts
+// 「Twitter」独立的 IndexedDB。已登记在 data-management/modules.ts 的「社交内容」里，
+// 会随备份导出 / 恢复；新增表请只追加 version()，不要改已发布的版本。
+
+import Dexie from "dexie";
+import type { TwAccount, TwDraft, TwEdge, TwMedia, TwPost, TwReaction, TwVote, TwWorld } from "./twitter-types";
+
+class TwitterDatabase extends Dexie {
+    worlds!: Dexie.Table<TwWorld, string>;
+    accounts!: Dexie.Table<TwAccount, string>;
+    posts!: Dexie.Table<TwPost, string>;
+    media!: Dexie.Table<TwMedia, string>;
+    likes!: Dexie.Table<TwReaction, [string, string]>;
+    reposts!: Dexie.Table<TwReaction, [string, string]>;
+    bookmarks!: Dexie.Table<TwReaction, [string, string]>;
+    votes!: Dexie.Table<TwVote, [string, string]>;
+    follows!: Dexie.Table<TwEdge, [string, string]>;
+    blocks!: Dexie.Table<TwEdge, [string, string]>;
+    mutes!: Dexie.Table<TwEdge, [string, string]>;
+    drafts!: Dexie.Table<TwDraft, string>;
+
+    constructor() {
+        super("AiPhoneTwitterDB");
+        this.version(1).stores({
+            worlds: "id, createdAt",
+            accounts: "id, worldId, &[worldId+handleKey]",
+            posts: "id, worldId, [worldId+createdAt], [authorId+createdAt], replyToId, quoteOfId, *tagKeys",
+            media: "id, worldId, postId, [authorId+createdAt]",
+            likes: "[postId+accountId], worldId, postId, [accountId+createdAt]",
+            reposts: "[postId+accountId], worldId, postId, [accountId+createdAt], [worldId+createdAt]",
+            bookmarks: "[postId+accountId], worldId, postId, [accountId+createdAt]",
+            votes: "[postId+accountId], worldId, postId",
+            follows: "[fromId+toId], worldId, fromId, toId",
+            blocks: "[fromId+toId], worldId, fromId, toId",
+            mutes: "[fromId+toId], worldId, fromId",
+            drafts: "id, worldId, [accountId+updatedAt]",
+        });
+    }
+}
+
+export const twitterDb = new TwitterDatabase();
