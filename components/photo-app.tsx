@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Camera, Check, ChevronDown, ChevronLeft, Clock, Grid3x3, Heart, Images, Layers, Search, SlidersHorizontal, Star, Tag, FolderX, Users, Plus, Trash2, ChevronRight, Download, Sparkles } from "lucide-react";
 import { hydrateKvDb } from "@/lib/kv-db";
 import { loadCharacters } from "@/lib/character-storage";
+import { CharacterAlbum } from "./character-album";
 import type { Character } from "@/lib/character-types";
 import { generateImageFromConfiguredApi, hasCharacterReferenceImage } from "@/lib/image-generation-service";
 
@@ -54,6 +55,7 @@ const CSS = `
 export function PhotoApp({ onClose }: { onClose: () => void }) {
     const [photos, setPhotos] = useState<Photo[]>([]);
     const [tab, setTab] = useState<"lib" | "sets">("lib");
+    const [roleAlbum, setRoleAlbum] = useState(false);
     const [filter, setFilter] = useState("all");
     const [tag, setTag] = useState("");
     const [sort, setSort] = useState<"added" | "shot">("shot");
@@ -156,10 +158,12 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
     return (
         <div className="ph">
             <style>{CSS}</style>
+            {roleAlbum && <CharacterAlbum photos={photos} onClose={() => setRoleAlbum(false)} />}
             <div className="ph-top">
                 <button type="button" className="pill glass" aria-label="返回" onClick={back}><ChevronLeft size={24} /></button>
                 {!view && <div style={{ display: "flex", gap: 8 }}>
                     <label className="pill glass" aria-label="导入照片" style={{ cursor: "pointer" }}><Plus size={22} /><input type="file" accept="image/*" multiple hidden onChange={e => { add(e.target.files); e.target.value = ""; }} /></label>
+                    <button type="button" className="pill glass" aria-label="角色相册分组" onClick={() => setRoleAlbum(true)}><Users size={20} /></button>
                     <button type="button" className="pill glass" aria-label="AI 生图" onClick={() => void openAi()}><Sparkles size={20} /></button>
                     <button type="button" className="pill glass" onClick={() => { setPicked(picked ? null : []); setTab("lib"); setConfirmDel(""); }}>{picked ? "取消" : "选择"}</button>
                     <button type="button" className="pill glass" onClick={() => setMenu(menu ? "" : "filter")}>筛选</button>
