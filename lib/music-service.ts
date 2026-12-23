@@ -416,7 +416,9 @@ export async function getPersonalFm(): Promise<NeteaseSearchResult[]> {
     const base = neteaseBase();
     if (!base) return [];
     try {
-        const resp = await fetch(withNeteaseParams(`${base}/personal_fm?timestamp=${Date.now()}`));
+        // 部分分支把私人 FM 改到了 /radio/fm/personal，旧路径作为备用
+        let resp = await fetch(withNeteaseParams(`${base}/radio/fm/personal?timestamp=${Date.now()}`));
+        if (resp.status === 404) resp = await fetch(withNeteaseParams(`${base}/personal_fm?timestamp=${Date.now()}`));
         const data = await resp.json();
         const songs = data?.data || [];
         return Array.isArray(songs) ? songs.map(mapSongToSearchResult) : [];

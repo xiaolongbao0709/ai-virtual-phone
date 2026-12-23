@@ -10,6 +10,7 @@
  */
 
 import type { ChatMessage } from "./chat-storage";
+import { findAlbumItem } from "./character-album";
 import type { StateValue } from "./chat-storage";
 import { parseStateValues, mergeStateValues } from "./state-value-parser";
 import { stripActionShells } from "./action-parser";
@@ -202,6 +203,15 @@ const RICH_PATTERNS: {
             mediaType: "poke" as const,
             mediaData: { pokeSender: m[1]?.trim() || "", pokeTarget: m[2]?.trim() || "" },
         }),
+    },
+    {
+        regex: new RegExp(`\\[相册${C}([^\\]]+)\\]`),
+        build: (m) => {
+            const item = findAlbumItem(m[1].trim());
+            return item
+                ? { content: item.name, mediaType: "media_file" as const, mediaUrl: item.url, mediaData: { fileType: item.type, fileName: item.name } }
+                : { content: m[0] };
+        },
     },
     {
         regex: new RegExp(`\\[表情包${C}([^\\]]+)\\]`),
