@@ -1666,6 +1666,12 @@ function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: ()
 
             <div className="music-settings-body">
                 <div className="music-settings-section">
+                    <label className="music-settings-label">
+                        <input type="checkbox" defaultChecked={localStorage.getItem("music-float-off") !== "1"}
+                            onChange={(e) => localStorage.setItem("music-float-off", e.target.checked ? "0" : "1")} /> 显示桌面悬浮播放器
+                    </label>
+                </div>
+                <div className="music-settings-section">
                     <div className="music-settings-label">网易云 API 地址</div>
                     <div className="music-settings-hint">默认使用公共服务，也可以改成自己的 NeteaseCloudMusicApi 地址</div>
                     <input
