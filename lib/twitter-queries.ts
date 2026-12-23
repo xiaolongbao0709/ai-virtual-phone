@@ -3,7 +3,7 @@
 
 import { twitterDb as db } from "./twitter-db";
 import { TREND_WINDOW_MS } from "./twitter-service";
-import type { TwAccount, TwDraft, TwEdge, TwFeedItem, TwMedia, TwPost, TwPostView, TwReaction, TwTrend, TwWorld } from "./twitter-types";
+import type { TwAccount, TwAction, TwAgent, TwDraft, TwMemory, TwRelation, TwEdge, TwFeedItem, TwMedia, TwPost, TwPostView, TwReaction, TwTrend, TwWorld } from "./twitter-types";
 
 const MIN = "";
 const span = (id: string): [[string, number], [string, number]] => [[id, 0], [id, Infinity]];
@@ -49,7 +49,7 @@ function groupBy<T>(rows: T[], key: (row: T) => string): Map<string, T[]> {
     return map;
 }
 
-async function buildViews(posts: TwPost[], viewerId: string, hidden: Set<string>, withQuotes = true): Promise<TwPostView[]> {
+export async function buildViews(posts: TwPost[], viewerId: string, hidden: Set<string>, withQuotes = true): Promise<TwPostView[]> {
     if (!posts.length) return [];
     const ids = Array.from(new Set(posts.map(p => p.id)));
     const [media, likes, reposts, marks, votes, replies, quotes] = await Promise.all([
@@ -324,4 +324,36 @@ export async function searchWorld(worldId: string, viewerId: string, query: stri
         items: toFeed(await buildViews(posts.slice(0, limit), viewerId, hidden)),
         more: posts.length > limit,
     };
+}
+
+// ── AI 角色 ──
+
+export type AgentRow = { agent: TwAgent; account: TwAccount };
+export async function loadAgents(worldId: string): Promise<AgentRow[]> {
+    const agents = await db.agents.where("worldId").equals(worldId).filter(a => a.kind === "npc").toArray();
+    const accounts = await db.accounts.bulkGet(agents.map(a => a.accountId));
+    const rank = { active: 0, dormant: 1, archived: 2 };
+    return agents.flatMap((agent, i) => accounts[i] ? [{ agent, account: accounts[i]! }] : [])
+        .sort((a, b) => rank[a.agent.status] - rank[b.agent.status] || b.agent.lastActedAt - a.agent.lastActedAt);
+}
+
+export type AgentDetail = AgentRow & { relations: { relation: TwRelation; account: TwAccount; reason?: string }[]; memories: TwMemory[]; actions: TwAction[] };
+export async function loadAgentDetail(accountId: string): Promise<AgentDetail | null> {
+    const [agent, account] = await Promise.all([db.agents.get(accountId), db.accounts.get(accountId)]);
+    if (!agent || !account) return null;
+    const relations = (await db.relations.where("fromId").equals(accountId).toArray()).sort((a, b) => Math.abs(b.affinity) - Math.abs(a.affinity));
+    const people = await db.accounts.bulkGet(relations.map(r => r.toId));
+    const history = await Promise.all(relations.map(r => db.relationHistory.where("[fromId+toId]").equals([r.fromId, r.toId]).sortBy("createdAt")));
+    return {
+        agent, account,
+        relations: relations.flatMap((relation, i) => people[i] ? [{ relation, account: people[i]!, reason: history[i].at(-1)?.reason }] : []),
+        memories: await db.memories.where("[accountId+createdAt]").between(...span(accountId)).reverse().toArray(),
+        actions: await db.actions.where("[accountId+runAt]").between(...span(accountId)).reverse().limit(20).toArray(),
+    };
+}
+
+export async function loadActionLog(worldId: string, limit = 30): Promise<{ action: TwAction; account?: TwAccount }[]> {
+    const rows = await db.actions.where("[worldId+runAt]").between(...span(worldId)).reverse().limit(limit).toArray();
+    const accounts = await db.accounts.bulkGet(rows.map(r => r.accountId));
+    return rows.map((action, i) => ({ action, account: accounts[i] }));
 }

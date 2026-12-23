@@ -104,3 +104,64 @@ export const TW_SHORT_LIMIT = 280;
 export const TW_TEXT_LIMIT = 4000;
 export const TW_MAX_IMAGES = 4;
 export const TW_MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+
+// ── AI 角色 ──
+
+export type TwAgentStatus = "active" | "dormant" | "archived";
+/** Char 的人设实时读取角色卡，这里只存运行状态；NPC 的人设在生成时写定，之后不再变 */
+export type TwAgent = {
+    accountId: string;
+    worldId: string;
+    kind: "char" | "npc";
+    status: TwAgentStatus;
+    age?: string;
+    job?: string;
+    persona?: string;
+    interests?: string[];
+    voice?: string;
+    habits?: string;
+    boundary?: string;
+    background?: string;
+    /** 1 很少说话 – 5 话很多 */
+    activity: number;
+    lastActedAt: number;
+    createdAt: number;
+};
+export type TwRelation = { worldId: string; fromId: string; toId: string; affinity: number; label: string; updatedAt: number };
+export type TwRelationChange = { id: string; worldId: string; fromId: string; toId: string; delta: number; reason: string; createdAt: number };
+export type TwMemory = { id: string; worldId: string; accountId: string; text: string; importance: number; sourcePostIds: string[]; turnId: string; createdAt: number };
+
+export type TwActionType = "post" | "reply" | "quote" | "like" | "repost" | "follow" | "unfollow" | "vote" | "status";
+/** 既是待执行队列，也是行为记录 */
+export type TwAction = {
+    id: string;
+    worldId: string;
+    /** 做决定的角色 */
+    accountId: string;
+    /** 用哪个账号执行（Char 可以用情侣账号） */
+    asId: string;
+    turnId: string;
+    type: TwActionType;
+    targetId?: string;
+    text?: string;
+    option?: number;
+    runAt: number;
+    status: "pending" | "done" | "rejected";
+    reason?: string;
+};
+export type TwUsage = { worldId: string; day: string; calls: number; failures: number };
+export type TwAgentState = {
+    worldId: string;
+    enabled: boolean;
+    dailyCalls: number;
+    npcTarget: number;
+    turnCount: number;
+    lastTurnAt: number;
+    lastBirthAt: number;
+    /** User 有新动静的时间；处理完清空 */
+    dirtyAt?: number;
+    failStreak: number;
+    lastError?: string;
+};
+export const TW_DEFAULT_DAILY_CALLS = 30;
+export const TW_DEFAULT_NPC_TARGET = 10;

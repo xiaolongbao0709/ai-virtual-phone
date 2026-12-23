@@ -150,6 +150,13 @@ export type CreatePostInput = {
     replyToId?: string;
     quoteOfId?: string;
     draftId?: string;
+    /** 仅 AI 角色可用：行为排队执行时记录计划时间，不能晚于现在，也不能早于目标推文 */
+    at?: number;
+};
+
+const actedAt = (principal: TwPrincipal, at: number | undefined, notBefore = 0) => {
+    const now = Date.now();
+    return principal.type === "agent" && at ? Math.min(now, Math.max(at, notBefore + 1000)) : now;
 };
 
 function checkMedia(media: TwMediaInput[]): void {
@@ -175,14 +182,14 @@ export async function createPost(principal: TwPrincipal, input: CreatePostInput)
     if (!text && !media.length && !input.quoteOfId) fail("写点什么再发布吧");
 
     const tables = [db.worlds, db.accounts, db.posts, db.media, db.blocks, db.drafts];
-    return db.transaction("rw", tables, async () => {
+    const saved = await db.transaction("rw", tables, async () => {
         const { actor, world } = await requireActor(principal, input.accountId);
         const id = input.id ?? newTwitterId("p");
         const existing = await db.posts.get(id);
         if (existing) return existing.authorId === actor.id ? existing : fail("推文编号冲突");
         const parent = input.replyToId ? await requirePost(actor, input.replyToId) : undefined;
-        if (input.quoteOfId) await requirePost(actor, input.quoteOfId);
-        const now = Date.now();
+        const quoted = input.quoteOfId ? await requirePost(actor, input.quoteOfId) : undefined;
+        const now = actedAt(principal, input.at, (parent ?? quoted)?.createdAt);
         const post: TwPost = {
             id, worldId: world.id, authorId: actor.id, text, mediaCount: media.length,
             tagKeys: extractTags(text).map(tag => `${world.id}#${tag}`), createdAt: now,
@@ -201,6 +208,9 @@ export async function createPost(principal: TwPrincipal, input: CreatePostInput)
         }
         return post;
     });
+    // 通知 AI 角色：User 有新动静
+    if (principal.type === "user") await db.agentState.where("worldId").equals(saved.worldId).modify(s => { s.dirtyAt ??= Date.now(); });
+    return saved;
 }
 
 /** 只删除这条推文及其互动；别人的回复和引用保留，界面显示「原推已删除」 */
@@ -231,19 +241,19 @@ export async function setPinned(principal: TwPrincipal, postId: string, on: bool
 
 async function setReaction(
     table: "likes" | "reposts" | "bookmarks",
-    principal: TwPrincipal, accountId: string, postId: string, on: boolean,
+    principal: TwPrincipal, accountId: string, postId: string, on: boolean, at?: number,
 ): Promise<void> {
     await db.transaction("rw", db.worlds, db.accounts, db.posts, db.blocks, db[table], async () => {
         const { actor } = await requireActor(principal, accountId);
         if (!on) { await db[table].delete([postId, actor.id]); return; }
         const post = await requirePost(actor, postId);
         if (await db[table].get([postId, actor.id])) return;
-        const row: TwReaction = { worldId: post.worldId, postId, accountId: actor.id, createdAt: Date.now() };
+        const row: TwReaction = { worldId: post.worldId, postId, accountId: actor.id, createdAt: actedAt(principal, at, post.createdAt) };
         await db[table].add(row);
     });
 }
-export const setLike = (p: TwPrincipal, accountId: string, postId: string, on: boolean) => setReaction("likes", p, accountId, postId, on);
-export const setRepost = (p: TwPrincipal, accountId: string, postId: string, on: boolean) => setReaction("reposts", p, accountId, postId, on);
+export const setLike = (p: TwPrincipal, accountId: string, postId: string, on: boolean, at?: number) => setReaction("likes", p, accountId, postId, on, at);
+export const setRepost = (p: TwPrincipal, accountId: string, postId: string, on: boolean, at?: number) => setReaction("reposts", p, accountId, postId, on, at);
 export const setBookmark = (p: TwPrincipal, accountId: string, postId: string, on: boolean) => setReaction("bookmarks", p, accountId, postId, on);
 
 export async function votePoll(principal: TwPrincipal, accountId: string, postId: string, option: number): Promise<void> {

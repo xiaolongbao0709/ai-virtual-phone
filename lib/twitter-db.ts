@@ -3,7 +3,7 @@
 // 会随备份导出 / 恢复；新增表请只追加 version()，不要改已发布的版本。
 
 import Dexie from "dexie";
-import type { TwAccount, TwDraft, TwEdge, TwMedia, TwPost, TwReaction, TwVote, TwWorld } from "./twitter-types";
+import type { TwAccount, TwAction, TwAgent, TwAgentState, TwDraft, TwEdge, TwMedia, TwMemory, TwPost, TwReaction, TwRelation, TwRelationChange, TwUsage, TwVote, TwWorld } from "./twitter-types";
 
 class TwitterDatabase extends Dexie {
     worlds!: Dexie.Table<TwWorld, string>;
@@ -18,6 +18,13 @@ class TwitterDatabase extends Dexie {
     blocks!: Dexie.Table<TwEdge, [string, string]>;
     mutes!: Dexie.Table<TwEdge, [string, string]>;
     drafts!: Dexie.Table<TwDraft, string>;
+    agents!: Dexie.Table<TwAgent, string>;
+    relations!: Dexie.Table<TwRelation, [string, string]>;
+    relationHistory!: Dexie.Table<TwRelationChange, string>;
+    memories!: Dexie.Table<TwMemory, string>;
+    actions!: Dexie.Table<TwAction, string>;
+    usage!: Dexie.Table<TwUsage, [string, string]>;
+    agentState!: Dexie.Table<TwAgentState, string>;
 
     constructor() {
         super("AiPhoneTwitterDB");
@@ -34,6 +41,16 @@ class TwitterDatabase extends Dexie {
             blocks: "[fromId+toId], worldId, fromId, toId",
             mutes: "[fromId+toId], worldId, fromId",
             drafts: "id, worldId, [accountId+updatedAt]",
+        });
+        // 第二阶段：AI 角色
+        this.version(2).stores({
+            agents: "accountId, worldId",
+            relations: "[fromId+toId], worldId, fromId, toId",
+            relationHistory: "id, worldId, [fromId+toId]",
+            memories: "id, worldId, [accountId+createdAt]",
+            actions: "id, worldId, [worldId+status+runAt], [worldId+runAt], [accountId+runAt]",
+            usage: "[worldId+day], worldId",
+            agentState: "worldId",
         });
     }
 }
