@@ -23,7 +23,8 @@ import {
 } from "./tool-storage";
 import { executeCustomAppToolCall } from "./custom-app-tool-runtime";
 import { characterWorkspace, agentComputerRequest, isAgentComputerConfigured } from "./agent-computer";
-import { AGENT_COMPUTER_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
+import { loadAlbum } from "./character-album";
+import { CHARACTER_ALBUM_CAPABILITY_ID, AGENT_COMPUTER_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
 import { bridgeConnection, loadBridgeDataItems, loadBridgeShortcutActions, readAllBridgeStateSnapshots, readBridgeStateSnapshot } from "./reality-bridge/storage";
 import { createShortcutCommand, deliverShortcutCommand, waitForShortcutCommand } from "./shortcut-command-client";
 import { loadMemoryEntriesByType, saveMemoryEntry } from "./memory-storage";
@@ -788,6 +789,7 @@ async function executeInternalTool(call: ToolCall, context?: ToolExecutionContex
     if (isCalendarToolName(call.name)) return executeCalendarTool(call, context);
     if (isLocalDataToolName(call.name)) return executeLocalDataTool(call);
     if (isToolboxManagementToolName(call.name)) return executeToolboxManagementTool(call);
+    if (call.name === "角色相册") return executeCharacterAlbumTool(call, context);
     if (call.name === "发送文件") return executeSendFileTool(call);
     if (call.name === "角色电脑") return executeAgentComputerTool(call, context);
     if (isRealityBridgeToolName(call.name)) return executeRealityBridgeTool(call, context);
@@ -2271,6 +2273,29 @@ async function executeAgentComputerTool(call: ToolCall, context?: ToolExecutionC
 }
 
 // ── Send File Tool ───────────────────────────────
+
+async function executeCharacterAlbumTool(call: ToolCall, context?: ToolExecutionContext): Promise<ToolResult> {
+    const capability = getInternalCapability(CHARACTER_ALBUM_CAPABILITY_ID);
+    if (!capability || !capability.enabled || capability.mode === "off") {
+        return { name: call.name, success: false, error: "角色相册能力未启用", continueConversation: false, persistToHistory: false };
+    }
+    // 只能发当前角色自己分组里的内容
+    const own = (await loadAlbum()).filter(i => i.characterId === context?.characterId);
+    const name = typeof call.args?.name === "string" ? call.args.name.trim() : "";
+    const item = own.find(i => i.name === name);
+    if (!item) {
+        const list = own.map(i => i.name).join("、") || "（相册是空的）";
+        return { name: call.name, success: false, error: `相册里没有「${name}」。可用内容：${list}`, continueConversation: true };
+    }
+    return {
+        name: call.name,
+        success: true,
+        data: `已发送相册内容：${item.name}`,
+        continueConversation: true,
+        persistToHistory: true,
+        mediaAttachments: [{ type: item.type, url: item.url, title: item.name }],
+    };
+}
 
 async function executeSendFileTool(call: ToolCall): Promise<ToolResult> {
     const capability = getInternalCapability(SEND_FILE_CAPABILITY_ID);

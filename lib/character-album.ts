@@ -1,4 +1,6 @@
 // 角色相册分组：角色在聊天里用 [相册:名称] 发出这里的图片/视频/音频
+import { getInternalCapability } from "./internal-capability-storage";
+
 export type AlbumItem = { id: string; characterId: string; name: string; type: "image" | "video" | "audio"; url: string; note?: string };
 
 let cache: AlbumItem[] = [];
@@ -51,9 +53,13 @@ export async function setAlbumNote(item: AlbumItem, note: string): Promise<void>
     await loadAlbum();
 }
 
-export const findAlbumItem = (name: string) => cache.find(i => i.name === name);
+// 模型有时会带上“（图片）”之类的后缀，匹配时去掉
+export const findAlbumItem = (name: string) => cache.find(i => i.name === name)
+    ?? cache.find(i => i.name === name.replace(/\s*[（(](?:图片|视频|音频)[^）)]*[）)]\s*$/, ""));
 
 export function albumPrompt(characterId: string): string {
+    const capability = getInternalCapability("character_album");
+    if (capability && (!capability.enabled || capability.mode === "off")) return "";
     const list = cache.filter(i => i.characterId === characterId)
         .map(i => `${i.name}（${{ image: "图片", video: "视频", audio: "音频" }[i.type]}${i.note ? `，内容：${i.note}` : ""}）`);
     return list.length

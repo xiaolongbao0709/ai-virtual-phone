@@ -17,6 +17,8 @@ export const TOOLBOX_MANAGEMENT_CAPABILITY_ID = "toolbox_management";
 export const TIMED_WAKE_CAPABILITY_ID = "timed_wake";
 export const REALITY_BRIDGE_CAPABILITY_ID = "reality_bridge_send";
 
+export const CHARACTER_ALBUM_CAPABILITY_ID = "character_album";
+
 export type InternalToolDefinition = {
     name: string;
     description: string;
@@ -1234,6 +1236,15 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
         updatedAt: 0,
     },
     {
+        id: CHARACTER_ALBUM_CAPABILITY_ID,
+        name: "角色相册",
+        description: "把你相册分组里的图片、视频、音频发送给{{user}}。",
+        enabled: true,
+        mode: "auto",
+        createdAt: 0,
+        updatedAt: 0,
+    },
+    {
         id: SEND_FILE_CAPABILITY_ID,
         name: "发送文件",
         description: "将外部 URL 文件（音频、图片、视频）发送给{{user}}，{{user}}可以直接播放或下载。用于配合其他工具生成内容后交付给用户。",
@@ -1291,6 +1302,22 @@ export function getInternalCapability(id: string): InternalCapabilityConfig | nu
     return loadInternalCapabilities().find(item => item.id === id) || null;
 }
 
+const CHARACTER_ALBUM_PARAMETER_SCHEMA = JSON.stringify({
+    type: "object",
+    properties: { name: { type: "string", description: "相册内容的名称" } },
+    required: ["name"],
+});
+
+const CHARACTER_ALBUM_USAGE_GUIDE = [
+    "以下是你获取指令的返回结果：",
+    "服务：角色相册",
+    "用途：把你相册分组里的图片、视频、音频发送给{{user}}。",
+    "参数：",
+    "  - name (string, 必填): 相册内容名称，照抄，不要编造。名称写错时会返回可用列表。",
+    "示例：",
+    '[执行动作:角色相册({"name":"自拍"})]',
+].join("\n");
+
 export function getEnabledInternalCapabilities(appId?: string): InternalCapabilityConfig[] {
     if (appId !== "chat" && appId !== "group_chat") return [];
     return loadInternalCapabilities().filter(item => {
@@ -1340,6 +1367,14 @@ export function getInternalCapabilityToolDefinition(capability: InternalCapabili
             description: capability.description,
             parameterSchema: AGENT_COMPUTER_PARAMETER_SCHEMA,
             usageGuide: buildAgentComputerUsageGuide(),
+        };
+    }
+    if (capability.id === CHARACTER_ALBUM_CAPABILITY_ID) {
+        return {
+            name: capability.name,
+            description: capability.description,
+            parameterSchema: CHARACTER_ALBUM_PARAMETER_SCHEMA,
+            usageGuide: CHARACTER_ALBUM_USAGE_GUIDE,
         };
     }
     if (capability.id === SEND_FILE_CAPABILITY_ID) {

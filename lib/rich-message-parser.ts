@@ -29,6 +29,7 @@ export interface ParsedMessagePart {
     content: string;
     mediaType?: ChatMessage["mediaType"];
     mediaData?: ChatMessage["mediaData"];
+    mediaUrl?: ChatMessage["mediaUrl"];
 }
 
 export interface ParsedAIResponse {

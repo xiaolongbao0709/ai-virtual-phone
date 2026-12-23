@@ -2061,6 +2061,7 @@ export function replaceResponseBatchWithParts(
         mediaType: part.mediaType,
         origin: firstMessage.origin,
         mediaData: part.mediaData,
+        mediaUrl: part.mediaUrl,
         status: firstMessage.status,
         createdAt: new Date(baseTime + index).toISOString(),
         order: baseOrder + index * 0.001,

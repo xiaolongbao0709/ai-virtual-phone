@@ -851,7 +851,7 @@ function buildGeneratedFollowUpImageMessage(
     const base = {
         content: part.content,
         mediaType: part.mediaType,
-        mediaData: part.mediaData,
+        mediaData: part.mediaData, mediaUrl: part.mediaUrl,
     };
     if (part.mediaType !== "image") return base;
 
