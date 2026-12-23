@@ -259,7 +259,7 @@ export async function loadDrafts(accountId: string): Promise<TwDraft[]> {
     return db.drafts.where("[accountId+updatedAt]").between(...span(accountId)).reverse().toArray();
 }
 
-export type PeopleKind = "followers" | "following" | "likes" | "reposts" | "blocks" | "mutes";
+export type PeopleKind = "followers" | "following" | "friends" | "likes" | "reposts" | "blocks" | "mutes";
 export type PersonRow = { account: TwAccount; isFollowing: boolean; followsViewer: boolean };
 
 async function decorate(accounts: TwAccount[], viewerId: string): Promise<PersonRow[]> {
@@ -273,7 +273,12 @@ async function decorate(accounts: TwAccount[], viewerId: string): Promise<Person
 export async function loadPeople(kind: PeopleKind, id: string, viewerId: string): Promise<PersonRow[]> {
     const { hidden } = await visibility(viewerId);
     let ids: string[];
-    if (kind === "likes" || kind === "reposts") {
+    if (kind === "friends") {
+        // 好友 = 互相关注
+        const following = (await db.follows.where("fromId").equals(id).toArray()).sort((a, b) => b.createdAt - a.createdAt);
+        const fans = new Set((await db.follows.where("toId").equals(id).toArray()).map(r => r.fromId));
+        ids = following.map(r => r.toId).filter(x => fans.has(x));
+    } else if (kind === "likes" || kind === "reposts") {
         ids = (await db[kind].where("postId").equals(id).toArray()).sort((a, b) => b.createdAt - a.createdAt).map(r => r.accountId);
     } else {
         const rows: TwEdge[] = kind === "followers" ? await db.follows.where("toId").equals(id).toArray()
