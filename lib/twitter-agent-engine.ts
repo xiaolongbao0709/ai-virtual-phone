@@ -5,15 +5,17 @@
 
 import { twitterDb as db } from "./twitter-db";
 import { buildViews, heatScore, loadTrends } from "./twitter-queries";
-import { createPost, newTwitterId, setFollow, setLike, setRepost, TwitterError, updateProfile, votePoll } from "./twitter-service";
+import { createPost, newTwitterId, setFollow, setLike, setMembership, setRepost, TwitterError, updateProfile, votePoll } from "./twitter-service";
 import {
-    buildBirthMessages, buildTurnMessages, parseDecisions, parsePeople,
+    buildBirthMessages, buildTurnMessages, parseDecisions, parseJsonObject, parsePeople,
     type CharSource, type LlmMessage, type Participant, type PoolPost, type RawAction,
 } from "./twitter-agent-prompt";
 import {
     TW_DEFAULT_DAILY_CALLS, TW_DEFAULT_NPC_TARGET, TW_SHORT_LIMIT,
     type TwAccount, type TwAction, type TwActionType, type TwAgent, type TwAgentState, type TwPost, type TwPrincipal, type TwWorld,
 } from "./twitter-types";
+import { activeEvents, canStartEvent, catchUpTimes, eventPrompt, parseEvent, pendingDm } from "./twitter-world";
+import { markRead, sendDm, sendProactiveDm, thread } from "./twitter-dm";
 
 export type EngineDeps = {
     /** 返回模型原文；失败抛错 */
@@ -29,7 +31,7 @@ const DAILY_TEXTS = { char: 14, npc: 7 };
 /** 额度的这一部分留给回应 User，不被日常活动用光 */
 const REACTION_RESERVE = 0.3;
 const TEXT_TYPES = new Set<TwActionType>(["post", "reply", "quote"]);
-const TYPES = new Set<string>(["post", "reply", "quote", "like", "repost", "follow", "unfollow", "vote", "status"]);
+const TYPES = new Set<string>(["post", "reply", "quote", "like", "repost", "follow", "unfollow", "vote", "status", "join", "dm"]);
 
 export const dayKey = (at: number) => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const asAgent = (accountId: string): TwPrincipal => ({ type: "agent", accountId });
@@ -251,7 +253,7 @@ async function buildPool(world: TwWorld, agents: TwAgent[], fresh: TwPost[], now
 
 // ── 回合 ──
 
-export type TurnKind = "birth" | "react" | "char" | "npc";
+export type TurnKind = "birth" | "react" | "char" | "npc" | "dm";
 export type TickResult = { executed: number; turn?: TurnKind; error?: string };
 
 /** 决定现在该不该调用模型、调用来做什么 */
@@ -292,10 +294,21 @@ async function runTurn(world: TwWorld, state: TwAgentState, kind: Exclude<TurnKi
     const pool = await buildPool(world, cast, fresh, now);
     const charSource = deps.char(world);
     if (!charSource && cast.includes(char)) throw new TwitterError("找不到这个世界的角色卡，可能已被删除");
-    const text = await deps.llm(buildTurnMessages({ participants, pool, char: charSource ?? { persona: "" }, user, couple, now, reacting: kind === "react" }), "Twitter 角色行为", 6000);
+    const events = await db.events.where("worldId").equals(world.id).toArray();
+    const active = activeEvents(events, now), canStart = npcs.length >= 3 && canStartEvent(events, now);
+    const communities = await db.communities.where("worldId").equals(world.id).toArray();
+    const rows = await db.members.where("worldId").equals(world.id).toArray();
+    const handles = new Map(participants.map(p => [p.account.id, `@${p.account.handle}`]));
+    const circles = communities.length ? `# 社区\n${communities.slice(0, 8).map(c => `「${c.name}」${c.about}${c.rules ? `（规则：${c.rules}）` : ""} 本轮已加入：${rows.filter(r => r.communityId === c.id).flatMap(r => handles.get(r.accountId) ?? []).join(" ") || "无"}`).join("\n")}\n兴趣相符的人可以用 {"type":"join","community":"社区名"} 加入；已加入的人发 post 时可带 "community":"社区名"，须遵守规则。` : "";
+    const text = await deps.llm(buildTurnMessages({ world: [eventPrompt(active, canStart, now), circles, cast.length === 1 && cast[0] === char ? `如果有想单独对 @${user.handle} 说的话，可以用 {"type":"dm","text":""} 发一条私信，多数时候不需要。` : ""].filter(Boolean).join("\n\n"), participants, pool, char: charSource ?? { persona: "" }, user, couple, now, reacting: kind === "react" }), "Twitter 角色行为", 6000);
     const decisions = parseDecisions(text);
     if (!decisions) throw new TwitterError("模型没有按格式返回决定");
 
+    const event = canStart ? parseEvent(parseJsonObject(text)?.event) : null;
+    if (event) {
+        const { hours, ...rest } = event;
+        await db.events.add({ ...rest, id: newTwitterId("e"), worldId: world.id, startAt: now, endAt: now + hours * HOUR });
+    }
     const turnId = newTwitterId("t");
     const postByAlias = new Map(pool.map(p => [p.alias, p.view.post]));
     const accounts = new Map((await db.accounts.where("worldId").equals(world.id).toArray()).map(a => [a.handleKey, a]));
@@ -310,6 +323,11 @@ async function runTurn(world: TwWorld, state: TwAgentState, kind: Exclude<TurnKi
             let at = now + 5000 + Math.random() * spreadMs * 0.6;
             for (const raw of d.actions) {
                 const action = toAction(raw, p, world, postByAlias, accounts, turnId, `${turnId}_${queue.length}`, at);
+                if (action.status === "pending" && raw.community) {
+                    const found = communities.find(c => c.name === raw.community);
+                    if (found && action.asId === id) action.communityId = found.id;
+                }
+                if (action.type === "join" && !action.communityId) Object.assign(action, { status: "rejected", reason: "社区不存在" });
                 queue.push(action);
                 at += 8000 + Math.random() * spreadMs * 0.2;
             }
@@ -336,12 +354,13 @@ function toAction(raw: RawAction, p: Participant, world: TwWorld, posts: Map<str
         const target = accounts.get((raw.target ?? "").replace(/^@/, "").toLowerCase());
         if (!target) return reject("账号不存在");
         action.targetId = target.id;
-    } else if (raw.type !== "post" && raw.type !== "status") {
+    } else if (raw.type !== "post" && raw.type !== "status" && raw.type !== "join" && raw.type !== "dm") {
         const target = posts.get((raw.target ?? "").replace(/[[\]]/g, ""));
         if (!target) return reject("目标推文不存在");
         action.targetId = target.id;
     }
-    if (TEXT_TYPES.has(action.type) || raw.type === "status") {
+    if (raw.type === "dm") action.targetId = world.userAccountId;
+    if (TEXT_TYPES.has(action.type) || raw.type === "status" || raw.type === "dm") {
         const text = (raw.text ?? "").replace(/^["“「]([^"”」]*)["”」]$/, "$1").trim();
         if (!text) return reject("没有正文");
         action.text = text;
@@ -391,9 +410,14 @@ async function perform(action: TwAction): Promise<void> {
     if (TEXT_TYPES.has(action.type)) await checkText(action);
     switch (action.type) {
         // 推文 id 由动作 id 推出：重复执行同一个动作不会发两条
-        case "post": await createPost(who, { id: `p_${action.id}`, accountId: asId, text: text!, at }); return;
+        case "post": await createPost(who, { id: `p_${action.id}`, accountId: asId, text: text!, communityId: action.communityId, at }); return;
         case "reply": await createPost(who, { id: `p_${action.id}`, accountId: asId, text: text!, replyToId: targetId, at }); return;
         case "quote": await createPost(who, { id: `p_${action.id}`, accountId: asId, text: text!, quoteOfId: targetId, at }); return;
+        case "join": await setMembership(who, asId, action.communityId!, true); return;
+        case "dm": {
+            if (agent?.kind !== "char") throw new TwitterError("只有 Char 会主动私信");
+            await sendProactiveDm(asId, targetId!, text!, at); return;
+        }
         case "like": await setLike(who, asId, targetId!, true, at); return;
         case "repost": {
             if ((await db.posts.get(targetId!))?.authorId === asId) throw new TwitterError("不转发自己的推文");
@@ -427,11 +451,67 @@ export async function executeDue(worldId: string, now = Date.now()): Promise<num
     return done;
 }
 
+/** 网页关着时没有代码在跑：回来后按过去的时间点补演，只用日常额度 */
+async function catchUp(world: TwWorld, state: TwAgentState, deps: EngineDeps, now: number): Promise<number> {
+    const last = state.lastTickAt ?? state.lastTurnAt;
+    const times = state.enabled ? catchUpTimes(last, now) : [];
+    // 先推进时钟：中途关掉页面也不会重复补演
+    if (times.length || now - last > 5 * MIN) await db.agentState.update(world.id, { lastTickAt: now, ...(times.length ? { awayFrom: state.awayFrom ?? last } : {}) });
+    let executed = 0;
+    for (const [i, at] of times.entries()) {
+        if (await usageToday(world.id, now) >= state.dailyCalls * (1 - REACTION_RESERVE) || !await reserveCall(state, now)) break;
+        const hasNpc = await db.agents.where("worldId").equals(world.id).filter(a => a.kind === "npc" && a.status !== "archived").count();
+        try {
+            await runTurn(world, state, hasNpc && i % 2 === 0 ? "npc" : "char", deps, 20 * MIN, at);
+            await settle(world.id, now);
+        } catch (e) {
+            await settle(world.id, now, e instanceof Error ? e.message : String(e));
+            break;
+        }
+        executed += await executeDue(world.id, now);
+    }
+    return executed;
+}
+
+/** 回私信单独调用：提示词里只有这一个角色和这一段对话，别的角色看不到 */
+async function replyDm(world: TwWorld, state: TwAgentState, deps: EngineDeps, force: boolean, now: number): Promise<TickResult | null> {
+    if (!force && (!state.enabled || (state.failStreak && now - state.lastTurnAt < 2 * MIN))) return null;
+    const message = pendingDm(await db.messages.where("worldId").equals(world.id).toArray(), world.userAccountId);
+    if (!message) return null;
+    const agent = message.toId === world.charAccountId ? await ensureCharAgent(world, now) : await db.agents.get(message.toId);
+    const account = await db.accounts.get(message.toId);
+    if (!agent || !account || agent.status === "archived") return null;
+    if (!await reserveCall(state, now)) return null;
+    try {
+        const persona = agent.kind === "char" ? deps.char(world)?.persona : [agent.job, agent.persona, agent.background, agent.voice && `说话方式：${agent.voice}`, agent.boundary && `不愿谈：${agent.boundary}`].filter(Boolean).join("\n");
+        if (!persona) throw new TwitterError("找不到这个角色的设定");
+        const [history, relation, user] = await Promise.all([thread(message.fromId, account.id), db.relations.get([account.id, world.userAccountId]), db.accounts.get(world.userAccountId)]);
+        const text = await deps.llm([
+            { role: "system", content: `你是社交网络用户 ${account.name}（@${account.handle}），正在回私信。保持自己的性格和说话方式，不必迎合对方，也可以不回。只根据设定和对话内容，不要编造共同经历。只输出 JSON：{"reply":"回复内容，不想回就留空"}` },
+            { role: "user", content: `# 你的设定\n${persona}\n\n对方是 ${user?.name}，你们的关系：${relation?.label || "不熟"}\n\n# 最近的私信\n${history.slice(-20).map(m => `${m.fromId === account.id ? "你" : "对方"}：${m.text}`).join("\n")}` },
+        ], "Twitter 私信回复", 2000);
+        const root = parseJsonObject(text);
+        if (!root || typeof root.reply !== "string") throw new TwitterError("模型没有按格式回复私信");
+        await markRead(account.id, message.fromId);
+        if (root.reply.trim()) await sendDm(account.id, message.fromId, root.reply);
+        await settle(world.id, now);
+        return { executed: 0, turn: "dm" };
+    } catch (e) {
+        const error = e instanceof Error ? e.message : String(e);
+        await settle(world.id, now, error);
+        return { executed: 0, turn: "dm", error };
+    }
+}
+
 /** 调度器每次心跳对每个世界调用一次。调用方负责保证不并发 */
 export async function tickWorld(world: TwWorld, deps: EngineDeps, opts: { foreground: boolean; force?: boolean }): Promise<TickResult> {
     const now = deps.now?.() ?? Date.now();
-    const state = await ensureState(world.id);
-    const executed = await executeDue(world.id, now);
+    let state = await ensureState(world.id);
+    let executed = await executeDue(world.id, now);
+    executed += await catchUp(world, state, deps, now);
+    state = await ensureState(world.id);
+    const dm = await replyDm(world, state, deps, Boolean(opts.force), now);
+    if (dm) return { ...dm, executed };
     const plan = await planTurn(state, opts, now);
     if (!plan || !await reserveCall(state, now)) return { executed };
     try {

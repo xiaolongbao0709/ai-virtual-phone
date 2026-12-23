@@ -143,6 +143,7 @@ export async function updateProfile(
 export type CreatePostInput = {
     /** 由调用方预先生成：同一个 id 重复提交只会落库一次 */
     id?: string;
+    communityId?: string;
     accountId: string;
     text: string;
     media?: TwMediaInput[];
@@ -181,7 +182,7 @@ export async function createPost(principal: TwPrincipal, input: CreatePostInput)
     }
     if (!text && !media.length && !input.quoteOfId) fail("写点什么再发布吧");
 
-    const tables = [db.worlds, db.accounts, db.posts, db.media, db.blocks, db.drafts];
+    const tables = [db.worlds, db.accounts, db.posts, db.media, db.blocks, db.drafts, db.members];
     const saved = await db.transaction("rw", tables, async () => {
         const { actor, world } = await requireActor(principal, input.accountId);
         const id = input.id ?? newTwitterId("p");
@@ -189,6 +190,7 @@ export async function createPost(principal: TwPrincipal, input: CreatePostInput)
         if (existing) return existing.authorId === actor.id ? existing : fail("推文编号冲突");
         const parent = input.replyToId ? await requirePost(actor, input.replyToId) : undefined;
         const quoted = input.quoteOfId ? await requirePost(actor, input.quoteOfId) : undefined;
+        if (input.communityId && !await db.members.get([input.communityId, actor.id])) fail("先加入社区才能发帖");
         const now = actedAt(principal, input.at, (parent ?? quoted)?.createdAt);
         const post: TwPost = {
             id, worldId: world.id, authorId: actor.id, text, mediaCount: media.length,
@@ -197,6 +199,7 @@ export async function createPost(principal: TwPrincipal, input: CreatePostInput)
         if (actor.kind === "couple") post.signedBy = principal.type === "user" ? world.userAccountId : principal.accountId;
         if (parent) { post.replyToId = parent.id; post.rootId = parent.rootId ?? parent.id; }
         if (input.quoteOfId) post.quoteOfId = input.quoteOfId;
+        if (input.communityId) post.communityId = input.communityId;
         if (options) post.poll = { options, endsAt: now + Math.min(7 * 24, Math.max(1, input.poll!.hours)) * 3_600_000 };
         await db.posts.add(post);
         await db.media.bulkAdd(media.map((m, order): TwMedia => ({
@@ -332,3 +335,27 @@ export async function deleteDraft(principal: TwPrincipal, id: string): Promise<v
 }
 
 export const TREND_WINDOW_MS = 7 * DAY;
+
+// ── 社区 ──
+
+export async function createCommunity(principal: TwPrincipal, accountId: string, input: { name: string; about: string; rules: string }): Promise<string> {
+    const name = input.name.trim().slice(0, 20) || fail("请填写社区名称");
+    return db.transaction("rw", db.worlds, db.accounts, db.communities, db.members, async () => {
+        const { actor, world } = await requireActor(principal, accountId);
+        const same = await db.communities.where("worldId").equals(world.id).filter(c => c.name.toLowerCase() === name.toLowerCase()).count();
+        if (same) fail("已经有同名社区");
+        const id = newTwitterId("c"), now = Date.now();
+        await db.communities.add({ id, worldId: world.id, name, about: input.about.trim().slice(0, 200), rules: input.rules.trim().slice(0, 500), creatorId: actor.id, createdAt: now });
+        await db.members.add({ worldId: world.id, communityId: id, accountId: actor.id, joinedAt: now });
+        return id;
+    });
+}
+
+export async function setMembership(principal: TwPrincipal, accountId: string, communityId: string, on: boolean): Promise<void> {
+    await db.transaction("rw", db.worlds, db.accounts, db.communities, db.members, async () => {
+        const { actor } = await requireActor(principal, accountId);
+        if ((await db.communities.get(communityId))?.worldId !== actor.worldId) fail("社区不存在");
+        if (!on) await db.members.delete([communityId, actor.id]);
+        else if (!await db.members.get([communityId, actor.id])) await db.members.add({ worldId: actor.worldId, communityId, accountId: actor.id, joinedAt: Date.now() });
+    });
+}

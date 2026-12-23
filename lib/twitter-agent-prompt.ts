@@ -90,7 +90,7 @@ feelings：看法有变化时才写 {"to":"用户名","delta":-8到8的整数,"l
 
 export function buildTurnMessages(input: {
     participants: Participant[]; pool: PoolPost[]; char: CharSource;
-    user: TwAccount; couple: TwAccount; now: number; reacting: boolean;
+    user: TwAccount; couple: TwAccount; now: number; reacting: boolean; world?: string;
 }): LlmMessage[] {
     const { participants, pool, char, user, couple, now } = input;
     const aliasOf = new Map(pool.map(p => [p.view.post.id, p.alias]));
@@ -103,6 +103,7 @@ export function buildTurnMessages(input: {
             `# 角色\n${participants.map(p => describeParticipant(p, char, participants.length === 1, user, couple, now)).join("\n\n")}`,
             `# 他们刷到的推文\n${pool.length ? pool.map(p => describePost(p, aliasOf, now)).join("\n") : "时间线是空的，还没有人发过推文。"}`,
             hasChar ? `@${participants.find(p => p.agent.kind === "char")!.account.handle} 发 post 时可以加 "account":"couple"，表示用情侣账号 @${couple.handle} 发布，只适合两人共同的事，很少用。` : "",
+            input.world ?? "",
             input.reacting ? "标了 ←新 的推文刚刚发布。相关的人可能会回应，也可能暂时没空理。" : "",
             `请为 ${participants.map(p => `@${p.account.handle}`).join("、")} 各输出一项 decision。`,
         ].filter(Boolean).join("\n\n") },
@@ -131,7 +132,7 @@ export function buildBirthMessages(input: { count: number; worldName: string; ch
 
 // ── 解析：模型输出一律当作不可信输入 ──
 
-export type RawAction = { type: string; target?: string; text?: string; option?: number; account?: string };
+export type RawAction = { type: string; target?: string; text?: string; option?: number; account?: string; community?: string };
 export type RawDecision = { actor: string; actions: RawAction[]; memory: string; importance: number; feelings: { to: string; delta: number; label: string; why: string }[] };
 export type RawPerson = { name: string; handle: string; bio: string; age: string; job: string; persona: string; background: string; interests: string[]; voice: string; habits: string; boundary: string; activity: number; knows: { handle: string; label: string; affinity: number }[]; follows: string[] };
 
@@ -158,7 +159,7 @@ export function parseDecisions(text: string): RawDecision[] | null {
         actor: handle(d.actor),
         actions: list(d.actions).slice(0, 3).map(dict).map(a => ({
             type: str(a.type, 20), target: str(a.target, 30) || undefined, text: str(a.text, 2000) || undefined,
-            option: a.option === undefined ? undefined : Number(a.option), account: str(a.account, 20) || undefined,
+            option: a.option === undefined ? undefined : Number(a.option), account: str(a.account, 20) || undefined, community: str(a.community, 20) || undefined,
         })),
         memory: str(d.memory, 200), importance: int(d.importance, 1, 5, 2),
         feelings: list(d.feelings).slice(0, 4).map(dict).map(f => ({ to: handle(f.to), delta: int(f.delta, -8, 8, 0), label: str(f.label, 12), why: str(f.why, 100) })),

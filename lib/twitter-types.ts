@@ -48,6 +48,7 @@ export type TwPost = {
     replyToId?: string;
     rootId?: string;
     quoteOfId?: string;
+    communityId?: string;
     poll?: TwPoll;
     createdAt: number;
 };
@@ -131,7 +132,7 @@ export type TwRelation = { worldId: string; fromId: string; toId: string; affini
 export type TwRelationChange = { id: string; worldId: string; fromId: string; toId: string; delta: number; reason: string; createdAt: number };
 export type TwMemory = { id: string; worldId: string; accountId: string; text: string; importance: number; sourcePostIds: string[]; turnId: string; createdAt: number };
 
-export type TwActionType = "post" | "reply" | "quote" | "like" | "repost" | "follow" | "unfollow" | "vote" | "status";
+export type TwActionType = "post" | "reply" | "quote" | "like" | "repost" | "follow" | "unfollow" | "vote" | "status" | "join" | "dm";
 /** 既是待执行队列，也是行为记录 */
 export type TwAction = {
     id: string;
@@ -145,6 +146,7 @@ export type TwAction = {
     targetId?: string;
     text?: string;
     option?: number;
+    communityId?: string;
     runAt: number;
     status: "pending" | "done" | "rejected";
     reason?: string;
@@ -162,6 +164,14 @@ export type TwAgentState = {
     dirtyAt?: number;
     failStreak: number;
     lastError?: string;
+    /** 世界时钟上次走到的时间 */
+    lastTickAt?: number;
+    /** 尚未看过的离线时段起点 */
+    awayFrom?: number;
 };
+export type TwCommunity = { id: string; worldId: string; name: string; about: string; rules: string; creatorId: string; createdAt: number };
+export type TwMember = { worldId: string; communityId: string; accountId: string; joinedAt: number };
+export type TwMessage = { id: string; worldId: string; convId: string; fromId: string; toId: string; text: string; createdAt: number; readAt?: number };
+export type TwEvent = { id: string; worldId: string; title: string; tag: string; summary: string; startAt: number; endAt: number };
 export const TW_DEFAULT_DAILY_CALLS = 30;
 export const TW_DEFAULT_NPC_TARGET = 10;

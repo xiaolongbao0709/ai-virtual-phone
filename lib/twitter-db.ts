@@ -3,7 +3,7 @@
 // 会随备份导出 / 恢复；新增表请只追加 version()，不要改已发布的版本。
 
 import Dexie from "dexie";
-import type { TwAccount, TwAction, TwAgent, TwAgentState, TwDraft, TwEdge, TwMedia, TwMemory, TwPost, TwReaction, TwRelation, TwRelationChange, TwUsage, TwVote, TwWorld } from "./twitter-types";
+import type { TwAccount, TwAction, TwAgent, TwAgentState, TwCommunity, TwDraft, TwEdge, TwEvent, TwMedia, TwMember, TwMessage, TwMemory, TwPost, TwReaction, TwRelation, TwRelationChange, TwUsage, TwVote, TwWorld } from "./twitter-types";
 
 class TwitterDatabase extends Dexie {
     worlds!: Dexie.Table<TwWorld, string>;
@@ -25,6 +25,10 @@ class TwitterDatabase extends Dexie {
     actions!: Dexie.Table<TwAction, string>;
     usage!: Dexie.Table<TwUsage, [string, string]>;
     agentState!: Dexie.Table<TwAgentState, string>;
+    communities!: Dexie.Table<TwCommunity, string>;
+    members!: Dexie.Table<TwMember, [string, string]>;
+    messages!: Dexie.Table<TwMessage, string>;
+    events!: Dexie.Table<TwEvent, string>;
 
     constructor() {
         super("AiPhoneTwitterDB");
@@ -52,6 +56,14 @@ class TwitterDatabase extends Dexie {
             usage: "[worldId+day], worldId",
             agentState: "worldId",
         });
+        // 第三阶段：世界事件
+        this.version(3).stores({ events: "id, worldId" });
+        this.version(4).stores({
+            communities: "id, worldId",
+            members: "[communityId+accountId], worldId, communityId",
+            posts: "id, worldId, [worldId+createdAt], [authorId+createdAt], replyToId, quoteOfId, *tagKeys, communityId",
+        });
+        this.version(5).stores({ messages: "id, worldId, [convId+createdAt], toId" });
     }
 }
 
