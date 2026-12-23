@@ -56,7 +56,9 @@ export function CharacterAlbum({ photos, onClose }: { photos: { id: string; blob
             {message && <span>{message}</span>}
             {items.filter(i => i.characterId === roleId).map(item => (
                 <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/10 p-2">
-                    {item.type === "image" && <img src={item.url} alt="" className="h-12 w-12 rounded object-cover" />}
+                    {item.type === "image" && <img src={item.url} alt="" className="h-12 w-12 shrink-0 rounded object-cover" />}
+                    {item.type === "video" && <video src={item.url} muted playsInline preload="metadata" controls className="h-24 w-32 shrink-0 rounded bg-black object-contain" />}
+                    {item.type === "audio" && <audio src={item.url} controls preload="metadata" className="w-full" />}
                     <span className="flex-1 truncate">{item.name}</span>
                     <button type="button" onClick={() => void removeAlbumItem(item.id).then(refresh)}>移除</button>
                     <button type="button" onClick={() => void recognize(item)}>看/听一遍</button>

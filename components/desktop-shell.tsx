@@ -4383,7 +4383,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                             const { parts, stateValues } = parseAIResponse(text, []);
                             for (const p of parts) {
                               if (p.mediaType === "voice_call" || p.mediaType === "video_call") continue;
-                              pushChatMessage({ sessionId: sid, role: "assistant", content: p.content, mediaType: p.mediaType, mediaData: p.mediaData });
+                              pushChatMessage({ sessionId: sid, role: "assistant", content: p.content, mediaType: p.mediaType, mediaData: p.mediaData, mediaUrl: p.mediaUrl });
                             }
                             scheduleFollowUp(sid, 0, stateValues);
                           }).catch(() => {}).finally(() => {
