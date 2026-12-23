@@ -1,8 +1,18 @@
 // 一起听：记录当前和哪个角色一起听什么，供聊天提示词读取
+import { kvGet, kvSet } from "./kv-db";
+
 type Now = { characterId: string; title: string; artist: string; lines: string[] };
 let now: Now | null = null;
 
-export const setListening = (value: Now | null) => { now = value; };
+export const setListening = (value: Now | null) => {
+    // 换歌时记一笔，供关系年报统计
+    if (value && (value.characterId !== now?.characterId || value.title !== now?.title)) {
+        const list = JSON.parse(kvGet("listen-history-v1") || "[]");
+        list.push({ characterId: value.characterId, title: value.title, artist: value.artist, at: Date.now() });
+        kvSet("listen-history-v1", JSON.stringify(list.slice(-3000)));
+    }
+    now = value;
+};
 
 export function listeningPrompt(characterId: string): string {
     if (!now || now.characterId !== characterId) return "";
