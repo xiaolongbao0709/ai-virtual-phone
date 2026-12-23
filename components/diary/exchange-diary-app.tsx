@@ -25,12 +25,12 @@ export function ExchangeDiaryApp({ onBack }: { onBack: () => void }) {
         <button type="button" className="diary-icon-btn" onClick={onBack} aria-label="返回"><ChevronLeft size={20} /></button>
         <div><h1>交换日记</h1><p>一人一篇，轮流写</p></div>
       </header>
-      <main style={{ overflowY: "auto", padding: 16, display: "grid", gap: 12, alignContent: "start" }}>
+      <main className="diary-page">
         <select value={charId} onChange={e => setCharId(e.target.value)}>
           {chars.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         {pages.map(p => (
-          <article key={p.id} style={{ border: "1px solid currentColor", borderRadius: 12, padding: 12 }}>
+          <article key={p.id}>
             <strong>{p.author === "user" ? "我" : name} · {new Date(p.createdAt).toLocaleString("zh-CN")}</strong>
             {paragraphs(p.text).map((text, i) => (
               <div key={i} style={{ margin: "8px 0" }}>

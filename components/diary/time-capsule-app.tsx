@@ -27,7 +27,7 @@ export function TimeCapsuleApp({ onBack, onNotice }: { onBack: () => void; onNot
         <button type="button" className="diary-icon-btn" onClick={onBack} aria-label="返回"><ChevronLeft size={20} /></button>
         <div><h1>时间胶囊</h1><p>各写一封信，到期再拆</p></div>
       </header>
-      <main style={{ overflowY: "auto", padding: 16, display: "grid", gap: 12, alignContent: "start" }}>
+      <main className="diary-page">
         <select value={charId} onChange={e => setCharId(e.target.value)}>
           {chars.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
@@ -38,7 +38,7 @@ export function TimeCapsuleApp({ onBack, onNotice }: { onBack: () => void; onNot
           {busy ? "请稍候…" : "封存"}
         </button>
         {loadCapsules().sort((a, b) => a.openAt - b.openAt).map(c => (
-          <article key={c.id} style={{ border: "1px solid currentColor", borderRadius: 12, padding: 12 }}>
+          <article key={c.id}>
             <strong>{chars.find(x => x.id === c.characterId)?.name ?? "已删除的角色"} · {new Date(c.openAt).toLocaleDateString("zh-CN")}</strong>
             {c.reply ? (<>
               <p style={para}>我：{c.userLetter}</p>

@@ -105,7 +105,7 @@ export function KeepsakeApp({ mode, onBack }: { mode: "booth" | "report"; onBack
         <div><h1>{mode === "booth" ? "合照机" : "关系年报"}</h1></div>
         <span className="diary-header-spacer" />
       </header>
-      <main className="diary-home" style={{ overflowY: "auto" }}>
+      <main className="diary-page">
         <select value={id} disabled={busy} onChange={e => { setId(e.target.value); setImage(""); }}>
           {characters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
