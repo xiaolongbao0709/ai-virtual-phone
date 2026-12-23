@@ -1,5 +1,9 @@
 "use client";
 
+import { loadSulk, setSulkEnabled } from "@/lib/sulk";
+import { ExchangeDiaryApp } from "./exchange-diary-app";
+import { WishlistApp } from "./wishlist-app";
+import { TimeCapsuleApp } from "./time-capsule-app";
 import { useState } from "react";
 import { BookOpenText, ChevronLeft, StickyNote } from "lucide-react";
 
@@ -11,12 +15,13 @@ type DiaryAppProps = {
   onNotice?: (message: string) => void;
 };
 
-type DiaryView = "home" | "entries" | "notewall";
+type DiaryView = "exchange" | "wishlist" | "capsule" | "home" | "entries" | "notewall";
 
 const NOTE_WALL_UI_ENABLED = false;
 
 export function DiaryApp({ onClose, onNotice }: DiaryAppProps) {
   const [view, setView] = useState<DiaryView>("home");
+  const [sulkOn, setSulkOn] = useState(() => loadSulk().enabled);
   const todayLabel = new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "2-digit",
@@ -24,6 +29,18 @@ export function DiaryApp({ onClose, onNotice }: DiaryAppProps) {
 
   if (NOTE_WALL_UI_ENABLED && view === "notewall") {
     return <NoteWallApp onBack={() => setView("home")} onNotice={onNotice} />;
+  }
+
+  if (view === "exchange") {
+    return <ExchangeDiaryApp onBack={() => setView("home")} />;
+  }
+
+  if (view === "wishlist") {
+    return <WishlistApp onBack={() => setView("home")} onNotice={onNotice} />;
+  }
+
+  if (view === "capsule") {
+    return <TimeCapsuleApp onBack={() => setView("home")} onNotice={onNotice} />;
   }
 
   if (view === "entries") {
@@ -89,6 +106,13 @@ export function DiaryApp({ onClose, onNotice }: DiaryAppProps) {
             </span>
           </button>
         ) : null}
+        <button type="button" style={{ padding: 16 }} onClick={() => setView("capsule")}>时间胶囊 →</button>
+        <button type="button" style={{ padding: 16 }} onClick={() => setView("wishlist")}>愿望清单 →</button>
+        <button type="button" style={{ padding: 16 }} onClick={() => setView("exchange")}>交换日记 →</button>
+        <label style={{ padding: 16, display: "block" }}>
+          <input type="checkbox" checked={sulkOn} onChange={e => { setSulkEnabled(e.target.checked); setSulkOn(e.target.checked); }} />
+          {" "}吵架与和好（角色会闹别扭；关闭即和好）
+        </label>
       </main>
     </section>
   );
