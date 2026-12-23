@@ -5,6 +5,8 @@ import { ExchangeDiaryApp } from "./exchange-diary-app";
 import { WishlistApp } from "./wishlist-app";
 import { TimeCapsuleApp } from "./time-capsule-app";
 import { useState } from "react";
+import { HolidayCardApp } from "@/components/holiday-cards";
+import { KeepsakeApp } from "./keepsake-apps";
 import { BookOpenText, ChevronLeft, StickyNote } from "lucide-react";
 
 import { DiaryEntriesApp } from "./diary-entries-app";
@@ -15,7 +17,7 @@ type DiaryAppProps = {
   onNotice?: (message: string) => void;
 };
 
-type DiaryView = "exchange" | "wishlist" | "capsule" | "home" | "entries" | "notewall";
+type DiaryView = "exchange" | "wishlist" | "capsule" | "booth" | "report" | "holiday" | "home" | "entries" | "notewall";
 
 const NOTE_WALL_UI_ENABLED = false;
 
@@ -41,6 +43,14 @@ export function DiaryApp({ onClose, onNotice }: DiaryAppProps) {
 
   if (view === "capsule") {
     return <TimeCapsuleApp onBack={() => setView("home")} onNotice={onNotice} />;
+  }
+
+  if (view === "booth" || view === "report") {
+    return <KeepsakeApp mode={view} onBack={() => setView("home")} />;
+  }
+
+  if (view === "holiday") {
+    return <HolidayCardApp onBack={() => setView("home")} />;
   }
 
   if (view === "entries") {
@@ -109,6 +119,9 @@ export function DiaryApp({ onClose, onNotice }: DiaryAppProps) {
         <button type="button" style={{ padding: 16 }} onClick={() => setView("capsule")}>时间胶囊 →</button>
         <button type="button" style={{ padding: 16 }} onClick={() => setView("wishlist")}>愿望清单 →</button>
         <button type="button" style={{ padding: 16 }} onClick={() => setView("exchange")}>交换日记 →</button>
+        <button type="button" style={{ padding: 16 }} onClick={() => setView("booth")}>合照机 →</button>
+        <button type="button" style={{ padding: 16 }} onClick={() => setView("report")}>关系年报 →</button>
+        <button type="button" style={{ padding: 16 }} onClick={() => setView("holiday")}>节日卡片 →</button>
         <label style={{ padding: 16, display: "block" }}>
           <input type="checkbox" checked={sulkOn} onChange={e => { setSulkEnabled(e.target.checked); setSulkOn(e.target.checked); }} />
           {" "}吵架与和好（角色会闹别扭；关闭即和好）
