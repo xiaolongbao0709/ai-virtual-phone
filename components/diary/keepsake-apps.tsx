@@ -3,24 +3,9 @@
 import { useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import { loadCharacters } from "@/lib/character-storage";
-import { generateImageFromConfiguredApi, hasCharacterReferenceImage } from "@/lib/image-generation-service";
-import { addAlbumItem } from "@/lib/character-album";
+import { FRAMES, POSES, STICKERS, W, canvas, takePhoto } from "@/lib/photo-booth";
+import { remember } from "@/lib/keepsake-items";
 import { buildReport } from "@/lib/keepsakes";
-
-const FRAMES = { 奶油白: "#fff8e7", 樱花粉: "#ffd1dc", 天空蓝: "#cde7ff", 胶片黑: "#222222" };
-const POSES = ["比心", "脸贴脸", "一起比耶", "背靠背", "摸头杀"];
-const STICKERS = ["💗", "✨", "🎀", "🌸", "⭐"];
-const W = 900;
-
-function canvas(height: number, bg: string) {
-  const c = document.createElement("canvas");
-  c.width = W; c.height = height;
-  const g = c.getContext("2d")!;
-  g.fillStyle = bg; g.fillRect(0, 0, W, height);
-  return { c, g };
-}
-const toBlob = (c: HTMLCanvasElement) => new Promise<Blob>((ok, fail) =>
-  c.toBlob(b => b ? ok(b) : fail(new Error("导出图片失败")), "image/jpeg", 0.9));
 
 async function share(url: string, name: string) {
   const file = new File([await (await fetch(url)).blob()], name, { type: "image/jpeg" });
@@ -37,6 +22,7 @@ export function KeepsakeApp({ mode, onBack }: { mode: "booth" | "report"; onBack
   const [stickers, setStickers] = useState<string[]>(["💗"]);
   const [me, setMe] = useState("");
   const [image, setImage] = useState("");
+  const [memory, setMemory] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const character = characters.find(c => c.id === id);
@@ -44,27 +30,7 @@ export function KeepsakeApp({ mode, onBack }: { mode: "booth" | "report"; onBack
 
   async function shoot() {
     if (!character) return;
-    const result = await generateImageFromConfiguredApi({
-      characterId: id, useReferenceImage: hasCharacterReferenceImage(id),
-      description: `大头贴合照，两个人：${character.name}，以及${me.trim() || "用户本人"}。姿势：${pose}。近景半身，看镜头，画面里不要文字和边框。`,
-    });
-    if (!result) throw new Error("请先在设置里开启图像生成");
-    const img = new Image();
-    img.src = result.dataUrl;
-    await img.decode();
-    const inner = W - 100;
-    const h = Math.round(inner * img.height / img.width);
-    const { c, g } = canvas(h + 180, FRAMES[frame]);
-    g.drawImage(img, 50, 50, inner, h);
-    g.font = "80px sans-serif"; g.textAlign = "center";
-    const spots = [[70, 100], [W - 70, 100], [70, h + 60], [W - 70, h + 60], [W / 2, 80]];
-    stickers.forEach((s, i) => g.fillText(s, spots[i][0], spots[i][1]));
-    g.fillStyle = frame === "胶片黑" ? "#fff" : "#555";
-    g.font = "36px sans-serif";
-    g.fillText(`${character.name} & 我 · ${new Date().toLocaleDateString("zh-CN")}`, W / 2, h + 130);
-    const blob = await toBlob(c);
-    setImage(c.toDataURL("image/jpeg", 0.9));
-    await addAlbumItem(id, `合照-${pose}`, blob);
+    setImage(await takePhoto(id, pose, frame, stickers, me));
     setStatus("已存进相册");
   }
 
@@ -89,6 +55,7 @@ export function KeepsakeApp({ mode, onBack }: { mode: "booth" | "report"; onBack
       y += size * 2;
     }
     setImage(c.toDataURL("image/jpeg", 0.9));
+    setMemory(lines.map(([t]) => t).join("；"));
   }
 
   async function run() {
@@ -123,6 +90,10 @@ export function KeepsakeApp({ mode, onBack }: { mode: "booth" | "report"; onBack
         {image && <>
           <img src={image} alt="生成结果" style={{ width: "100%" }} />
           <button type="button" onClick={() => share(image, `${mode}-${year}.jpg`)}>分享 / 保存</button>
+          <button type="button" onClick={async () => {
+            await remember(id, mode === "report" ? `report_${year}` : `booth_${Date.now()}`, mode === "report" ? memory : `${new Date().toLocaleDateString("zh-CN")} 我和对方拍了一张“${pose}”合照`);
+            setStatus("已记入记忆");
+          }}>记入记忆</button>
         </>}
       </main>
     </section>

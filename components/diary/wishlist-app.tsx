@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import { ChevronLeft } from "lucide-react";
+import { ItemActions } from "./item-actions";
 import { loadCharacters } from "@/lib/character-storage";
-import { completeWish, loadWishes, scanWishes, updateWish } from "@/lib/wishlist";
+import { completeWish, loadWishes, scanWishes } from "@/lib/wishlist";
 
 export function WishlistApp({ onBack, onNotice }: { onBack: () => void; onNotice?: (m: string) => void }) {
   const [busy, setBusy] = useState(false);
@@ -35,7 +36,7 @@ export function WishlistApp({ onBack, onNotice }: { onBack: () => void; onNotice
             {w.scene
               ? <p style={{ whiteSpace: "pre-wrap" }}>{w.scene}</p>
               : <p><button type="button" disabled={busy} onClick={() => complete(w.id)}>{w.doneAt ? "重新生成剧情" : "完成，盖章"}</button></p>}
-            <button type="button" disabled={busy} onClick={() => { updateWish(w.id, { removed: true }); refresh(); }}>移除</button>
+            <ItemActions kind="wish" characterId={w.characterId} id={w.id} onChange={refresh} />
           </article>
         ))}
       </main>

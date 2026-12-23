@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
 import { ChevronLeft } from "lucide-react";
+import { ItemActions } from "./item-actions";
 import { loadCharacters } from "@/lib/character-storage";
-import { createCapsule, loadCapsules, openCapsule, removeCapsule } from "@/lib/time-capsule";
+import { createCapsule, loadCapsules, openCapsule } from "@/lib/time-capsule";
 
 export function TimeCapsuleApp({ onBack, onNotice }: { onBack: () => void; onNotice?: (m: string) => void }) {
   const chars = loadCharacters();
@@ -47,7 +48,7 @@ export function TimeCapsuleApp({ onBack, onNotice }: { onBack: () => void; onNot
             </>) : c.openAt <= Date.now()
               ? <p><button type="button" disabled={busy} onClick={() => run(() => openCapsule(c.id))}>拆开</button></p>
               : <p>未到期，内容封存中</p>}
-            <button type="button" disabled={busy} onClick={() => { if (window.confirm("删除后无法恢复，确定？")) { removeCapsule(c.id); setTick(t => t + 1); } }}>删除</button>
+            <ItemActions kind="capsule" characterId={c.characterId} id={c.id} onChange={() => setTick(t => t + 1)} />
           </article>
         ))}
       </main>

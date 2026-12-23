@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { ChevronLeft } from "lucide-react";
+import { ItemActions } from "./item-actions";
 import { loadCharacters } from "@/lib/character-storage";
 import { loadPages, paragraphs, replyDue, replyTo, writePage } from "@/lib/exchange-diary";
 
@@ -38,6 +39,7 @@ export function ExchangeDiaryApp({ onBack }: { onBack: () => void }) {
                 {p.notes?.[i] && <p style={{ marginLeft: 16, color: "#c0392b", fontSize: 13 }}>✎ {name}：{p.notes[i]}</p>}
               </div>
             ))}
+            <ItemActions kind="diary" characterId={charId} id={p.id} onChange={refresh} />
           </article>
         ))}
         {waiting ? (<>
