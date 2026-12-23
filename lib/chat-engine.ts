@@ -1912,7 +1912,8 @@ export async function buildChatPromptMessages(
 
     const visionConfig = resolveVisionConfig();
     const linkVision = visionConfig ?? (config.enableImageRecognition ? config : null);
-    await expandSocialLinks(promptHistory, linkVision ? messages => sendLLMRequest(linkVision, null, messages, []) : null);
+    await expandSocialLinks(promptHistory, linkVision ? messages => sendLLMRequest(linkVision, null, messages, []) : null,
+        visionConfig ? [config, visionConfig] : [config]);
     if (visionConfig) {
         await describeUserImages(promptHistory, resolveCompressedImageDataUrl,
             messages => sendLLMRequest(visionConfig, null, messages, []));

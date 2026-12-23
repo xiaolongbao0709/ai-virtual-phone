@@ -406,7 +406,8 @@ async function buildGroupChatPromptMessages(
         session.visionImagePromptLimit,
     );
     const linkVision = resolveVisionConfig() ?? (config.enableImageRecognition ? config : null);
-    await expandSocialLinks(promptHistory, linkVision ? messages => sendLLMRequest(linkVision, null, messages, []) : null);
+    await expandSocialLinks(promptHistory, linkVision ? messages => sendLLMRequest(linkVision, null, messages, []) : null,
+        linkVision && linkVision !== config ? [config, linkVision] : [config]);
     if (config.enableImageRecognition) {
         for (const msg of promptHistory) {
             await prepareVisionPromptImageMessage(msg);
