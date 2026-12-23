@@ -5,7 +5,7 @@ import { sendBrowserNotification } from "./browser-notification";
 import { ask } from "./time-capsule";
 import { armTimedWakeBailout, cancelBailoutKey } from "./push-bailout-client";
 
-export type Card = { id: string; characterId: string; title: string; icon: string; date: string; text: string; opened?: boolean; badge?: string };
+export type Card = { id: string; characterId: string; title: string; icon: string; date: string; text: string; opened?: boolean; badge?: string; removed?: boolean };
 export type Anniversary = { id: string; characterId: string; name: string; date: string; repeat?: "year" | "month" | "once" | "days" }; // date: YYYY-MM-DD
 
 const SOLAR: Record<string, [string, string]> = {

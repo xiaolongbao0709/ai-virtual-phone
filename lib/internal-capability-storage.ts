@@ -1,3 +1,4 @@
+import { KEEPSAKE_TOOLS, keepsakeDefinition } from "./keepsake-tool-defs";
 import type { InternalCapabilityConfig } from "./settings-types";
 import { isAgentComputerConfigured, isContainerComputer } from "./agent-computer";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
@@ -1244,6 +1245,7 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
         createdAt: 0,
         updatedAt: 0,
     },
+    ...KEEPSAKE_TOOLS.map(t => ({ id: t.id, name: t.name, description: t.description, enabled: true, mode: "auto" as const, createdAt: 0, updatedAt: 0 })),
     {
         id: SEND_FILE_CAPABILITY_ID,
         name: "发送文件",
@@ -1377,6 +1379,8 @@ export function getInternalCapabilityToolDefinition(capability: InternalCapabili
             usageGuide: CHARACTER_ALBUM_USAGE_GUIDE,
         };
     }
+    const keepsake = KEEPSAKE_TOOLS.find(t => t.id === capability.id);
+    if (keepsake) return keepsakeDefinition(keepsake.name, keepsake.actions, keepsake.description);
     if (capability.id === SEND_FILE_CAPABILITY_ID) {
         return {
             name: capability.name,

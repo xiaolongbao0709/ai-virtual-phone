@@ -38,6 +38,7 @@ export async function replyTo(id: string) {
       if (typeof data.entry === "string") entry = data.entry;
       for (const n of data.notes ?? []) notes[n.p] = String(n.text);
     } catch { /* 模型没按 JSON 输出时，整段当正文 */ }
+    if (!loadPages().some(p => p.id === id)) return; // 生成期间被删掉了
     save([
       ...loadPages().map(p => p.id === id ? { ...p, notes, replied: true, error: undefined } : p),
       { id: crypto.randomUUID(), characterId: page.characterId, author: "char", text: entry, createdAt: Date.now() },
