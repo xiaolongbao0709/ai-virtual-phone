@@ -315,3 +315,29 @@
 @media (prefers-reduced-motion: reduce) {
   .tw-app *, .tw-app *::before { animation: none !important; transition: none !important; }
 }
+
+/* ── AI 角色 ── */
+.tw-pad { padding: 4px 16px 10px; }
+.tw-toggle { display: flex; align-items: center; gap: 14px; }
+.tw-toggle > span { flex: 1; min-width: 0; }
+.tw-toggle > i { position: relative; flex: none; width: 48px; height: 28px; border-radius: 99px; background: var(--tw-fill); box-shadow: inset 0 0 0 1px var(--tw-line); transition: background 0.18s; }
+.tw-toggle > i::after { content: ""; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--tw-dim); transition: transform 0.18s; }
+.tw-toggle[aria-checked="true"] > i { background: var(--tw-ink); }
+.tw-toggle[aria-checked="true"] > i::after { background: var(--tw-on-ink); transform: translateX(20px); }
+.tw-range { display: grid; gap: 7px; padding: 12px 16px; }
+.tw-range > span { display: flex; justify-content: space-between; }
+.tw-range b { font-weight: 550; }
+.tw-range output { font-variant-numeric: tabular-nums; }
+.tw-app .tw-range input { width: 100%; height: 28px; accent-color: var(--tw-ink); }
+.tw-log { display: flex; align-items: flex-start; gap: 11px; width: 100%; padding: 8px 16px; }
+.tw-log > span:not(.tw-avatar) { flex: 1; min-width: 0; display: grid; line-height: 1.4; overflow-wrap: anywhere; }
+.tw-log time { flex: none; color: var(--tw-dim); font-size: calc(12px * var(--tw-scale)); }
+.tw-log[data-status="rejected"] { opacity: 0.6; }
+.tw-person[data-quiet] > button { opacity: 0.6; }
+.tw-facts { display: grid; gap: 12px; margin: 0; padding: 8px 16px 14px; }
+.tw-facts dt { color: var(--tw-dim); font-size: calc(13px * var(--tw-scale)); }
+.tw-facts dd { margin: 0; overflow-wrap: anywhere; }
+.tw-memory { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; }
+.tw-memory p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tw-memory small { display: flex; gap: 12px; }
+.tw-memory .tw-icon-btn { color: var(--tw-dim); }
