@@ -159,6 +159,8 @@ export function SettingsPage() {
             {row("已静音的账号", `@${viewer.handle} 静音的人`, () => push({ page: "people", kind: "mutes", id: viewer.id }))}
             {row("已屏蔽的账号", `@${accounts.user.handle} 屏蔽的人`, () => push({ page: "people", kind: "blocks", id: accounts.user.id }))}
             <h2 className="tw-section">世界与数据</h2>
+            {row("AI 行为", "自动活动、每日调用次数、NPC 人数", () => push({ page: "ai" }))}
+            {row("世界里的人", "NPC 的资料、关系和记忆", () => push({ page: "npcs" }))}
             {row("世界管理", `当前：${world.name}`, () => push({ page: "worlds" }))}
             <p className="tw-hint">推文、图片和关系都保存在这台设备上，会跟随 Float 的数据备份一起导出和恢复，归在「社交内容」里。</p>
         </>

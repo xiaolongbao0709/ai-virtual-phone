@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Bookmark, FileText, Globe2, Home, PenLine, Search, Settings, User, UsersRound } from "lucide-react";
+import { Bookmark, Contact, FileText, Globe2, Home, PenLine, Search, Settings, User, UsersRound } from "lucide-react";
 import { hydrateKvDb, kvGet, kvSet } from "@/lib/kv-db";
 import { TwitterError } from "@/lib/twitter-service";
+import { setTwitterForeground } from "@/lib/twitter-agent-service";
 import { listWorlds, worldAccounts } from "@/lib/twitter-queries";
 import type { TwWorld } from "@/lib/twitter-types";
 import { Avatar, LoadError, Sheet, Skeleton, TwContext, TwMark, useLive, type ComposeOptions, type TwContextValue, type TwRoute, type TwTheme } from "./tw-ui";
 import { BookmarksPage, DraftsPage, EditProfilePage, ExplorePage, HomePage, PeoplePage, ProfilePage, SearchPage, ThreadPage } from "./tw-pages";
+import { AgentPage, AiPage, NpcsPage } from "./tw-agents";
 import { Composer } from "./tw-composer";
 import { CreateWorldForm, SettingsPage, WorldSheet, WorldsPage } from "./tw-worlds";
 
@@ -19,6 +21,7 @@ export function TwitterApp({ onClose }: { onClose: () => void }) {
     const [prefs, setPrefs] = useState<UiPrefs | null>(null);
     const { data: worlds, error, retry } = useLive(listWorlds, []);
     useEffect(() => { void hydrateKvDb().finally(() => setPrefs(readPrefs())); }, []);
+    useEffect(() => { setTwitterForeground(true); return () => setTwitterForeground(false); }, []);
     const update = useCallback((patch: Partial<UiPrefs>) => setPrefs(prev => {
         const next = { ...(prev ?? readPrefs()), ...patch };
         kvSet(UI_KEY, JSON.stringify(next));
@@ -95,6 +98,9 @@ function WorldShell({ world, prefs, update, onClose }: { world: TwWorld; prefs: 
             case "people": return <PeoplePage kind={route.kind} id={route.id} />;
             case "search": return <SearchPage q={route.q} />;
             case "edit": return <EditProfilePage id={route.id} />;
+            case "agent": return <AgentPage id={route.id} />;
+            case "ai": return <AiPage />;
+            case "npcs": return <NpcsPage />;
             case "bookmarks": return <BookmarksPage />;
             case "drafts": return <DraftsPage />;
             case "worlds": return <WorldsPage onDeleted={id => { if (id === world.id) update({ worldId: undefined }); }} />;
@@ -135,6 +141,7 @@ function WorldShell({ world, prefs, update, onClose }: { world: TwWorld; prefs: 
                         </div>
                         <hr />
                         <button type="button" onClick={() => go({ page: "profile", id: ctx.accounts.char.id })}><Avatar account={ctx.accounts.char} size={22} />{ctx.accounts.char.name} 的主页</button>
+                        <button type="button" onClick={() => go({ page: "npcs" })}><Contact size={21} />世界里的人</button>
                         <button type="button" onClick={() => go({ page: "bookmarks" })}><Bookmark size={21} />收藏</button>
                         <button type="button" onClick={() => go({ page: "drafts" })}><FileText size={21} />草稿</button>
                         <button type="button" onClick={() => go({ page: "worlds" })}><Globe2 size={21} />世界</button>

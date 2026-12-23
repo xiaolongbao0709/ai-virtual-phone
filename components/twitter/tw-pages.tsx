@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Camera, ChevronDown, MoreHorizontal, Search, Trash2, X } from "lucide-react";
+import { Camera, ChevronDown, IdCard, MoreHorizontal, Search, Trash2, X } from "lucide-react";
 import { AS_USER, deleteDraft, setFollow, updateProfile } from "@/lib/twitter-service";
 import {
     loadAlbum, loadBookmarks, loadDrafts, loadFeed, loadPeople, loadProfile, loadProfileFeed, loadThread, loadTrends, searchWorld, suggestAccounts,
@@ -9,7 +9,7 @@ import {
 } from "@/lib/twitter-queries";
 import type { TwAccount, TwMedia } from "@/lib/twitter-types";
 import { Feed, GonePost, PostCard, PostText, RelationItems } from "./tw-post";
-import { Avatar, count, cropToDataUrl, Empty, Lightbox, LoadError, MediaView, PageHeader, shortTime, Skeleton, Tabs, useLive, useTw } from "./tw-ui";
+import { Avatar, count, cropToDataUrl, Empty, Lightbox, LoadError, MediaView, PageHeader, SheetItem, shortTime, Skeleton, Tabs, useLive, useTw } from "./tw-ui";
 import { twitterDb } from "@/lib/twitter-db";
 
 export function FollowButton({ row }: { row: Pick<PersonRow, "account" | "isFollowing" | "followsViewer"> }) {
@@ -177,7 +177,7 @@ function CoupleStrip({ data }: { data: { likesReceived: number; repostsReceived:
 }
 
 export function ProfilePage({ id, root }: { id: string; root?: boolean }) {
-    const { viewer, accounts, back, push, openSheet } = useTw();
+    const { viewer, accounts, back, push, openSheet, closeSheet } = useTw();
     const [tab, setTab] = useState<ProfileTab>("posts");
     const { data, error, retry } = useLive(() => loadProfile(id, viewer.id), [id, viewer.id]);
     const onBack = root ? undefined : back;
@@ -197,7 +197,7 @@ export function ProfilePage({ id, root }: { id: string; root?: boolean }) {
     return (
         <>
             <PageHeader title={account.name} sub={`${count(data.postCount)} 条推文`} onBack={onBack}
-                right={id !== viewer.id && !mine ? <button type="button" className="tw-icon-btn" aria-label="更多操作" onClick={() => openSheet(<RelationItems target={account} />)}><MoreHorizontal size={20} /></button> : undefined} />
+                right={id !== viewer.id && !mine ? <button type="button" className="tw-icon-btn" aria-label="更多操作" onClick={() => openSheet(<><SheetItem icon={<IdCard size={20} />} onClick={() => { closeSheet(); push({ page: "agent", id }); }}>人物资料</SheetItem><RelationItems target={account} /></>)}><MoreHorizontal size={20} /></button> : undefined} />
             <div className="tw-banner">{account.bannerUrl && <img src={account.bannerUrl} alt="" />}</div>
             <section className="tw-profile">
                 <div className="tw-profile-top">

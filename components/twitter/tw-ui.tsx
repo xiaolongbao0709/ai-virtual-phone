@@ -13,6 +13,7 @@ export type TwRoute =
     | { page: "people"; kind: PeopleKind; id: string }
     | { page: "search"; q: string }
     | { page: "edit"; id: string }
+    | { page: "agent"; id: string } | { page: "ai" } | { page: "npcs" }
     | { page: "bookmarks" } | { page: "drafts" } | { page: "worlds" } | { page: "create" } | { page: "settings" };
 
 export type ComposeOptions = { replyToId?: string; quoteOfId?: string; draftId?: string; text?: string };
