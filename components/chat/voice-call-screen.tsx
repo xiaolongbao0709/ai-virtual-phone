@@ -325,7 +325,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                     role: "assistant",
                     content: part.content,
                     mediaType: part.mediaType,
-                    mediaData: part.mediaData,
+                    mediaData: part.mediaData, mediaUrl: part.mediaUrl,
                     statusPanel: idx === 0 && statusPanel ? statusPanel : undefined,
                     statusRegionMode: idx === 0 && statusPanel ? statusRegionMode : undefined,
                     innerMonologue: idx === 0 && innerMonologue ? innerMonologue : undefined,

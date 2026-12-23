@@ -1,5 +1,6 @@
 "use client";
 
+import { findAlbumItem } from "@/lib/character-album";
 import { ChatRecordCard } from "./chat-record";
 import { RouteBubble } from "./route-card";
 import { LivePhoto } from "./live-photo";
@@ -1919,7 +1920,8 @@ function MediaFileBubble({
     onUpdate?: (updated: ChatMessage) => void;
     characterId?: string;
 }) {
-    const rawUrl = msg.mediaUrl || "";
+    // 旧版本保存的相册消息没有带上 mediaUrl，这里按文件名从相册找回
+    const rawUrl = msg.mediaUrl || (msg.mediaData?.mediaCleanedAt ? "" : findAlbumItem(msg.mediaData?.fileName || "")?.url) || "";
     const fileType = msg.mediaData?.fileType || "file";
     const title = msg.mediaData?.fileName || msg.content || "";
     const [resolvedUrl, setResolvedUrl] = useState<string>(isMediaStoreRef(rawUrl) ? "" : rawUrl);
