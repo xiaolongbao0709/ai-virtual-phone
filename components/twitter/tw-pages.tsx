@@ -211,6 +211,7 @@ export function ProfilePage({ id, root }: { id: string; root?: boolean }) {
                 <div className="tw-counts">
                     <button type="button" onClick={() => push({ page: "people", kind: "following", id })}><b>{count(data.following)}</b> 正在关注</button>
                     <button type="button" onClick={() => push({ page: "people", kind: "followers", id })}><b>{count(data.followers)}</b> 粉丝</button>
+                    <button type="button" onClick={() => push({ page: "people", kind: "friends", id })}>好友</button>
                 </div>
                 {couple && <CoupleStrip data={data} />}
             </section>
@@ -265,7 +266,7 @@ export function EditProfilePage({ id }: { id: string }) {
 // ── 列表页 ──
 
 const PEOPLE: Record<PeopleKind, [string, string]> = {
-    followers: ["粉丝", "还没有粉丝"], following: ["正在关注", "还没有关注任何人"], likes: ["点赞的人", "还没有人点赞"],
+    followers: ["粉丝", "还没有粉丝"], following: ["正在关注", "还没有关注任何人"], friends: ["好友", "还没有互相关注的好友"], likes: ["点赞的人", "还没有人点赞"],
     reposts: ["转发的人", "还没有人转发"], blocks: ["已屏蔽", "没有屏蔽任何人"], mutes: ["已静音", "没有静音任何人"],
 };
 export function PeoplePage({ kind, id }: { kind: PeopleKind; id: string }) {
