@@ -410,7 +410,10 @@ async function perform(action: TwAction): Promise<void> {
     if (TEXT_TYPES.has(action.type)) await checkText(action);
     switch (action.type) {
         // 推文 id 由动作 id 推出：重复执行同一个动作不会发两条
-        case "post": await createPost(who, { id: `p_${action.id}`, accountId: asId, text: text!, communityId: action.communityId, at }); return;
+        case "post":
+            // 共同账号需要 User 审批
+            if (asId !== action.accountId) { await db.submissions.put({ id: action.id, worldId: action.worldId, text: text!, status: "pending", createdAt: at }); return; }
+            await createPost(who, { id: `p_${action.id}`, accountId: asId, text: text!, communityId: action.communityId, at }); return;
         case "reply": await createPost(who, { id: `p_${action.id}`, accountId: asId, text: text!, replyToId: targetId, at }); return;
         case "quote": await createPost(who, { id: `p_${action.id}`, accountId: asId, text: text!, quoteOfId: targetId, at }); return;
         case "join": await setMembership(who, asId, action.communityId!, true); return;

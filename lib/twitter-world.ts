@@ -65,3 +65,53 @@ export function pendingDm<T extends { convId: string; fromId: string; createdAt:
     for (const m of [...messages].sort((a, b) => a.createdAt - b.createdAt)) last.set(m.convId, m);
     return [...last.values()].filter(m => m.fromId === userId && !m.readAt).sort((a, b) => a.createdAt - b.createdAt)[0];
 }
+
+/** 推荐加权：只用真实的关注与点赞记录 */
+export const recommendBoost = (s: { followed: boolean; mutual: number; sharedTags: number }) =>
+    1 + (s.followed ? 0.8 : 0) + Math.min(5, s.mutual) * 0.15 + Math.min(3, s.sharedTags) * 0.3;
+
+type DailyPost = { id: string; authorId: string; createdAt: number; replyToId?: string };
+/** 某一天的世界日报：只统计当天真实发生的记录，不含任何私信内容 */
+export function buildDaily(input: {
+    day: number; userId: string; charId: string; posts: DailyPost[];
+    follows: { fromId: string; toId: string; createdAt: number }[];
+    reactions: { postId: string; createdAt: number }[];
+}) {
+    const end = new Date(input.day); end.setDate(end.getDate() + 1);
+    const on = (x: { createdAt: number }) => x.createdAt >= input.day && x.createdAt < end.getTime();
+    const posts = input.posts.filter(on), follows = input.follows.filter(on);
+    const score = new Map<string, number>();
+    for (const r of input.reactions.filter(on)) score.set(r.postId, (score.get(r.postId) ?? 0) + 1);
+    for (const p of posts) if (p.replyToId) score.set(p.replyToId, (score.get(p.replyToId) ?? 0) + 1);
+    const author = new Map(input.posts.map(p => [p.id, p.authorId]));
+    return {
+        total: posts.length,
+        charPosts: posts.filter(p => p.authorId === input.charId).map(p => p.id),
+        charFollows: follows.filter(f => f.fromId === input.charId).map(f => f.toId),
+        newFollowers: follows.filter(f => f.toId === input.userId).map(f => f.fromId),
+        replies: posts.filter(p => p.replyToId && p.authorId !== input.userId && author.get(p.replyToId) === input.userId).map(p => p.id),
+        hot: [...score].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id).filter(id => author.has(id)),
+    };
+}
+
+export type AiTask = "daily" | "dm" | "birth";
+export const taskOfLabel = (label: string): AiTask => label.includes("私信") ? "dm" : label.includes("新用户") ? "birth" : "daily";
+
+const within = (v: unknown, min: number, max: number, fallback: number) => {
+    const n = v === "" || v === undefined ? NaN : Number(v);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+};
+/** 输出上限太小会让 JSON 被截断，所以最低 1000 */
+export const cleanAiSettings = (s: { temperature?: unknown; maxTokens?: unknown; timeoutSec?: unknown }) => ({
+    temperature: within(s.temperature, 0, 2, 0.95),
+    maxTokens: Math.round(within(s.maxTokens, 1000, 32000, 8000)),
+    timeoutSec: Math.round(within(s.timeoutSec, 20, 600, 180)),
+});
+
+/** 错误信息入库前抹掉密钥 */
+export const redact = (text: string, secret?: string) => (secret ? text.split(secret).join("***") : text)
+    .replace(/(sk-|Bearer\s+|key=)[A-Za-z0-9_\-.]{8,}/gi, "$1***").slice(0, 300);
+
+export function summarizeLogs(logs: { at: number; ok: boolean; input: number; output: number }[], since: number) {
+    return logs.filter(l => l.at >= since).reduce((s, l) => ({ calls: s.calls + 1, failed: s.failed + (l.ok ? 0 : 1), input: s.input + l.input, output: s.output + l.output }), { calls: 0, failed: 0, input: 0, output: 0 });
+}

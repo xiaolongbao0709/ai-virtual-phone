@@ -1,6 +1,7 @@
 // lib/twitter-queries.ts
 // 「Twitter」的只读查询。所有数字都由互动记录实时数出来，不存「假计数」。
 
+import { recommendBoost } from "./twitter-world";
 import { twitterDb as db } from "./twitter-db";
 import { TREND_WINDOW_MS } from "./twitter-service";
 import type { TwAccount, TwAction, TwAgent, TwDraft, TwMemory, TwRelation, TwEdge, TwFeedItem, TwMedia, TwPost, TwPostView, TwReaction, TwTrend, TwWorld } from "./twitter-types";
@@ -123,11 +124,14 @@ export async function loadFeed(world: TwWorld, viewerId: string, tab: FeedTab, l
         return { items: toFeed(await buildViews(posts.slice(0, limit), viewerId, hidden)), more: posts.length > limit };
     }
     if (tab === "foryou") {
+        const followed = new Set((await db.follows.where("fromId").equals(viewerId).toArray()).map(f => f.toId));
+        const liked = await db.likes.where("[accountId+createdAt]").between(...span(viewerId)).reverse().limit(50).toArray();
+        const tastes = new Set((await db.posts.bulkGet(liked.map(l => l.postId))).flatMap(p => p?.tagKeys ?? []));
         const posts = await db.posts.where("[worldId+createdAt]").between(...span(world.id)).reverse()
             .filter(p => !p.replyToId && !quiet.has(p.authorId)).limit(400).toArray();
         const now = Date.now();
         const ranked = (await buildViews(posts, viewerId, hidden))
-            .map(view => ({ view, score: heatScore(view, now) })).sort((a, b) => b.score - a.score).map(r => r.view);
+            .map(view => ({ view, score: heatScore(view, now) * recommendBoost({ followed: followed.has(view.post.authorId), mutual: 0, sharedTags: view.post.tagKeys.filter(k => tastes.has(k)).length }) })).sort((a, b) => b.score - a.score).map(r => r.view);
         return { items: toFeed(ranked.slice(0, limit)), more: ranked.length > limit };
     }
     const following = await db.follows.where("fromId").equals(viewerId).toArray();
@@ -309,7 +313,11 @@ export async function loadTrends(worldId: string, viewerId: string, limit = 10):
 export async function suggestAccounts(worldId: string, viewerId: string, limit = 5): Promise<PersonRow[]> {
     const { quiet } = await visibility(viewerId);
     const rows = await decorate(await db.accounts.where("worldId").equals(worldId).filter(a => a.id !== viewerId && !quiet.has(a.id)).toArray(), viewerId);
-    return rows.filter(r => !r.isFollowing).slice(0, limit);
+    // 「你关注的人也关注了 TA」越多越靠前
+    const mine = (await db.follows.where("fromId").equals(viewerId).toArray()).map(f => f.toId);
+    const mutual = new Map<string, number>();
+    for (const f of await db.follows.where("fromId").anyOf(mine).toArray()) mutual.set(f.toId, (mutual.get(f.toId) ?? 0) + 1);
+    return rows.filter(r => !r.isFollowing).sort((a, b) => (mutual.get(b.account.id) ?? 0) - (mutual.get(a.account.id) ?? 0)).slice(0, limit);
 }
 
 export async function searchWorld(worldId: string, viewerId: string, query: string, limit: number) {

@@ -9,10 +9,13 @@ import type { ApiConfig } from "./settings-types";
 import { simpleLLMCallPreferStream } from "./simple-llm-stream";
 import { ensureState, tickWorld, type EngineDeps, type TickResult } from "./twitter-agent-engine";
 import { listWorlds } from "./twitter-queries";
-import type { TwWorld } from "./twitter-types";
+import type { TwAiLog, TwWorld } from "./twitter-types";
+import { twitterDb } from "./twitter-db";
+import { newTwitterId } from "./twitter-service";
+import { cleanAiSettings, redact, taskOfLabel } from "./twitter-world";
+import { estimateMessagesTokens, estimateTokens } from "./token-counter";
 
 const TICK_MS = 20_000;
-const CALL_TIMEOUT_MS = 180_000;
 
 let stopTimer: (() => void) | null = null;
 let busy = false;
@@ -25,16 +28,39 @@ export function resolveTwitterApi(characterId: string): ApiConfig | null {
     return loadApiConfigs().find(c => c.id === slot.apiConfigId) ?? null;
 }
 
+/** 记日志失败不能影响角色活动；每个世界保留最近 500 条 */
+async function logCall(row: TwAiLog): Promise<void> {
+    try {
+        await twitterDb.aiLogs.add(row);
+        const rows = await twitterDb.aiLogs.where("worldId").equals(row.worldId).toArray();
+        if (rows.length > 500) await twitterDb.aiLogs.bulkDelete(rows.sort((a, b) => a.at - b.at).slice(0, rows.length - 500).map(r => r.id));
+    } catch (e) { console.warn("[Twitter] log failed", e); }
+}
+
 function makeDeps(world: TwWorld, api: ApiConfig): EngineDeps {
     return {
         llm: async (messages, label, maxTokens) => {
+            const settings = (await twitterDb.agentState.get(world.id))?.ai ?? {};
+            const choice = settings.tasks?.[taskOfLabel(label)];
+            const base = loadApiConfigs().find(c => c.id === choice?.configId) ?? api;
+            const config = choice?.model ? { ...base, defaultModel: choice.model } : base;
+            const params = cleanAiSettings(settings);
             const abort = new AbortController();
-            const timer = setTimeout(() => abort.abort(), CALL_TIMEOUT_MS);
+            const timer = setTimeout(() => abort.abort(), params.timeoutSec * 1000);
+            const started = Date.now();
+            let output = "", error = "";
             try {
-                const result = await simpleLLMCallPreferStream(api, messages, { label, max_tokens: maxTokens, temperature: 0.95, signal: abort.signal });
+                const result = await simpleLLMCallPreferStream(config, messages, { label, max_tokens: Math.min(maxTokens, params.maxTokens), temperature: params.temperature, signal: abort.signal });
                 if (!result.content) throw new Error(abort.signal.aborted ? "模型响应超时" : result.error || "模型没有返回内容");
-                return result.content;
-            } finally { clearTimeout(timer); }
+                return output = result.content;
+            } catch (e) {
+                error = redact(e instanceof Error ? e.message : String(e), config.apiKey);
+                throw new Error(error);
+            } finally {
+                clearTimeout(timer);
+                // 日志只记用量，不存提示词和回复内容，避免私信和密钥落进日志
+                await logCall({ id: newTwitterId("l"), worldId: world.id, at: started, label, model: config.defaultModel, ms: Date.now() - started, input: estimateMessagesTokens(messages), output: estimateTokens(output), ok: !error, ...(error ? { error } : {}) });
+            }
         },
         char: () => {
             const character = loadCharacters().find(c => c.id === world.characterId);

@@ -168,10 +168,14 @@ export type TwAgentState = {
     lastTickAt?: number;
     /** 尚未看过的离线时段起点 */
     awayFrom?: number;
+    ai?: TwAiSettings;
 };
 export type TwCommunity = { id: string; worldId: string; name: string; about: string; rules: string; creatorId: string; createdAt: number };
 export type TwMember = { worldId: string; communityId: string; accountId: string; joinedAt: number };
 export type TwMessage = { id: string; worldId: string; convId: string; fromId: string; toId: string; text: string; createdAt: number; readAt?: number };
+export type TwSubmission = { id: string; worldId: string; text: string; status: "pending" | "approved" | "rejected"; createdAt: number };
+export type TwAiSettings = { tasks?: Partial<Record<"daily" | "dm" | "birth", { configId?: string; model?: string }>>; temperature?: number; maxTokens?: number; timeoutSec?: number };
+export type TwAiLog = { id: string; worldId: string; at: number; label: string; model: string; ms: number; input: number; output: number; ok: boolean; error?: string };
 export type TwEvent = { id: string; worldId: string; title: string; tag: string; summary: string; startAt: number; endAt: number };
 export const TW_DEFAULT_DAILY_CALLS = 30;
 export const TW_DEFAULT_NPC_TARGET = 10;

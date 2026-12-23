@@ -3,7 +3,7 @@
 // 会随备份导出 / 恢复；新增表请只追加 version()，不要改已发布的版本。
 
 import Dexie from "dexie";
-import type { TwAccount, TwAction, TwAgent, TwAgentState, TwCommunity, TwDraft, TwEdge, TwEvent, TwMedia, TwMember, TwMessage, TwMemory, TwPost, TwReaction, TwRelation, TwRelationChange, TwUsage, TwVote, TwWorld } from "./twitter-types";
+import type { TwAccount, TwAction, TwAgent, TwAgentState, TwAiLog, TwCommunity, TwDraft, TwEdge, TwEvent, TwMedia, TwMember, TwMessage, TwMemory, TwPost, TwReaction, TwRelation, TwRelationChange, TwSubmission, TwUsage, TwVote, TwWorld } from "./twitter-types";
 
 class TwitterDatabase extends Dexie {
     worlds!: Dexie.Table<TwWorld, string>;
@@ -28,6 +28,8 @@ class TwitterDatabase extends Dexie {
     communities!: Dexie.Table<TwCommunity, string>;
     members!: Dexie.Table<TwMember, [string, string]>;
     messages!: Dexie.Table<TwMessage, string>;
+    submissions!: Dexie.Table<TwSubmission, string>;
+    aiLogs!: Dexie.Table<TwAiLog, string>;
     events!: Dexie.Table<TwEvent, string>;
 
     constructor() {
@@ -64,6 +66,8 @@ class TwitterDatabase extends Dexie {
             posts: "id, worldId, [worldId+createdAt], [authorId+createdAt], replyToId, quoteOfId, *tagKeys, communityId",
         });
         this.version(5).stores({ messages: "id, worldId, [convId+createdAt], toId" });
+        this.version(6).stores({ submissions: "id, worldId" });
+        this.version(7).stores({ aiLogs: "id, worldId" });
     }
 }
 
