@@ -1,6 +1,7 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
+import { expandSocialLinks } from "./chat-link";
 import { ChatSession, ChatMessage, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled } from "./chat-storage";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
 import { appendChatBackgroundContext } from "./chat-background-vision";
@@ -404,6 +405,8 @@ async function buildGroupChatPromptMessages(
         truncatedAnnotatedHistory.map(msg => ({ ...msg })),
         session.visionImagePromptLimit,
     );
+    const linkVision = resolveVisionConfig() ?? (config.enableImageRecognition ? config : null);
+    await expandSocialLinks(promptHistory, linkVision ? messages => sendLLMRequest(linkVision, null, messages, []) : null);
     if (config.enableImageRecognition) {
         for (const msg of promptHistory) {
             await prepareVisionPromptImageMessage(msg);

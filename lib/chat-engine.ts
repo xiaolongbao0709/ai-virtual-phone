@@ -1,5 +1,6 @@
 // lib/chat-engine.ts
 
+import { expandSocialLinks } from "./chat-link";
 import { applySulk, sulkDelay } from "./sulk";
 import { createSseJsonParser } from "./sse-json";
 import { maybeAppendShortcutCapability } from "./offline-shortcut-capability";
@@ -1910,6 +1911,8 @@ export async function buildChatPromptMessages(
     );
 
     const visionConfig = resolveVisionConfig();
+    const linkVision = visionConfig ?? (config.enableImageRecognition ? config : null);
+    await expandSocialLinks(promptHistory, linkVision ? messages => sendLLMRequest(linkVision, null, messages, []) : null);
     if (visionConfig) {
         await describeUserImages(promptHistory, resolveCompressedImageDataUrl,
             messages => sendLLMRequest(visionConfig, null, messages, []));
