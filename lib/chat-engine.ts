@@ -1,5 +1,6 @@
 // lib/chat-engine.ts
 
+import { applySulk, sulkDelay } from "./sulk";
 import { createSseJsonParser } from "./sse-json";
 import { maybeAppendShortcutCapability } from "./offline-shortcut-capability";
 import { loadCharacters } from "./character-storage";
@@ -2008,6 +2009,7 @@ export async function buildChatPromptMessages(
             content: "本次自定义 APP AI 任务只输出严格 JSON。不要输出 Markdown 代码块、解释文字或聊天富媒体指令。",
         });
     }
+    if (!session.isGroup && (options?.appId ?? "chat") === "chat") applySulk(character.id, promptHistory, llmMessages);
     const album = promptProfile?.output ? "" : albumPrompt(character.id);
     if (album) llmMessages.push({ role: "system", content: album });
     const listening = promptProfile?.output ? "" : listeningPrompt(character.id);
@@ -2580,6 +2582,7 @@ async function generateChatCompletionCore(
     bailoutRef: ReplyBailoutRef,
 ): Promise<ChatCompletionResult> {
     const { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled } = await buildChatPromptMessages(session, history, options);
+    if (!session.isGroup && (options?.appId ?? "chat") === "chat") await sulkDelay(character.id, options?.signal);
     const requestAppTags = mergeAppTags(options?.appTags, options?.promptProfile?.appTags, options?.appId ?? "chat");
     const avatarPickHint = !session.isGroup && (options?.appId ?? "chat") === "chat" && (config.enableImageRecognition || resolveVisionConfig())
         ? prepareAvatarPick(session.contactId, history)
@@ -3092,6 +3095,7 @@ export async function previewPromptRequestSnapshot(
     }
 
     const { llmMessages, character, config, preset, userIdentity, toolsEnabled } = await buildChatPromptMessages(session, effectiveHistory, options);
+    if (!session.isGroup && (options?.appId ?? "chat") === "chat") await sulkDelay(character.id, options?.signal);
     const requestMessages = toLlmRequestMessages(llmMessages);
     const enabledTools = toolsEnabled ? getEnabledTools(options?.appId ?? "chat") : [];
     const meta = { characterName: character.name, userName: userIdentity?.name };
