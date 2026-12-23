@@ -41,6 +41,7 @@ import { SmsApp } from "@/components/sms-app";
 import { PhotoApp } from "@/components/photo-app";
 import { BeautifyApp } from "@/components/beautify-app";
 import { AmapApp } from "@/components/amap-app";
+import { PetitionApp } from "@/components/petition/petition-app";
 import { MixologyApp } from "@/components/mixology/mixology-app";
 import InterviewMagazineApp from "@/components/interview/interview-magazine-app";
 import { CoCreateApp } from "@/components/cocreate/cocreate-app";
@@ -4106,6 +4107,10 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     }
     if (activeApp === "sms") {
       return <SmsApp onClose={() => setActiveApp(null)} />;
+    }
+
+    if (activeApp === "lovepetition") {
+      return <PetitionApp onClose={() => setActiveApp(null)} />;
     }
 
     if (activeApp === "mixology") {
