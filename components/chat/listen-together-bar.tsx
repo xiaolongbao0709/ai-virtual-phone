@@ -12,6 +12,11 @@ type Props = {
     onSongChange: () => void;
 };
 
+/** 用户点了关闭：本次打开 Float 期间不再出现，换聊天、换歌也不会冒出来 */
+let dismissed = false;
+/** 切歌时会短暂停一下，等这么久还没继续播才算真的停了 */
+const HIDE_DELAY_MS = 1500;
+
 export function ListenTogetherBar({ characterId, name, avatar, request, onSongChange }: Props) {
     const music = useMusicPlayerOptional();
     const key = `listen-together:${characterId}`;
@@ -58,6 +63,16 @@ export function ListenTogetherBar({ characterId, name, avatar, request, onSongCh
         return () => window.clearTimeout(timer);
     }, [track?.id, music?.isPlaying, on, comment]);
 
+    // 只在音乐播放时显示
+    const playing = Boolean(music?.isPlaying);
+    const [closed, setClosed] = useState(dismissed);
+    const [visible, setVisible] = useState(playing);
+    useEffect(() => {
+        if (playing) { setVisible(true); return; }
+        const timer = window.setTimeout(() => setVisible(false), HIDE_DELAY_MS);
+        return () => window.clearTimeout(timer);
+    }, [playing]);
+
     // 一起听时长
     const statKey = `listen-seconds:${characterId}`;
     const [seconds, setSeconds] = useState(() => typeof window === "undefined" ? 0 : Number(localStorage.getItem(statKey)) || 0);
@@ -70,13 +85,22 @@ export function ListenTogetherBar({ characterId, name, avatar, request, onSongCh
         return () => window.clearInterval(timer);
     }, [on, music?.isPlaying, statKey]);
 
-    if (!music) return null;
-    const toggle = () => { localStorage.setItem(key, on ? "0" : "1"); setOn(!on); };
+    if (!music || !visible || closed) return null;
+    const start = () => { localStorage.setItem(key, "1"); setOn(true); };
+    const close = () => {
+        localStorage.setItem(key, "0");
+        setOn(false);
+        dismissed = true;
+        setClosed(true);
+    };
 
     return (
         <div className="absolute left-2 right-2 z-[40] flex justify-end pointer-events-none" style={{ top: "calc(env(safe-area-inset-top, 0px) + 64px)" }}>
             {!on ? (
-                <button type="button" onClick={toggle} className="pointer-events-auto rounded-full bg-black/55 px-3 py-1 text-xs text-white">♫ 一起听</button>
+                <div className="pointer-events-auto flex items-center rounded-full bg-black/55 text-xs text-white">
+                    <button type="button" onClick={start} className="py-2 pl-3 pr-1">♫ 一起听</button>
+                    <button type="button" onClick={close} aria-label="关闭一起听" className="py-2 pl-2 pr-3 opacity-70">✕</button>
+                </div>
             ) : (
                 <div className="pointer-events-auto flex w-full items-center gap-2 rounded-2xl bg-black/70 px-3 py-2 text-xs text-white">
                     {avatar && <img src={avatar} alt={name} className="h-8 w-8 rounded-full object-cover" />}
@@ -91,7 +115,7 @@ export function ListenTogetherBar({ characterId, name, avatar, request, onSongCh
                     </>}
                     <button type="button" className={comment ? "" : "opacity-40"} aria-pressed={comment}
                         onClick={() => { localStorage.setItem("listen-comment", comment ? "0" : "1"); setComment(!comment); }}>切歌评论{comment ? "开" : "关"}</button>
-                    <button type="button" onClick={toggle} aria-label="结束一起听">✕</button>
+                    <button type="button" onClick={close} aria-label="关闭一起听" className="px-1 py-2">✕</button>
                 </div>
             )}
         </div>
