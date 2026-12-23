@@ -15,6 +15,7 @@ import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud
 import { useHoldToTalk } from "./use-hold-to-talk";
 import { TranscriptEditor } from "./transcript-editor";
 import { CallMiniWindow } from "./call-mini-window";
+import { CallAmbience } from "./call-ambience";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
 import { BilingualTextBlock } from "./message-bubble";
 import { splitBilingualText } from "@/lib/bilingual-text";
@@ -661,6 +662,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             />
 
             <CallVolumeControl />
+            <CallAmbience />
             <TranscriptEditor hold={holdInput} />
 
             {onMinimize && callState !== "ENDED" && (

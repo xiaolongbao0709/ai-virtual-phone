@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { loadVoiceConfigs } from "@/lib/settings-storage";
 
 // 视频通话立绘：每个角色可存多张图和生成的视频，数据只在本机 IndexedDB
-type Item = { id: string; blob?: Blob; url?: string; video?: boolean };
+type Item = { id: string; blob?: Blob; url?: string; video?: boolean; mood?: string };
 type Data = { items: Item[]; active: string; pending?: string };
 
 function db<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest): Promise<T> {
@@ -40,7 +40,16 @@ const toDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
     reader.readAsDataURL(blob);
 });
 
-export function CallSprite({ characterId }: { characterId: string }) {
+// 按角色台词里的关键词判断情绪
+const MOODS: Record<string, RegExp> = {
+    开心: /哈哈|嘿嘿|开心|高兴|太好了|喜欢|笑/,
+    生气: /生气|讨厌|可恶|烦死|哼|过分/,
+    难过: /难过|伤心|呜|想哭|对不起|遗憾|失落/,
+    害羞: /害羞|脸红|才不是|别这样|不好意思/,
+    惊讶: /什么[？?!！]|真的吗|天哪|居然|竟然/,
+};
+
+export function CallSprite({ characterId, line = "" }: { characterId: string; line?: string }) {
     const [data, setData] = useState<Data>({ items: [], active: "" });
     const [open, setOpen] = useState(false);
     const [message, setMessage] = useState("");
@@ -60,7 +69,10 @@ export function CallSprite({ characterId }: { characterId: string }) {
             .catch(() => setMessage("读取立绘失败"));
     }, [characterId]);
 
-    const current = data.items.find(i => i.id === data.active);
+    // 有匹配情绪的立绘就临时切过去，否则用手动选的那张
+    const mood = Object.keys(MOODS).find(key => MOODS[key].test(line));
+    const selected = data.items.find(i => i.id === data.active);
+    const current = (selected && mood && data.items.find(i => i.mood === mood)) || selected;
     useEffect(() => {
         if (!current?.blob) { setSrc(current?.url || ""); return; }
         const url = URL.createObjectURL(current.blob);
@@ -104,12 +116,12 @@ export function CallSprite({ characterId }: { characterId: string }) {
     }, [data.pending]);
 
     const generate = async () => {
-        if (!current?.blob || current.video) { setMessage("请先选一张立绘图片"); return; }
+        if (!selected?.blob || selected.video) { setMessage("请先选一张立绘图片"); return; }
         setMessage("正在提交…");
         try {
             const r = await api("submit", {
                 model: "MiniMaxAI/MiniMax-H3", prompt, duration: 5, resolution: "480p",
-                images: [{ url: await toDataUrl(current.blob), role: "first_frame" }],
+                images: [{ url: await toDataUrl(selected.blob), role: "first_frame" }],
             });
             save({ ...ref.current, pending: r.requestId });
         } catch (e) {
@@ -146,9 +158,17 @@ export function CallSprite({ characterId }: { characterId: string }) {
                             save({ ...ref.current, items: [...ref.current.items, { id, blob: file }], active: id });
                         }} />
                     </label>
+                    {selected && (
+                        <label>这张对应的情绪{" "}
+                            <select value={selected.mood || ""} className="rounded bg-white/10 p-1"
+                                onChange={(e) => save({ ...data, items: data.items.map(i => i.id === selected.id ? { ...i, mood: e.target.value } : i) })}>
+                                {["", ...Object.keys(MOODS)].map(m => <option key={m} value={m} className="text-black">{m || "无"}</option>)}
+                            </select>
+                        </label>
+                    )}
                     <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} className="rounded bg-white/10 p-2" />
                     <button type="button" disabled={!!data.pending} onClick={generate} className="rounded-lg bg-blue-600 py-2 disabled:opacity-50">用当前立绘生成 5 秒视频（按次扣费）</button>
-                    {current && <button type="button" onClick={() => save({ ...data, items: data.items.filter(i => i !== current), active: "" })}>删除当前项</button>}
+                    {selected && <button type="button" onClick={() => save({ ...data, items: data.items.filter(i => i !== selected), active: "" })}>删除当前项</button>}
                     {message && <span>{message}</span>}
                     <button type="button" onClick={() => setOpen(false)}>关闭</button>
                 </div>

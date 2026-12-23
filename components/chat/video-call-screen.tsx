@@ -15,6 +15,7 @@ import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud
 import { useHoldToTalk } from "./use-hold-to-talk";
 import { TranscriptEditor } from "./transcript-editor";
 import { CallMiniWindow } from "./call-mini-window";
+import { CallAmbience } from "./call-ambience";
 import { CallSprite } from "./call-sprite";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
 import { BilingualTextBlock } from "./message-bubble";
@@ -710,6 +711,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
     return (
         <div className="absolute inset-0 z-[100] flex flex-col bg-black text-white overflow-hidden call-keyboard-shift" style={keyboardOffsetStyle}>
             <CallVolumeControl />
+            <CallAmbience />
             <TranscriptEditor hold={holdInput} />
 
             {onMinimize && callState !== "ENDED" && (
@@ -777,7 +779,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                 )}
             </div>
 
-            {!pipSwapped && <CallSprite characterId={session.contactId} />}
+            {!pipSwapped && <CallSprite characterId={session.contactId} line={[...subtitles].reverse().find(entry => entry.role === "assistant")?.text} />}
 
             {/* PIP corner (self by default, character when swapped) — click to swap */}
             <button
