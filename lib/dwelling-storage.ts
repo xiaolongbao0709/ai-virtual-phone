@@ -2,6 +2,9 @@ import Dexie from "dexie";
 
 // ── Types ──────────────────────────────────────
 
+/** 「随身」页签：结构上是一个固定 id 的房间，furniture 是身上的收纳处（口袋、包…） */
+export const DWELLING_CARRY_ROOM_ID = "carry";
+
 export type DwellingPosition =
     | "top-left" | "top-center" | "top-right"
     | "center-left" | "center" | "center-right"
@@ -183,6 +186,18 @@ export async function saveItemHtml(characterId: string, roomId: string, itemId: 
         await db.itemHtml.put({ id: key, characterId, html });
     } catch (e) {
         console.warn("[DwellingStorage] saveItemHtml error:", e);
+    }
+}
+
+/** 清掉某个房间里所有已探索内容（重新生成随身物品时，新旧 id 可能撞车） */
+export async function clearRoomItemHtml(characterId: string, roomId: string): Promise<void> {
+    const prefix = htmlKey(characterId, roomId, "");
+    const keys = [..._itemHtmlCache.keys()].filter(k => k.startsWith(prefix));
+    for (const key of keys) _itemHtmlCache.delete(key);
+    try {
+        await db.itemHtml.where("id").startsWith(prefix).delete();
+    } catch (e) {
+        console.warn("[DwellingStorage] clearRoomItemHtml error:", e);
     }
 }
 
