@@ -38,6 +38,7 @@ import { CheckPhoneApp } from "@/components/checkphone/checkphone-app";
 import { ShoppingApp } from "@/components/shopping/shopping-app";
 import { GameHubApp } from "@/components/game/game-hub-app";
 import { SmsApp } from "@/components/sms-app";
+import { TwitterApp } from "@/components/twitter/twitter-app";
 import { PhotoApp } from "@/components/photo-app";
 import { BeautifyApp } from "@/components/beautify-app";
 import { AmapApp } from "@/components/amap-app";
@@ -4104,6 +4105,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     }
     if (activeApp === "amap") {
       return <AmapApp onClose={() => setActiveApp(null)} />;
+    }
+    if (activeApp === "twitter") {
+      return <TwitterApp onClose={() => setActiveApp(null)} />;
     }
     if (activeApp === "sms") {
       return <SmsApp onClose={() => setActiveApp(null)} />;

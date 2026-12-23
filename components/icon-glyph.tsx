@@ -1,5 +1,6 @@
 import type { IconId } from "@/lib/desktop-config";
 import {
+  mdiAt,
   mdiCompass,
   mdiCubeOutline,
   mdiDice5,
@@ -75,6 +76,7 @@ const MDI_PATHS: Record<IconId, string> = {
   amap: mdiMapMarker,
   photowall: mdiImageMultiple,
   beautify: mdiPalette,
+  twitter: mdiAt,
   vnplay: mdiPlayCircle,
   vnchapters: mdiBookmark,
   moments: mdiCamera,
