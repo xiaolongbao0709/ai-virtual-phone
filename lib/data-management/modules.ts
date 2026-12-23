@@ -207,11 +207,12 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
   {
     id: "social",
     label: "社交内容",
-    description: "朋友圈、小红书、好友申请和社交互动状态",
+    description: "朋友圈、小红书、Twitter、好友申请和社交互动状态",
     variant: "action",
     sources: [
       // Moments posts & comments live in their own DB (per-record rows).
       { type: "indexeddb", dbName: "AiPhoneMomentsDB", label: "朋友圈记录" },
+      { type: "indexeddb", dbName: "AiPhoneTwitterDB", label: "Twitter 世界、推文与媒体" },
       {
         type: "kv",
         label: "社交状态与小红书",
@@ -223,6 +224,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_character_worlds_v1",
           "ai_phone_character_world_layout_v1",
           "ai_phone_xiaohongshu_state_v1",
+          "ai_phone_twitter_ui_v1",
           "ai_phone_friend_requests_v1",
         ],
         prefixes: ["checkphone:xiaohongshu:readThreads", "xiaohongshu_events_", "ai_phone_xiaohongshu_events_"],
