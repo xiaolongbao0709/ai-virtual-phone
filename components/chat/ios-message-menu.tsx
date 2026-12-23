@@ -14,6 +14,7 @@ type Props = {
     messageId: string;
     characterIds: string[];
     onClose: () => void;
+    system?: boolean; // 系统提示：只列操作，不带表情和贴纸
     onCopy: () => void;
     onTranslate: () => void;
     onSelectText: () => void;
@@ -118,12 +119,13 @@ export function IosMessageMenu(p: Props) {
                 )}
                 <div className="ios-menu-bubble">
                     <div ref={bubbleRef} className="chat-msg-wrapper ios-menu-clone" data-role={p.message.role} data-tail="" />
-                    <button className="ios-react-trigger" aria-label="表情回应" onClick={() => setView("react")}>
+                    {!p.system && <button className="ios-react-trigger" aria-label="表情回应" onClick={() => setView("react")}>
                         <Icon><circle cx="12" cy="12" r="10" /><path d="M7 13.500c1 5 9 5 10 0z" /><circle cx="9" cy="9" r="1" fill="currentColor" /><circle cx="15" cy="9" r="1" fill="currentColor" /></Icon>
-                    </button>
+                    </button>}
                 </div>
                 <div ref={panelRef} className={view === "emoji" || view === "sticker" ? "ios-menu ios-menu-wide" : "ios-menu"}>
-                    {(view === "main" || view === "react") && (<>
+                    {p.system && p.more.map(a => row(a.label, run(a.onClick), null, a.danger))}
+                    {!p.system && (view === "main" || view === "react") && (<>
                         {row("附加贴纸", () => setView("sticker"), ICONS.sticker)}
                         <hr />
                         {row("拷贝", run(p.onCopy), ICONS.copy)}

@@ -12,6 +12,9 @@ import { parseStateValues, mergeStateValues } from "@/lib/state-value-parser";
 import { parseAIResponse, type ParsedMessagePart } from "@/lib/rich-message-parser";
 import { isKnownStickerLabel } from "@/lib/sticker-data";
 import { translateReasoningText } from "@/lib/reasoning-translate";
+import { presenceNotice } from "@/lib/presence";
+import { loadUserTranslateLang, translateUserText, USER_TRANSLATE_LANGS } from "@/lib/user-translate";
+import { ForwardSheet } from "./chat-record";
 import { MessageBubble, MediaDetailModal, prewarmStickerCache, BilingualTextBlock, isStandaloneHtmlPreviewContent, normalizeTextBubbleContent } from "./message-bubble";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { PhotoInputModal, TextPhotoModal, VoiceRecordModal, RedPacketModal, LocationInputModal, SystemInstructionModal } from "./rich-input-modals";
@@ -1306,6 +1309,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const [contextMenuAnchor, setContextMenuAnchor] = useState<ContextMenuAnchor | null>(null);
     const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
     const [selectedMessageIds, setSelectedMessageIds] = useState<Set<string>>(new Set());
+    const [forwardOpen, setForwardOpen] = useState(false);
     const [showConfirmMultiDelete, setShowConfirmMultiDelete] = useState(false);
     const [expandedMonologueId, setExpandedThinkingId] = useState<string | null>(null);
     // 思维链底部弹窗：存当前查看的 reasoning 文本，null = 关闭
@@ -4482,7 +4486,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         }
 
         const originalMessage = messages.find(m => m.id === editingMessageId) || loadChatMessages(session.id).find(m => m.id === editingMessageId);
-        const isEditingSystemInstruction = originalMessage ? isSystemInstructionMessage(originalMessage) : false;
+        const isEditingSystemInstruction = originalMessage?.role === "system"; // 系统提示按原文保存，不套正则
         const placement = originalMessage?.role === "user" ? 1 : 2;
         const nextContent = isEditingSystemInstruction
             ? editingContent.trim()
@@ -4984,9 +4988,23 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         setMessages(prev => prev.map(x => x.id === id ? { ...x, ...patch } : x));
     };
 
-    const translateBubble = async (m: ChatMessage) => {
+    // 上线提示：进入聊天或切回前台时发一次
+    useEffect(() => {
+        if (session.isSpectator) return;
+        const notify = () => {
+            if (document.hidden) return;
+            void presenceNotice(session.id, session.isGroup ? undefined : session.contactId)
+                .then(m => { if (m) setMessages(prev => prev.some(x => x.id === m.id) ? prev : [...prev, m]); });
+        };
+        notify();
+        window.addEventListener("presence-online", notify);
+        return () => window.removeEventListener("presence-online", notify);
+    }, [session.id, session.contactId, session.isGroup, session.isSpectator]);
+
+    const translateBubble = async (m: ChatMessage, lang = loadUserTranslateLang()) => {
         setIosTranslations(prev => ({ ...prev, [m.id]: "翻译中…" }));
-        const result = await translateReasoningText(m.content);
+        // 自己发的翻成所选语言；对方发的照旧翻成中文
+        const result = m.role === "user" ? await translateUserText(m.content, lang) : await translateReasoningText(m.content);
         setIosTranslations(prev => ({ ...prev, [m.id]: result.content || result.error || "翻译失败" }));
     };
 
@@ -5116,82 +5134,30 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
 
     const renderSystemContextMenu = (msg: ChatMessage) => {
         const storedMessageId = getStoredActionMessageId(msg);
-        if (isSystemInstructionMessage(msg)) {
-            const instructionMenu = (
-                <div
-                    onPointerDown={e => e.stopPropagation()}
-                    ref={positionFloatingContextMenu}
-                    style={getContextMenuInitialStyle()}
-                    className="ctx-menu chat-floating-ctx-menu flex py-[6px] px-0"
-                >
-                    <button
-                        onClick={() => {
-                            copyTextToClipboard(msg.content);
-                            closeContextMenu();
-                        }}
-                        className="ctx-menu-btn"
-                    >复制</button>
-                    <button
-                        onClick={() => {
-                            handleEditMessageStart(msg);
-                        }}
-                        className="ctx-menu-btn"
-                    >编辑</button>
-                    <button
-                        onClick={() => {
-                            handleDeleteMessage(storedMessageId);
-                            closeContextMenu();
-                        }}
-                        className="ctx-menu-btn ctx-menu-btn-danger"
-                    >删除</button>
-                    <div data-menu-triangle className="ctx-menu-triangle absolute -top-[6px] w-0 h-0" />
-                </div>
-            );
-            return wrapperRef.current ? createPortal(instructionMenu, wrapperRef.current) : instructionMenu;
-        }
-
-        const menu = (
-            <div
-                onPointerDown={e => e.stopPropagation()}
-                ref={positionFloatingContextMenu}
-                style={getContextMenuInitialStyle()}
-                className="ctx-menu chat-floating-ctx-menu flex py-[6px] px-0"
-            >
-                <button
-                    onClick={() => {
-                        const text = msg.mediaType === "memory_write_request"
-                            ? (msg.mediaData?.memoryContent || msg.content)
-                            : msg.content;
-                        copyTextToClipboard(text);
-                        closeContextMenu();
-                    }}
-                    className="ctx-menu-btn"
-                >复制</button>
-                {(msg.rawResponseText || msg.responseBatchId || msg.editableResponseText) && (
-                    <button
-                        onClick={() => {
-                            handleEditResponseStart(msg);
-                        }}
-                        className="ctx-menu-btn"
-                    >编辑</button>
-                )}
-                <button
-                    onClick={() => {
-                        startMultiSelectFromMessage(msg);
-                    }}
-                    className="ctx-menu-btn"
-                >多选</button>
-                <button
-                    onClick={() => {
-                        handleDeleteMessage(storedMessageId);
-                        closeContextMenu();
-                    }}
-                    className="ctx-menu-btn ctx-menu-btn-danger"
-                >删除</button>
-                <div data-menu-triangle className="ctx-menu-triangle absolute -top-[6px] w-0 h-0" />
-            </div>
+        const item = (label: string, onClick: () => void, danger?: boolean) => ({ label, onClick, danger });
+        const editable = msg.mediaType !== "poke" && msg.mediaType !== "memory_write_request";
+        const sysMenu = (
+            <IosMessageMenu
+                system
+                message={msg}
+                messageId={msg.id}
+                characterIds={[]}
+                onClose={closeContextMenu}
+                onCopy={() => {}}
+                onTranslate={() => {}}
+                onSelectText={() => {}}
+                onReact={() => {}}
+                onSticker={() => {}}
+                more={[
+                    item("拷贝", () => copyTextToClipboard(msg.content)),
+                    ...(editable ? [item("编辑", () => handleEditMessageStart(msg))] : []),
+                    item("多选", () => startMultiSelectFromMessage(msg)),
+                    item("删除", () => handleDeleteMessage(storedMessageId), true),
+                    item("删除以下", () => handleDeleteMessagesFrom(storedMessageId), true),
+                ]}
+            />
         );
-        return wrapperRef.current ? createPortal(menu, wrapperRef.current) : menu;
+        return wrapperRef.current ? createPortal(sysMenu, wrapperRef.current) : sysMenu;
     };
 
     // ── Voice call message grouping ──────────────────
@@ -6012,6 +5978,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                             }
                                         }}
                                         onContextMenu={(e) => { e.preventDefault(); openMessageContextMenu(msg.id, { x: e.clientX, y: e.clientY }); }}
+                                        data-msg-id={msg.id}
                                         className={isSystemInstruction
                                             ? "chat-system-instruction-card relative cursor-pointer"
                                             : `chat-sys-msg break-all max-w-[90%] relative cursor-pointer${
@@ -6193,7 +6160,17 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                 defaultTranslationExpanded={session.collapseBilingualTranslation !== false ? false : true}
                                             />
                                             )}
-                                            {iosTranslations[target.id] && <div className="ios-translation">{iosTranslations[target.id]}</div>}
+                                            {iosTranslations[target.id] && <div className="ios-translation">
+                                                {iosTranslations[target.id]}
+                                                {target.role === "user" && (
+                                                    // 阻止冒泡，避免点选语言时触发气泡长按
+                                                    <div onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>
+                                                        译成 <select aria-label="翻译目标语言" defaultValue={loadUserTranslateLang()} onChange={e => { localStorage.setItem("user-translate-lang", e.target.value); void translateBubble(target, e.target.value); }}>
+                                                            {USER_TRANSLATE_LANGS.map(l => <option key={l}>{l}</option>)}
+                                                        </select>
+                                                    </div>
+                                                )}
+                                            </div>}
                                             <MessageDecor message={target} />
                                         </div>
                                         </div>}
@@ -6360,6 +6337,19 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                 : `实际删除 ${multiDeleteTargetIds.length} 条`}
                         </span>
                     </div>
+                    <button type="button" disabled={selectedMessageIds.size === 0} onClick={() => setForwardOpen(true)}>转发</button>
+                    {forwardOpen && <ForwardSheet onClose={() => setForwardOpen(false)} onPick={targetId => {
+                        const user = userIdentity?.name || "用户";
+                        const peer = loadCharacters().find(c => c.id === session.contactId)?.name || "对方";
+                        const items = loadChatMessages(session.id)
+                            .filter(x => selectedMessageIds.has(x.id) && (x.role === "user" || x.role === "assistant"))
+                            .map(x => ({ name: x.role === "user" ? user : x.senderName || peer, text: getChatMessagePreview(x) && x.mediaType ? getChatMessagePreview(x) : x.content }));
+                        setForwardOpen(false);
+                        if (!items.length) return window.alert("选中的内容无法转发");
+                        const title = session.isGroup ? `${session.groupName || "群聊"}的聊天记录` : `${user}和${peer}的聊天记录`;
+                        pushChatMessage({ sessionId: targetId, role: "user", content: `[转发的聊天记录：${title}]\n${items.map(i => `${i.name}：${i.text}`).join("\n")}`, mediaType: "chat_record", mediaData: { recordTitle: title, recordItems: items } });
+                        window.alert("已转发");
+                    }} />}
                     <button
                         type="button"
                         className="chat-multi-select-delete-btn"

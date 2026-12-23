@@ -1,5 +1,6 @@
 "use client";
 
+import { exportChat, importChat } from "@/lib/chat-transfer";
 import "./chat-settings-ios.css";
 import { getChatPrefs, setChatPrefs } from "@/lib/chat-prefs";
 import { RelationSettings } from "./relation-settings";
@@ -1365,6 +1366,16 @@ export function ChatSettingsPanel({
                             </div>
                         </button>
                     )}
+                    <div className="menu-item" style={{ gap: 16 }}>
+                        <button type="button" onClick={() => exportChat(session.id)}>导出聊天记录</button>
+                        <label style={{ cursor: "pointer" }}>导入聊天记录<input type="file" accept=".json,application/json" hidden onChange={async e => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (!file) return;
+                            try { window.alert(`导入了 ${await importChat(session.id, file)} 条，重新进入聊天即可看到`); }
+                            catch (err) { window.alert(err instanceof Error ? err.message : "导入失败"); }
+                        }} /></label>
+                    </div>
                     <button className="menu-item" onClick={() => setShowConfirmClear(true)}>
                         <ChatInfoIcon icon={Trash2} color="var(--c-danger)" />
                         <div className="menu-label-group">
