@@ -12,6 +12,7 @@ import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMe
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
 import { TranscriptEditor } from "./transcript-editor";
+import { CallMiniWindow } from "./call-mini-window";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
 import { BilingualTextBlock } from "./message-bubble";
 import { splitBilingualText } from "@/lib/bilingual-text";
@@ -47,6 +48,9 @@ function stripBilingualForSpeech(text: string): string {
 }
 
 type GroupCallScreenProps = {
+    minimized?: boolean;
+    onMinimize?: () => void;
+    onRestore?: () => void;
     type: "voice" | "video";
     session: ChatSession;
     characters: Character[];
@@ -57,7 +61,7 @@ type GroupCallScreenProps = {
 
 // ── Component ───────────────────────────────────────
 
-export function GroupCallScreen({ type, session, characters, onEnd, initiator = "user", initiatorName }: GroupCallScreenProps) {
+export function GroupCallScreen({ type, session, characters, onEnd, initiator = "user", initiatorName, minimized = false, onMinimize, onRestore }: GroupCallScreenProps) {
     // 同 voice-call-screen：iOS 保留 Web Speech 免提 + Web Audio 播放；
     // 其余设备改按住说话 + 云端转写，播放走媒体元素。没配识别时回落旧行为。
     const iosDeviceRef = useRef(isIOSDevice());
@@ -751,12 +755,31 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
     }
 
     // ── VOICE MODE RENDER ───────────────────────────
+    if (minimized) {
+        const latest = [...subtitles].reverse().find(entry => entry.role === "assistant");
+        return (
+            <>
+                <CallMiniWindow
+                    image={voiceBgResolved || characters[0]?.avatar || ""}
+                    name="群通话"
+                    label="返回群通话"
+                    message={latest && { id: latest.id, text: latest.senderName ? `${latest.senderName}：${latest.text}` : latest.text }}
+                    onRestore={onRestore}
+                />
+                <TranscriptEditor hold={holdInput} />
+            </>
+        );
+    }
+
     return (
         <div className="gcall-root call-bg-default call-keyboard-shift"
             {...(inputMode === "text" && callState !== "CONNECTING" && callState !== "ENDED" ? { "data-text-input": "" } : {})}
             style={voiceBgResolved ? { ...keyboardOffsetStyle, background: `url(${voiceBgResolved}) center/cover no-repeat` } : keyboardOffsetStyle}
         >
             <div className="call-overlay" {...(voiceBgResolved ? { "data-has-image": "" } : {})} />
+            {onMinimize && callState !== "ENDED" && (
+                <button type="button" className="call-back-btn" onClick={onMinimize} aria-label="缩小通话" title="缩小通话">‹</button>
+            )}
 
             <CallVolumeControl />
             <TranscriptEditor hold={holdInput} />

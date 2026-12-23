@@ -266,11 +266,53 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         }
     };
 
+    // 连续抽帧：两次发言之间按频率存画面，发送时拼成一张带序号的图
+    const [frameEvery, setFrameEvery] = useState(() => typeof window === "undefined" ? 0 : Number(localStorage.getItem("call-frame-every")) || 0);
+    const framesRef = useRef<HTMLCanvasElement[]>([]);
+    useEffect(() => {
+        framesRef.current = [];
+        if (!frameEvery) return;
+        const timer = window.setInterval(() => {
+            const video = videoElRef.current;
+            if (!cameraEnabledRef.current) { framesRef.current = []; return; }
+            if (!video?.videoWidth) return;
+            const frame = document.createElement("canvas");
+            frame.width = 320;
+            frame.height = Math.round(video.videoHeight / video.videoWidth * 320);
+            frame.getContext("2d")?.drawImage(video, 0, 0, frame.width, frame.height);
+            framesRef.current = [...framesRef.current, frame].slice(-9); // 只留最近 9 帧
+        }, frameEvery * 1000);
+        return () => window.clearInterval(timer);
+    }, [frameEvery]);
+
     const captureCameraFrame = useCallback((): string | null => {
         const video = videoElRef.current;
         if (!cameraEnabledRef.current) return localStorage.getItem("call-camera-image");
         if (!video || !video.videoWidth || !video.videoHeight) return null;
         try {
+            const frames = framesRef.current;
+            framesRef.current = [];
+            if (frames.length > 1) {
+                const { width: w, height: h } = frames[0];
+                const sheet = document.createElement("canvas");
+                sheet.width = w * 3;
+                sheet.height = h * Math.ceil(frames.length / 3) + 28;
+                const g = sheet.getContext("2d");
+                if (g) {
+                    g.fillStyle = "#000";
+                    g.fillRect(0, 0, sheet.width, sheet.height);
+                    g.font = "20px sans-serif";
+                    g.fillStyle = "#fff";
+                    g.fillText("同一摄像头的连续画面，按序号从早到晚", 8, 21);
+                    frames.forEach((frame, i) => {
+                        const x = (i % 3) * w, y = Math.floor(i / 3) * h + 28;
+                        g.drawImage(frame, x, y, w, h);
+                        g.fillStyle = "#fff";
+                        g.fillText(String(i + 1), x + 8, y + 24);
+                    });
+                    return sheet.toDataURL("image/jpeg", 0.7);
+                }
+            }
             const canvas = document.createElement("canvas");
             const targetWidth = 640;
             const targetHeight = Math.round((video.videoHeight / video.videoWidth) * targetWidth);
@@ -770,6 +812,11 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             </button>
 
             <div className="absolute right-3 top-1/2 z-[120] flex flex-col items-end gap-2 text-sm">
+                <select value={frameEvery} className="rounded-full bg-black/60 px-3 py-2 text-white"
+                    onChange={(e) => { const v = Number(e.target.value); setFrameEvery(v); localStorage.setItem("call-frame-every", String(v)); }}>
+                    <option value={0} className="text-black">抽帧：单张</option>
+                    {[0.5, 1, 2, 5].map(v => <option key={v} value={v} className="text-black">每 {v} 秒</option>)}
+                </select>
                 <label className="rounded-full bg-black/60 px-3 py-2">
                     摄像头图片
                     <input type="file" accept="image/*" className="hidden" onChange={(e) => { void pickCameraImage(e.target.files?.[0]); e.target.value = ""; }} />
