@@ -46,7 +46,13 @@ test("回合：发推、回复、点赞排队后执行，时间不早于目标�
     assert.equal(await db.posts.count(), 1, "还没到时间不应出现");
     assert.equal(await flush(w), 3);
     const posts = await db.posts.toArray();
-    const reply = posts.find(p => p.text === "多穿点"), couple = posts.find(p => p.text.includes("胶片"));
+    const reply = posts.find(p => p.text === "多穿点");
+    assert.equal(posts.some(p => p.text.includes("胶片")), false, "共同账号要先审批");
+    const C = await import("../lib/twitter-couple.ts");
+    const [pending] = await db.submissions.toArray();
+    await C.reviewSubmission(pending.id, true);
+    await assert.rejects(C.reviewSubmission(pending.id, true));
+    const couple = (await db.posts.toArray()).find(p => p.text.includes("胶片"));
     assert.ok(reply.createdAt > posts.find(p => p.text === "今天好冷").createdAt - 1);
     assert.deepEqual([couple.authorId, couple.signedBy], [w.coupleAccountId, w.charAccountId]);
     assert.equal((await db.relations.toArray())[0].affinity, 78, "单次变化被限制在 8 以内");

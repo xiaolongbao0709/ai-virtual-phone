@@ -39,3 +39,19 @@ test("私信：只回应 User 发出、还没处理的最后一条", () => {
     assert.equal(W.pendingDm([m("a", "u", 1, 5)], "u"), undefined);
     assert.equal(W.pendingDm([m("b", "u", 3), m("a", "u", 1), m("a", "u", 2)], "u").createdAt, 2);
 });
+
+test("日报：只算当天；推荐：关系越近权重越高", () => {
+    const day = new Date(2026, 11, 22).getTime();
+    const p = (id, authorId, createdAt, replyToId) => ({ id, authorId, createdAt, replyToId });
+    const d = W.buildDaily({ day, userId: "u", charId: "c", posts: [p("1", "u", day + H), p("2", "c", day + 2 * H, "1"), p("3", "c", day - H)], follows: [{ fromId: "n", toId: "u", createdAt: day + 30 * H }], reactions: [] });
+    assert.deepEqual([d.total, d.charPosts, d.replies, d.hot, d.newFollowers], [2, ["2"], ["2"], ["1"], []]);
+    assert.ok(W.recommendBoost({ followed: true, mutual: 0, sharedTags: 0 }) > W.recommendBoost({ followed: false, mutual: 0, sharedTags: 0 }));
+});
+
+test("AI 设置与安全：参数限幅、密钥不进日志、统计按时间过滤", () => {
+    assert.deepEqual(W.cleanAiSettings({ temperature: 9, maxTokens: 5, timeoutSec: "" }), { temperature: 2, maxTokens: 1000, timeoutSec: 180 });
+    assert.ok(!W.redact("401 invalid key abcdef123456", "abcdef123456").includes("abcdef"));
+    assert.ok(!W.redact("Authorization: Bearer sk-abcdefgh12345678").includes("abcdefgh"));
+    assert.equal(W.taskOfLabel("Twitter 私信回复"), "dm");
+    assert.deepEqual(W.summarizeLogs([{ at: 1, ok: true, input: 9, output: 9 }, { at: 5, ok: false, input: 2, output: 0 }], 3), { calls: 1, failed: 1, input: 2, output: 0 });
+});
