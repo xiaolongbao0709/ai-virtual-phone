@@ -7,6 +7,9 @@ import { generateCustomAppText, sendCustomAppCard } from "@/lib/custom-app-host-
 import { readCustomAppCollection, writeCustomAppCollection } from "@/lib/custom-app-storage";
 import type { InstalledCustomApp } from "@/lib/custom-app-types";
 import { hydrateKvDb } from "@/lib/kv-db";
+import { resolveAuxiliaryApiConfig } from "@/lib/settings-storage";
+import { generateEmbedding } from "@/lib/memory-embedding";
+import { saveMemoryEntry } from "@/lib/memory-storage";
 import { ensureSettingsStorageHydrated } from "@/lib/settings-storage";
 
 // 沿用旧的数据位置，已经呈递过的正本原样保留
@@ -25,13 +28,15 @@ type Petition = {
   approvedAt?: number | null;
   duty?: Record<string, { date: string; text: string }>;
   history?: unknown[];
+  memorized?: string; // 上次写进记忆库的内容，没变化就不重写
 };
 
 // 放在组件外：生成途中退出再进来，也不会给同一角色呈递第二份
 const running = new Set<string>();
 
 const load = () => readCustomAppCollection(STORE_ID, COLLECTION) as unknown as Petition[];
-const store = (rows: Petition[]) => writeCustomAppCollection(STORE_ID, COLLECTION, rows as unknown as Record<string, unknown>[]);
+const write = (rows: Petition[]) => writeCustomAppCollection(STORE_ID, COLLECTION, rows as unknown as Record<string, unknown>[]);
+const store = (rows: Petition[]) => { write(rows); memorize(); };
 const patchRec = (id: string, patch: Partial<Petition>) => store(load().map(r => r.id === id ? { ...r, ...patch } : r));
 const ymd = (t: number) => {
   const d = new Date(t);
@@ -39,6 +44,45 @@ const ymd = (t: number) => {
 };
 const days = (at: number) => Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5) + 1;
 const today = () => new Date().toLocaleDateString("zh-CN");
+
+// 私心附页不写入：用户可能还没有点开看
+function memoryText(r: Petition, name: string) {
+  const past = (r.history ?? []) as { verdict?: string }[];
+  return [
+    `【恋爱呈批单 ${r.no}】${r.date}，${name}向用户呈递了一生仅一次的恋爱申请「${r.title}」。`,
+    `陈情：${r.body}`,
+    r.evidence?.length ? `心动佐证：${r.evidence.join("；")}` : "",
+    r.pledge?.length ? `${name}的承诺：${r.pledge.join("；")}` : "",
+    past.length ? `此前批复：${past.map(x => x.verdict).join("、")}。` : "",
+    r.verdict ? `用户批复：${r.verdict}。${r.note ? `批语：${r.note}` : ""}` : "用户尚未批复。",
+    r.reply ? `${name}回函：${r.reply}` : "",
+    r.approvedAt ? `在一起的日子从 ${ymd(r.approvedAt)} 起。` : "",
+    ...Object.entries(r.duty ?? {}).map(([i, d]) => `${d.date} 抽查承诺「${r.pledge?.[Number(i)]}」，${name}汇报：${d.text}`),
+  ].filter(Boolean).join("\n");
+}
+
+// 排队执行，避免较慢的旧写入盖掉新内容
+let memoryQueue: Promise<void> = Promise.resolve();
+function memorize() {
+  memoryQueue = memoryQueue.then(async () => {
+    for (const r of load()) {
+      if (r.sealed) continue; // 拆封前用户还没看过
+      const name = loadCharacters().find(c => c.id === r.characterId)?.name;
+      if (!name) continue;
+      const content = memoryText(r, name);
+      if (content === r.memorized) continue;
+      const api = resolveAuxiliaryApiConfig("embeddingApiConfigId");
+      const embedding = api ? await generateEmbedding(content, api).catch(() => null) : null;
+      const now = new Date().toISOString();
+      await saveMemoryEntry({
+        id: `petition_${r.id}`, characterId: r.characterId, sourceApp: "chat", type: "long_term",
+        content, embedding: embedding ?? undefined, importance: 0.9, createdAt: now, updatedAt: now,
+        metadata: { origin: "petition", appName: HOST.name },
+      });
+      write(load().map(x => x.id === r.id ? { ...x, memorized: content } : x));
+    }
+  }).catch(e => console.warn("[petition] 写入记忆库失败", e));
+}
 
 async function ask(characterId: string, tag: string, instruction: string) {
   const res = await generateCustomAppText(HOST, { characterId, appTags: ["petition", tag], instruction });
@@ -65,7 +109,7 @@ export function PetitionApp({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     Promise.all([hydrateKvDb(), ensureSettingsStorageHydrated()])
-      .then(() => setReady(true), () => setMsg("档案读取失败，请关闭后重新打开。"));
+      .then(() => { setReady(true); memorize(); }, () => setMsg("档案读取失败，请关闭后重新打开。"));
   }, []);
   useEffect(() => { scroller.current?.scrollTo(0, 0); }, [charId]);
 
