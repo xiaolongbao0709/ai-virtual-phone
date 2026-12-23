@@ -10,6 +10,7 @@ import { MediaMaintenanceScheduler } from "@/components/media-maintenance-schedu
 import { BlockedSmsScheduler } from "@/components/sms-app";
 import { ImageMemoryScheduler } from "@/components/image-memory-scheduler";
 import { DesktopShell } from "./desktop-shell";
+import { HolidayCardHost } from "./holiday-cards";
 import { OfflinePushRevampAnnouncement } from "./offline-push-revamp-announcement";
 import { SplashAnimation } from "./splash-animation";
 import { MusicProvider } from "@/lib/music-context";
@@ -320,6 +321,7 @@ export function MainApp() {
               initialThemeAssets={preparedDesktopTheme?.assets}
             />
             <OfflinePushRevampAnnouncement />
+            <HolidayCardHost />
             <CloudBackupScheduler />
             <RealityBridgeScheduler />
             <MediaMaintenanceScheduler />
