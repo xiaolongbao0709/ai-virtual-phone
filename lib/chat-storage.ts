@@ -1861,7 +1861,7 @@ export async function persistMessageVoiceAudio(
 
 export function updateChatMessage(
     messageId: string,
-    patch: Partial<Pick<ChatMessage, "content" | "mediaType" | "mediaUrl" | "mediaData" | "reaction" | "attachedSticker" | "aiReaction" | "aiSticker" | "aiReactionBy" | "aiStickerBy">>,
+    patch: Partial<Pick<ChatMessage, "role" | "content" | "mediaType" | "mediaUrl" | "mediaData" | "reaction" | "attachedSticker" | "aiReaction" | "aiSticker" | "aiReactionBy" | "aiStickerBy">>,
 ): ChatMessage | null {
     const idx = _messagesCache.findIndex(m => m.id === messageId);
     if (idx === -1) return null;

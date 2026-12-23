@@ -1,5 +1,5 @@
 import { kvGet, kvSet, isKvHydrated } from "./kv-db";
-import { loadChatSessions, loadChatMessages, pushChatMessage } from "./chat-storage";
+import { loadChatSessions, loadChatMessages, pushChatMessage, updateChatMessage } from "./chat-storage";
 import { getLunarInfo } from "./lunar";
 import { sendBrowserNotification } from "./browser-notification";
 import { ask } from "./time-capsule";
@@ -115,11 +115,22 @@ export async function armCardPushes(): Promise<string> {
 }
 
 const openedAt = Date.now();
+const LETTER_NOTICE = /^\S+ 给你寄了一封「.+」的信，拆开屏幕上的信封看看吧。（也收在「手记 · 节日卡片」里）$/;
+
+/** 旧版本以角色气泡发出的来信提示，改为系统提示 */
+function migrateLetterNotices() {
+  for (const s of directSessions()) {
+    for (const m of loadChatMessages(s.id)) {
+      if (m.role === "assistant" && LETTER_NOTICE.test(m.content)) updateChatMessage(m.id, { role: "system" });
+    }
+  }
+}
 let running = false;
 export async function deliverCards() {
   if (running || !isKvHydrated()) return;
   running = true;
   try {
+    migrateLetterNotices();
     // 往前多看 3 天，没打开应用时漏掉的会补发
     for (let i = -3; i <= 0; i++) {
       const day = dayOffset(i);
@@ -154,7 +165,7 @@ export async function deliverCards() {
         }
         saveCards([...loadCards(), { ...d, date, text }]);
         if (!pushed) {
-          pushChatMessage({ sessionId: session.id, role: "assistant", content: `${d.icon} 给你寄了一封「${d.title}」的信，拆开屏幕上的信封看看吧。（也收在「手记 · 节日卡片」里）` });
+          pushChatMessage({ sessionId: session.id, role: "system", content: `${d.icon} 给你寄了一封「${d.title}」的信，拆开屏幕上的信封看看吧。（也收在「手记 · 节日卡片」里）` });
           sendBrowserNotification(`${d.title}：你收到一封信`);
         }
       }
