@@ -11,6 +11,8 @@ import { Avatar, LoadError, Sheet, Skeleton, TwContext, TwMark, useLive, type Co
 import { BookmarksPage, DraftsPage, EditProfilePage, ExplorePage, HomePage, PeoplePage, ProfilePage, SearchPage, ThreadPage } from "./tw-pages";
 import { CommunityPage } from "./tw-community";
 import { ChatPage, MessagesPage, NotificationsPage } from "./tw-inbox";
+import { DailyPage, SubmissionsPage } from "./tw-daily";
+import { AiModelPage } from "./tw-ai";
 import { AgentPage, AiPage, NpcsPage } from "./tw-agents";
 import { Composer } from "./tw-composer";
 import { CreateWorldForm, SettingsPage, WorldSheet, WorldsPage } from "./tw-worlds";
@@ -102,6 +104,9 @@ function WorldShell({ world, prefs, update, onClose }: { world: TwWorld; prefs: 
             case "notifications": return <NotificationsPage />;
             case "messages": return <MessagesPage />;
             case "chat": return <ChatPage id={route.id} />;
+            case "daily": return <DailyPage />;
+            case "submissions": return <SubmissionsPage />;
+            case "model": return <AiModelPage />;
             case "search": return <SearchPage q={route.q} />;
             case "edit": return <EditProfilePage id={route.id} />;
             case "agent": return <AgentPage id={route.id} />;

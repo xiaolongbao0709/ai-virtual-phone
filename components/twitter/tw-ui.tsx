@@ -13,6 +13,8 @@ export type TwRoute =
     | { page: "people"; kind: PeopleKind; id: string }
     | { page: "search"; q: string }
     | { page: "community"; id?: string }
+    | { page: "model" }
+    | { page: "daily" } | { page: "submissions" }
     | { page: "notifications" } | { page: "messages" } | { page: "chat"; id: string }
     | { page: "edit"; id: string }
     | { page: "agent"; id: string } | { page: "ai" } | { page: "npcs" }

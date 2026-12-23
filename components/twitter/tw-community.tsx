@@ -15,7 +15,7 @@ export function CommunityPage({ id }: { id?: string }) {
 }
 
 function Directory() {
-    const { world, viewer, push } = useTw();
+    const { world, viewer, push, back } = useTw();
     const [form, setForm] = useState({ name: "", about: "", rules: "" });
     const [error, setError] = useState("");
     const list = useLive(async () => {
@@ -25,7 +25,7 @@ function Directory() {
     const create = () => createCommunity(who, viewer.id, form).then(id => { setForm({ name: "", about: "", rules: "" }); setError(""); push({ page: "community", id }); }, e => setError(message(e)));
     return (
         <>
-            <PageHeader title="社区" />
+            <PageHeader onBack={back} title="社区" />
             {list.error ? <LoadError retry={list.retry} /> : !list.data ? <Skeleton /> : list.data.length ? list.data.map(c => (
                 <button type="button" className="tw-trend" key={c.id} onClick={() => push({ page: "community", id: c.id })}><b>{c.name}</b><small>{c.about}</small><small>{c.size} 位成员</small></button>
             )) : <Empty title="还没有社区" text="在下面建第一个，角色们刷到后可能会加入。" />}
@@ -40,7 +40,7 @@ function Directory() {
 }
 
 function Detail({ id }: { id: string }) {
-    const { world, viewer, push } = useTw();
+    const { world, viewer, push, back } = useTw();
     const [text, setText] = useState("");
     const [error, setError] = useState("");
     const info = useLive(async () => {
@@ -56,14 +56,14 @@ function Detail({ id }: { id: string }) {
         const views = await buildViews(posts.slice(0, limit), viewer.id, hidden);
         return { items: views.map(view => ({ key: view.post.id, at: view.post.createdAt, view })), more: posts.length > limit };
     };
-    if (info.error) return <LoadError retry={info.retry} />;
-    if (!info.data) return <Skeleton />;
+    if (info.error) return <><PageHeader onBack={back} title="社区" /><LoadError retry={info.retry} /></>;
+    if (!info.data) return <><PageHeader onBack={back} title="社区" /><Skeleton /></>;
     const { community, members, joined } = info.data;
-    if (!community) return <><PageHeader title="社区" /><Empty title="社区不存在" text="它可能属于另一个世界。" /></>;
+    if (!community) return <><PageHeader onBack={back} title="社区" /><Empty title="社区不存在" text="它可能属于另一个世界。" /></>;
     const fail = (e: unknown) => setError(message(e));
     return (
         <>
-            <PageHeader title={community.name} />
+            <PageHeader onBack={back} title={community.name} />
             <p className="tw-section">{community.about}</p>
             {community.rules && <p className="tw-section">规则：{community.rules}</p>}
             <button type="button" className="tw-btn" onClick={() => void setMembership(who, viewer.id, id, !joined).then(() => setError(""), fail)}>{joined ? "退出社区" : "加入社区"}</button>

@@ -10,7 +10,7 @@ import { Empty, LoadError, PageHeader, shortTime, Skeleton, useLive, useTw } fro
 const LABEL = { like: "赞了你的推文", repost: "转发了你的推文", reply: "回复了你", quote: "引用了你", mention: "提到了你", follow: "关注了你" };
 
 export function NotificationsPage() {
-    const { world, viewer, push } = useTw();
+    const { world, viewer, push, back } = useTw();
     const { data, error, retry } = useLive(async () => {
         const notices = await loadNotices(world, viewer.id);
         const people = await db.accounts.bulkGet(notices.map(n => n.fromId));
@@ -19,7 +19,7 @@ export function NotificationsPage() {
     useEffect(() => () => { localStorage.setItem(`tw-seen:${viewer.id}`, String(Date.now())); }, [viewer.id]);
     return (
         <>
-            <PageHeader title="通知" />
+            <PageHeader onBack={back} title="通知" />
             {error ? <LoadError retry={retry} /> : !data ? <Skeleton /> : data.length ? data.map(n => (
                 <button type="button" className="tw-trend" key={n.key} onClick={() => push(n.postId ? { page: "thread", id: n.postId } : { page: "profile", id: n.fromId })}>
                     <b>{n.name} {LABEL[n.kind]}</b>{n.text && <small>{n.text}</small>}<small>{shortTime(n.at)}</small>
@@ -30,7 +30,7 @@ export function NotificationsPage() {
 }
 
 export function MessagesPage() {
-    const { world, accounts, push } = useTw();
+    const { world, accounts, push, back } = useTw();
     const me = accounts.user.id;
     const { data, error, retry } = useLive(async () => {
         const all = (await db.messages.where("worldId").equals(world.id).toArray()).filter(m => m.fromId === me || m.toId === me).sort((a, b) => b.createdAt - a.createdAt);
@@ -39,7 +39,7 @@ export function MessagesPage() {
     }, [world.id]);
     return (
         <>
-            <PageHeader title="私信" sub={`@${accounts.user.handle}`} />
+            <PageHeader onBack={back} title="私信" sub={`@${accounts.user.handle}`} />
             {error ? <LoadError retry={retry} /> : !data ? <Skeleton /> : data.map(({ a, last, unread }) => (
                 <button type="button" className="tw-trend" key={a.id} onClick={() => push({ page: "chat", id: a.id })}>
                     <b>{a.name}{unread ? `（${unread} 条未读）` : ""}</b><small>{last?.text ?? "还没有聊过"}</small>
@@ -50,7 +50,7 @@ export function MessagesPage() {
 }
 
 export function ChatPage({ id }: { id: string }) {
-    const { world, accounts } = useTw();
+    const { world, accounts, back } = useTw();
     const me = accounts.user.id;
     const [text, setText] = useState("");
     const [failed, setFailed] = useState("");
@@ -61,12 +61,12 @@ export function ChatPage({ id }: { id: string }) {
     const count = data?.messages.length;
     useEffect(() => { void markRead(me, id); }, [me, id, count]);
     const send = () => sendDm(me, id, text).then(() => { setText(""); setFailed(""); }, e => setFailed(e instanceof TwitterError ? e.message : "发送失败，请重试"));
-    if (error) return <LoadError retry={retry} />;
-    if (!data) return <Skeleton />;
-    if (!data.other) return <><PageHeader title="私信" /><Empty title="账号不存在" text="它可能属于另一个世界。" /></>;
+    if (error) return <><PageHeader onBack={back} title="私信" /><LoadError retry={retry} /></>;
+    if (!data) return <><PageHeader onBack={back} title="私信" /><Skeleton /></>;
+    if (!data.other) return <><PageHeader onBack={back} title="私信" /><Empty title="账号不存在" text="它可能属于另一个世界。" /></>;
     return (
         <>
-            <PageHeader title={data.other.name} sub={`@${data.other.handle}`} />
+            <PageHeader onBack={back} title={data.other.name} sub={`@${data.other.handle}`} />
             {data.messages.map(m => (
                 <div className="tw-section" key={m.id} style={{ textAlign: m.fromId === me ? "right" : "left", whiteSpace: "pre-wrap" }}>
                     <div>{m.text}</div><small>{shortTime(m.createdAt)}{m.fromId === me && m.readAt ? " · 已读" : ""}</small>

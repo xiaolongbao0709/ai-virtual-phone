@@ -1,5 +1,6 @@
 "use client";
 
+import { MemoryAdd } from "./tw-ai";
 import { useState } from "react";
 import { Archive, Moon, RotateCcw, Trash2 } from "lucide-react";
 import { deleteMemory, ensureState, setAgentStatus, updateAgentSettings, usageToday } from "@/lib/twitter-agent-engine";
@@ -59,6 +60,7 @@ export function AiPage() {
     return (
         <>
             <PageHeader title="AI 行为" sub={world.name} onBack={back} />
+            <button type="button" className="tw-trend" onClick={() => push({ page: "model" })}><b>AI 模型与用量</b></button>
             <button type="button" className="tw-setting tw-toggle" role="switch" aria-checked={state.enabled} onClick={() => void updateAgentSettings(world.id, { enabled: !state.enabled })}>
                 <span><b>让大家自己活动</b><small>Float 打开时，Char 和 NPC 会自己刷推、发言和互动</small></span><i />
             </button>
@@ -126,6 +128,7 @@ export function AgentPage({ id }: { id: string }) {
                 <div className="tw-person" key={other.id}><button type="button" onClick={() => push({ page: "profile", id: other.id })}><Avatar account={other} size={36} /><span><b>{other.name}</b><small>{[relation.label, warmth(relation.affinity)].filter(Boolean).join("，")}{reason ? `：${reason}` : ""}</small></span></button></div>
             ))}
             <h2 className="tw-section">记忆</h2>
+            <MemoryAdd accountId={id} />
             {!memories.length ? <p className="tw-hint">还没有值得记住的事。</p> : memories.map(m => (
                 <div className="tw-memory" key={m.id}><p>{m.text}<small>{shortTime(m.createdAt)}{m.sourcePostIds[0] && <button type="button" className="tw-link" onClick={() => push({ page: "thread", id: m.sourcePostIds[0] })}>看来源</button>}</small></p>
                     <button type="button" className="tw-icon-btn" aria-label="删除这条记忆" onClick={() => void run(async () => { if (!m.id) throw new TwitterError("记忆不存在"); await deleteMemory(m.id); }, "已忘记")}><Trash2 size={17} /></button></div>

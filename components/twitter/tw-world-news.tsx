@@ -12,6 +12,7 @@ export function WorldNews() {
         const seen = Number(localStorage.getItem(`tw-seen:${viewer.id}`) ?? 0);
         return {
             notices: (await loadNotices(world, viewer.id)).filter(n => n.at > seen).length,
+            pending: await db.submissions.where("worldId").equals(world.id).filter(s => s.status === "pending").count(),
             dms: await db.messages.where("toId").equals(accounts.user.id).filter(m => !m.readAt).count(),
         };
     }, [world.id, viewer.id]).data;
@@ -46,6 +47,8 @@ export function WorldNews() {
         <>
             <button type="button" className="tw-trend" onClick={() => push({ page: "notifications" })}><b>通知{unread?.notices ? `（${unread.notices} 条新的）` : ""}</b></button>
             <button type="button" className="tw-trend" onClick={() => push({ page: "messages" })}><b>私信{unread?.dms ? `（${unread.dms} 条未读）` : ""}</b></button>
+            <button type="button" className="tw-trend" onClick={() => push({ page: "daily" })}><b>世界日报</b></button>
+            <button type="button" className="tw-trend" onClick={() => push({ page: "submissions" })}><b>投稿箱{unread?.pending ? `（${unread.pending} 条待审批）` : ""}</b></button>
             {away && (
                 <button type="button" className="tw-trend" onClick={() => void db.agentState.where("worldId").equals(world.id).modify(s => { delete s.awayFrom; })}>
                     <b>你离开的这段时间</b>
