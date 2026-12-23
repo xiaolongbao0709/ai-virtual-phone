@@ -12,6 +12,8 @@ export type TwRoute =
     | { page: "profile"; id: string }
     | { page: "people"; kind: PeopleKind; id: string }
     | { page: "search"; q: string }
+    | { page: "community"; id?: string }
+    | { page: "notifications" } | { page: "messages" } | { page: "chat"; id: string }
     | { page: "edit"; id: string }
     | { page: "agent"; id: string } | { page: "ai" } | { page: "npcs" }
     | { page: "bookmarks" } | { page: "drafts" } | { page: "worlds" } | { page: "create" } | { page: "settings" };

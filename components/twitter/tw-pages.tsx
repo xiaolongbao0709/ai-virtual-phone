@@ -1,5 +1,7 @@
 "use client";
 
+import { WorldNews } from "./tw-world-news";
+
 import { useState } from "react";
 import { Camera, ChevronDown, IdCard, MoreHorizontal, Search, Trash2, X } from "lucide-react";
 import { AS_USER, deleteDraft, setFollow, updateProfile } from "@/lib/twitter-service";
@@ -11,6 +13,7 @@ import type { TwAccount, TwMedia } from "@/lib/twitter-types";
 import { Feed, GonePost, PostCard, PostText, RelationItems } from "./tw-post";
 import { Avatar, count, cropToDataUrl, Empty, Lightbox, LoadError, MediaView, PageHeader, SheetItem, shortTime, Skeleton, Tabs, useLive, useTw } from "./tw-ui";
 import { twitterDb } from "@/lib/twitter-db";
+import { trendHistory } from "@/lib/twitter-world";
 
 export function FollowButton({ row }: { row: Pick<PersonRow, "account" | "isFollowing" | "followsViewer"> }) {
     const { viewer, run } = useTw();
@@ -53,6 +56,7 @@ export function HomePage({ onMenu, onWorlds }: { onMenu: () => void; onWorlds: (
                 <button type="button" className="tw-world-switch" onClick={onWorlds}><b>{world.name}</b><ChevronDown size={16} /></button>
                 <button type="button" className="tw-icon-btn" aria-label="关闭 Twitter，回到桌面" onClick={exit}><X size={21} /></button>
             </header>
+            <WorldNews />
             <Tabs<FeedTab> items={[["following", "关注"], ["foryou", "推荐"], ["couple", "情侣"]]} value={tab} onChange={setTab} />
             <Feed key={`${tab}:${viewer.id}`} load={limit => loadFeed(world, viewer.id, tab, limit)} deps={[world.id, viewer.id, tab]} empty={empty[tab]} />
         </>
@@ -84,6 +88,8 @@ export function ExplorePage() {
             <header className="tw-header is-search"><SearchBar onSearch={q => push({ page: "search", q })} /></header>
             {error ? <LoadError retry={retry} /> : !data ? <Skeleton /> : (
                 <>
+                    <button type="button" className="tw-trend" onClick={() => push({ page: "community" })}><b>社区</b><small>发现、加入或创建</small></button>
+                    <TrendHistory />
                     <h2 className="tw-section">近 7 天的话题</h2>
                     {data.trends.length ? data.trends.map((t, i) => (
                         <button type="button" className="tw-trend" key={t.tag} onClick={() => push({ page: "search", q: `#${t.tag}` })}>
@@ -204,6 +210,7 @@ export function ProfilePage({ id, root }: { id: string; root?: boolean }) {
                     <Avatar account={account} size={76} />
                     {mine && <button type="button" className="tw-btn is-ghost" onClick={() => push({ page: "edit", id })}>编辑资料</button>}
                     {id !== viewer.id && !data.blocking && !data.blockedBy && <FollowButton row={data} />}
+                    {viewer.kind === "user" && id !== viewer.id && account.kind !== "couple" && !data.blocking && !data.blockedBy && <button type="button" className="tw-btn is-ghost" onClick={() => push({ page: "chat", id })}>私信</button>}
                 </div>
                 <h2>{account.name}</h2>
                 <p className="tw-handle">@{account.handle}{data.followsViewer && id !== viewer.id ? <span>关注了你</span> : null}</p>
@@ -312,5 +319,22 @@ export function DraftsPage() {
                 </div>
             ))}
         </>
+    );
+}
+
+function TrendHistory() {
+    const { world, push } = useTw();
+    const { data } = useLive(async () => trendHistory(await twitterDb.posts.where("[worldId+createdAt]").between([world.id, Date.now() - 15 * 86_400_000], [world.id, Infinity]).toArray(), Date.now()), [world.id]);
+    if (!data?.length) return null;
+    return (
+        <details className="tw-section">
+            <summary>历史热搜</summary>
+            {data.map(d => (
+                <div key={d.day}>
+                    <small>{new Date(d.day).toLocaleDateString("zh-CN")}</small>
+                    {d.tags.map(t => <button type="button" className="tw-trend" key={t.tag} onClick={() => push({ page: "search", q: `#${t.tag}` })}><b>#{t.tag}</b><small>{t.people} 人参与</small></button>)}
+                </div>
+            ))}
+        </details>
     );
 }

@@ -11,7 +11,7 @@ import type { TwAction, TwAgentStatus } from "@/lib/twitter-types";
 import { Avatar, Empty, LoadError, PageHeader, SheetItem, shortTime, Skeleton, useLive, useTw } from "./tw-ui";
 
 const STATUS: Record<TwAgentStatus, string> = { active: "活跃", dormant: "休眠", archived: "已归档" };
-const VERB: Record<TwAction["type"], string> = { post: "发推", reply: "回复", quote: "引用", like: "点赞", repost: "转发", follow: "关注", unfollow: "取消关注", vote: "投票", status: "改简介" };
+const VERB: Record<TwAction["type"], string> = { post: "发推", reply: "回复", quote: "引用", like: "点赞", repost: "转发", follow: "关注", unfollow: "取消关注", vote: "投票", status: "改简介", join: "加入社区", dm: "发私信" };
 
 function actionLine(a: TwAction): string {
     const what = `${VERB[a.type] ?? "未知动作"}${a.text ? `：${a.text.slice(0, 50)}` : ""}`;
