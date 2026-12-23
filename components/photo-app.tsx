@@ -31,14 +31,14 @@ const HEART = [1, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 17, 18, 22]; // 5×5 网
 
 const CSS = `
 .ph{position:absolute;inset:0;z-index:50;background:var(--c-bg,#fff);color:var(--c-text,#000);--g:color-mix(in srgb,var(--c-bg,#fff) 68%,transparent)}
-.ph button{font:inherit;cursor:pointer;background:none;border:0;color:inherit}
+/* 放进 base 层，避免盖掉子页面的 Tailwind 尺寸和按钮颜色 */
+@layer base{.ph button{font:inherit;cursor:pointer;background:none;border:0;color:inherit}}
 .ph .glass{background:var(--g);backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);box-shadow:0 8px 30px #0002,inset 0 0 0 1px #8883}
 .ph-top{position:absolute;z-index:4;top:var(--page-header-safe-top,48px);left:16px;right:16px;display:flex;justify-content:space-between}
 .ph .pill{min-width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center;padding:0 14px;font-weight:600}
 .ph-scroll{height:100%;overflow-y:auto;padding:calc(var(--page-header-safe-top,48px) + 60px) 0 110px}
 .ph-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}.ph-grid button{aspect-ratio:1;padding:0}
-/* :where 降低优先级，避免盖掉子组件里缩略图的尺寸 */
-:where(.ph) img{width:100%;height:100%;object-fit:cover;display:block}
+@layer base{:where(.ph) img{width:100%;height:100%;object-fit:cover;display:block}}
 .ph .menu{position:absolute;z-index:6;top:calc(var(--page-header-safe-top,48px) + 4px);left:50%;transform:translateX(-50%);width:min(290px,80%);max-height:72%;overflow-y:auto;border-radius:34px;padding:10px}
 .ph .row{display:flex;align-items:center;gap:14px;width:100%;padding:11px 14px;text-align:left}
 .ph .seg{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px;border-radius:24px;font-size:13px;font-weight:600}

@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { ChevronLeft } from "lucide-react";
+import { ItemActions } from "./diary/item-actions";
 import { loadCharacters } from "@/lib/character-storage";
 import { isKvHydrated, kvGet, kvSet } from "@/lib/kv-db";
 import { CHANGELOG } from "@/lib/changelog";
-import { Anniversary, Card, armCardPushes, cancelCardPush, deliverCards, loadAnniversaries, loadCards, openCard, saveAnniversaries } from "@/lib/holiday-cards";
+import { Anniversary, Card, armCardPushes, deliverCards, loadAnniversaries, loadCards, openCard, saveAnniversaries } from "@/lib/holiday-cards";
 
 const overlay: React.CSSProperties = { position: "fixed", inset: 0, zIndex: 10000, display: "grid", placeItems: "center", padding: 24, background: "rgba(40,30,35,.55)" };
 const paper: React.CSSProperties = { width: "min(100%, 340px)", maxHeight: "80vh", overflowY: "auto", padding: 24, borderRadius: 18, background: "#fffaf4", color: "#5a464b", boxShadow: "0 18px 50px rgba(0,0,0,.25)", textAlign: "center" };
@@ -103,16 +104,18 @@ export function HolidayCardApp({ onBack }: { onBack: () => void }) {
         </select>
         <button type="button" disabled={!id || !name.trim() || !date} onClick={() => { update([...list, { id: crypto.randomUUID(), characterId: id, name: name.trim(), date, repeat }]); setName(""); }}>添加</button>
         {list.map(a => (
-          <p key={a.id}>{a.date} {a.name} · {who(a.characterId)} <button type="button" onClick={() => {
-            for (let i = 0; i <= 30; i++) { const d = new Date(); d.setDate(d.getDate() + i); cancelCardPush(`${d.toLocaleDateString("sv-SE")}:${a.id}`); }
-            update(list.filter(x => x.id !== a.id));
-          }}>删除</button></p>
+          <div key={a.id}>{a.date} {a.name} · {who(a.characterId)}
+            <ItemActions kind="anniversary" characterId={a.characterId} id={a.id} onChange={() => setList(loadAnniversaries())} />
+          </div>
         ))}
         <button type="button" onClick={async () => { setPush("预约中…"); setPush(await armCardPushes()); }}>检查离线通知</button>
         {push && <p role="status">{push}</p>}
         <strong>收到的卡片</strong>
-        {loadCards().slice().reverse().map(c => (
-          <button key={c.id} type="button" style={{ padding: 12 }} onClick={() => setViewing(c)}>{c.icon} {c.title} · {who(c.characterId)} · {c.date}</button>
+        {loadCards().filter(c => !c.removed).reverse().map(c => (
+          <div key={c.id}>
+            <button type="button" style={{ padding: 12 }} onClick={() => setViewing(c)}>{c.icon} {c.title} · {who(c.characterId)} · {c.date}</button>
+            <ItemActions kind="card" characterId={c.characterId} id={c.id} onChange={() => setList(loadAnniversaries())} />
+          </div>
         ))}
       </main>
       {viewing && <Letter card={viewing} onClose={() => setViewing(undefined)} />}
