@@ -14,6 +14,7 @@ export type TwRoute =
     | { page: "search"; q: string }
     | { page: "community"; id?: string }
     | { page: "model" }
+    | { page: "stats" } | { page: "events" } | { page: "lists" } | { page: "list"; id: string }
     | { page: "daily" } | { page: "submissions" }
     | { page: "notifications" } | { page: "messages" } | { page: "chat"; id: string }
     | { page: "edit"; id: string }

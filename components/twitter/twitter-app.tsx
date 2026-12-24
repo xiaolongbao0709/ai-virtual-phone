@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Bookmark, Contact, FileText, Globe2, Home, PenLine, Search, Settings, User, UsersRound } from "lucide-react";
+import { BarChart3, Bell, List, Mail, Moon, Sun, Bookmark, Contact, FileText, Globe2, Home, PenLine, Search, Settings, User, UsersRound } from "lucide-react";
 import { hydrateKvDb, kvGet, kvSet } from "@/lib/kv-db";
 import { TwitterError } from "@/lib/twitter-service";
 import { setTwitterForeground } from "@/lib/twitter-agent-service";
@@ -14,6 +14,10 @@ import { ChatPage, MessagesPage, NotificationsPage } from "./tw-inbox";
 import { DailyPage, SubmissionsPage } from "./tw-daily";
 import { AiModelPage } from "./tw-ai";
 import { AgentPage, AiPage, NpcsPage } from "./tw-agents";
+import { ListPage, ListsPage } from "./tw-lists";
+import { EventsPage } from "./tw-events";
+import { StatsPage } from "./tw-stats";
+import { Aside } from "./tw-aside";
 import { Composer } from "./tw-composer";
 import { CreateWorldForm, SettingsPage, WorldSheet, WorldsPage } from "./tw-worlds";
 
@@ -43,8 +47,8 @@ export function TwitterApp({ onClose }: { onClose: () => void }) {
     );
 }
 
-type Tab = "home" | "explore" | "couple" | "me";
-const TABS: [Tab, string, typeof Home][] = [["home", "首页", Home], ["explore", "探索", Search], ["couple", "情侣", UsersRound], ["me", "我的", User]];
+type Tab = "home" | "explore" | "notifications" | "messages";
+const TABS: [Tab, string, typeof Home][] = [["home", "首页", Home], ["explore", "探索", Search], ["notifications", "通知", Bell], ["messages", "私信", Mail]];
 
 function WorldShell({ world, prefs, update, onClose }: { world: TwWorld; prefs: UiPrefs; update: (patch: Partial<UiPrefs>) => void; onClose: () => void }) {
     const { data: accounts, error, retry } = useLive(() => worldAccounts(world), [world.id]);
@@ -106,6 +110,10 @@ function WorldShell({ world, prefs, update, onClose }: { world: TwWorld; prefs: 
             case "chat": return <ChatPage id={route.id} />;
             case "daily": return <DailyPage />;
             case "submissions": return <SubmissionsPage />;
+            case "stats": return <StatsPage />;
+            case "events": return <EventsPage />;
+            case "lists": return <ListsPage />;
+            case "list": return <ListPage id={route.id} />;
             case "model": return <AiModelPage />;
             case "search": return <SearchPage q={route.q} />;
             case "edit": return <EditProfilePage id={route.id} />;
@@ -127,13 +135,20 @@ function WorldShell({ world, prefs, update, onClose }: { world: TwWorld; prefs: 
                     <div key={id} className="tw-layer has-nav" hidden={id !== tab || undefined} inert={stack.length > 0} ref={el => { layers.current[id] = el; }}>
                         {id === "home" && <HomePage onMenu={() => setDrawer(true)} onWorlds={() => setSheet(<WorldSheet />)} />}
                         {id === "explore" && <ExplorePage />}
-                        {id === "couple" && <ProfilePage id={ctx.accounts.couple.id} root />}
-                        {id === "me" && <ProfilePage id={ctx.accounts.user.id} root />}
+                        {id === "notifications" && <NotificationsPage root />}
+                        {id === "messages" && <MessagesPage root />}
                     </div>
                 ))}
+                <nav className="tw-rail" aria-label="侧边导航">
+                    <TwMark size={30} />
+                    {TABS.map(([id, label, Icon]) => <button type="button" key={id} aria-current={id === tab ? "page" : undefined} onClick={() => { setStack([]); openTab(id); }}><Icon size={26} strokeWidth={id === tab ? 2.5 : 1.8} /><span>{label}</span></button>)}
+                    <button type="button" onClick={() => setDrawer(true)}><Settings size={26} /><span>更多</span></button>
+                    <button type="button" className="tw-post-btn" onClick={() => ctx.compose()}><PenLine size={22} /><span>发帖</span></button>
+                </nav>
+                <Aside />
                 <button type="button" className="tw-fab" aria-label="发推" onClick={() => ctx.compose()}><PenLine size={23} /></button>
                 <nav className="tw-nav" aria-label="主导航">
-                    {TABS.map(([id, label, Icon]) => <button type="button" key={id} aria-current={id === tab ? "page" : undefined} onClick={() => openTab(id)}><Icon size={23} strokeWidth={id === tab ? 2.5 : 1.8} /><span>{label}</span></button>)}
+                    {TABS.map(([id, label, Icon]) => <button type="button" key={id} aria-current={id === tab ? "page" : undefined} onClick={() => { setStack([]); openTab(id); }}><Icon size={23} strokeWidth={id === tab ? 2.5 : 1.8} /><span>{label}</span></button>)}
                 </nav>
                 {stack.map((entry, i) => <div key={entry.key} className="tw-layer is-pushed" inert={i < stack.length - 1}>{renderRoute(entry.route)}</div>)}
             </div>
@@ -143,7 +158,7 @@ function WorldShell({ world, prefs, update, onClose }: { world: TwWorld; prefs: 
             {drawer && (
                 <div className="tw-scrim is-drawer" onClick={() => setDrawer(false)}>
                     <aside className="tw-drawer" role="dialog" aria-modal="true" aria-label="菜单" onClick={e => e.stopPropagation()}>
-                        <p className="tw-brand"><TwMark />Twitter</p>
+                        <p className="tw-brand"><TwMark />Twitter<button type="button" className="tw-icon-btn tw-theme" aria-label={ctx.theme === "dark" ? "切换到日间模式" : "切换到夜间模式"} onClick={() => ctx.setTheme(ctx.theme === "dark" ? "light" : "dark")}>{ctx.theme === "dark" ? <Sun size={21} /> : <Moon size={21} />}</button></p>
                         <h2>使用的账号</h2>
                         <div role="radiogroup" aria-label="使用的账号">
                             {[ctx.accounts.user, ctx.accounts.couple].map(a => (
@@ -152,7 +167,11 @@ function WorldShell({ world, prefs, update, onClose }: { world: TwWorld; prefs: 
                         </div>
                         <hr />
                         <button type="button" onClick={() => go({ page: "profile", id: ctx.accounts.char.id })}><Avatar account={ctx.accounts.char} size={22} />{ctx.accounts.char.name} 的主页</button>
+                        <button type="button" onClick={() => go({ page: "profile", id: ctx.accounts.user.id })}><User size={22} />个人资料</button>
+                        <button type="button" onClick={() => go({ page: "profile", id: ctx.accounts.couple.id })}><UsersRound size={22} />情侣主页</button>
                         <button type="button" onClick={() => go({ page: "npcs" })}><Contact size={21} />世界里的人</button>
+                        <button type="button" onClick={() => go({ page: "stats" })}><BarChart3 size={21} />账号数据</button>
+                        <button type="button" onClick={() => go({ page: "lists" })}><List size={21} />列表</button>
                         <button type="button" onClick={() => go({ page: "bookmarks" })}><Bookmark size={21} />收藏</button>
                         <button type="button" onClick={() => go({ page: "drafts" })}><FileText size={21} />草稿</button>
                         <button type="button" onClick={() => go({ page: "worlds" })}><Globe2 size={21} />世界</button>

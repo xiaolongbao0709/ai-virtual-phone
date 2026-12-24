@@ -5,12 +5,13 @@ import { twitterDb as db } from "@/lib/twitter-db";
 import { markRead, sendDm, thread } from "@/lib/twitter-dm";
 import { loadNotices } from "@/lib/twitter-notifications";
 import { TwitterError } from "@/lib/twitter-service";
-import { Empty, LoadError, PageHeader, shortTime, Skeleton, useLive, useTw } from "./tw-ui";
+import { Empty, LoadError, PageHeader, shortTime, Skeleton, Tabs, useLive, useTw } from "./tw-ui";
 
 const LABEL = { like: "赞了你的推文", repost: "转发了你的推文", reply: "回复了你", quote: "引用了你", mention: "提到了你", follow: "关注了你" };
 
-export function NotificationsPage() {
+export function NotificationsPage({ root }: { root?: boolean }) {
     const { world, viewer, push, back } = useTw();
+    const [only, setOnly] = useState<"all" | "mention">("all");
     const { data, error, retry } = useLive(async () => {
         const notices = await loadNotices(world, viewer.id);
         const people = await db.accounts.bulkGet(notices.map(n => n.fromId));
@@ -19,8 +20,9 @@ export function NotificationsPage() {
     useEffect(() => () => { localStorage.setItem(`tw-seen:${viewer.id}`, String(Date.now())); }, [viewer.id]);
     return (
         <>
-            <PageHeader onBack={back} title="通知" />
-            {error ? <LoadError retry={retry} /> : !data ? <Skeleton /> : data.length ? data.map(n => (
+            <PageHeader onBack={root ? undefined : back} title="通知" />
+            <Tabs<"all" | "mention"> items={[["all", "全部"], ["mention", "提及"]]} value={only} onChange={setOnly} />
+            {error ? <LoadError retry={retry} /> : !data ? <Skeleton /> : data.some(n => only === "all" || n.kind === "mention" || n.kind === "reply") ? data.filter(n => only === "all" || n.kind === "mention" || n.kind === "reply").map(n => (
                 <button type="button" className="tw-trend" key={n.key} onClick={() => push(n.postId ? { page: "thread", id: n.postId } : { page: "profile", id: n.fromId })}>
                     <b>{n.name} {LABEL[n.kind]}</b>{n.text && <small>{n.text}</small>}<small>{shortTime(n.at)}</small>
                 </button>
@@ -29,18 +31,24 @@ export function NotificationsPage() {
     );
 }
 
-export function MessagesPage() {
+export function MessagesPage({ root }: { root?: boolean }) {
     const { world, accounts, push, back } = useTw();
     const me = accounts.user.id;
+    const [box, setBox] = useState<"main" | "request">("main");
+    const [q, setQ] = useState("");
     const { data, error, retry } = useLive(async () => {
         const all = (await db.messages.where("worldId").equals(world.id).toArray()).filter(m => m.fromId === me || m.toId === me).sort((a, b) => b.createdAt - a.createdAt);
         const ids = [...new Set([accounts.char.id, ...all.map(m => m.fromId === me ? m.toId : m.fromId)])];
-        return (await db.accounts.bulkGet(ids)).flatMap(a => a ? [{ a, last: all.find(m => m.fromId === a.id || m.toId === a.id), unread: all.filter(m => m.fromId === a.id && !m.readAt).length }] : []);
+        const followed = new Set((await db.follows.where("fromId").equals(me).toArray()).map(f => f.toId));
+        const blocked = new Set([...(await db.blocks.where("fromId").equals(me).toArray()).map(b => b.toId), ...(await db.blocks.where("toId").equals(me).toArray()).map(b => b.fromId)]);
+        return (await db.accounts.bulkGet(ids)).flatMap(a => a && !blocked.has(a.id) ? [{ a, request: a.id !== accounts.char.id && !followed.has(a.id) && !all.some(m => m.fromId === me && m.toId === a.id), texts: all.filter(m => m.fromId === a.id || m.toId === a.id).map(m => m.text), last: all.find(m => m.fromId === a.id || m.toId === a.id), unread: all.filter(m => m.fromId === a.id && !m.readAt).length }] : []);
     }, [world.id]);
     return (
         <>
-            <PageHeader onBack={back} title="私信" sub={`@${accounts.user.handle}`} />
-            {error ? <LoadError retry={retry} /> : !data ? <Skeleton /> : data.map(({ a, last, unread }) => (
+            <PageHeader onBack={root ? undefined : back} title="私信" sub={`@${accounts.user.handle}`} />
+            <Tabs<"main" | "request"> items={[["main", "收件箱"], ["request", `消息请求${data?.some(r => r.request) ? `（${data.filter(r => r.request).length}）` : ""}`]]} value={box} onChange={setBox} />
+            <div className="tw-list-new"><input aria-label="搜索私信" placeholder="搜索姓名或消息" value={q} onChange={e => setQ(e.target.value)} /></div>
+            {error ? <LoadError retry={retry} /> : !data ? <Skeleton /> : data.filter(r => q.trim() ? [r.a.name, r.a.handle, ...r.texts].some(t => t.toLowerCase().includes(q.trim().toLowerCase())) : r.request === (box === "request")).map(({ a, last, unread }) => (
                 <button type="button" className="tw-trend" key={a.id} onClick={() => push({ page: "chat", id: a.id })}>
                     <b>{a.name}{unread ? `（${unread} 条未读）` : ""}</b><small>{last?.text ?? "还没有聊过"}</small>
                 </button>
@@ -68,7 +76,7 @@ export function ChatPage({ id }: { id: string }) {
         <>
             <PageHeader onBack={back} title={data.other.name} sub={`@${data.other.handle}`} />
             {data.messages.map(m => (
-                <div className="tw-section" key={m.id} style={{ textAlign: m.fromId === me ? "right" : "left", whiteSpace: "pre-wrap" }}>
+                <div className={`tw-bubble${m.fromId === me ? " is-mine" : ""}`} key={m.id}>
                     <div>{m.text}</div><small>{shortTime(m.createdAt)}{m.fromId === me && m.readAt ? " · 已读" : ""}</small>
                 </div>
             ))}

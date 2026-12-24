@@ -341,3 +341,62 @@
 .tw-memory p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tw-memory small { display: flex; gap: 12px; }
 .tw-memory .tw-icon-btn { color: var(--tw-dim); }
+
+/* ── 经典时间线外观：日/夜配色、左侧导航、居中时间线 ── */
+.tw-app { container-type: size; --tw-bg: #000; --tw-raise: #16181c; --tw-fill: #202327; --tw-line: #2f3336; --tw-text: #e7e9ea; --tw-dim: #71767b; --tw-ink: #eff3f4; --tw-on-ink: #000; --tw-accent: #2f8cff; }
+.tw-app[data-theme="light"] { --tw-bg: #fff; --tw-raise: #fff; --tw-fill: #eff3f4; --tw-line: #eff3f4; --tw-text: #0f1419; --tw-dim: #536471; --tw-ink: #0f1419; --tw-on-ink: #fff; }
+.tw-app .tw-fab, .tw-app .tw-post-btn { background: var(--tw-accent); color: #fff; }
+.tw-tabs [aria-selected="true"] span { border-color: var(--tw-accent); border-radius: 2px; }
+.tw-header, .tw-tabs, .tw-nav { background: color-mix(in srgb, var(--tw-bg) 85%, transparent); backdrop-filter: blur(12px); }
+.tw-nav span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tw-nav button { padding: 13px 0; }
+.tw-brand .tw-theme { margin-left: auto; }
+.tw-app .tw-rail { display: none; }
+@container (min-width: 700px) {
+  .tw-app .tw-nav, .tw-app .tw-fab { display: none; }
+  .tw-app .tw-rail { display: flex; flex-direction: column; align-items: center; gap: 8px; position: absolute; z-index: 6; top: 0; bottom: 0; left: max(0px, calc(50% - 440px)); width: 80px; padding: var(--tw-safe-top) 8px 16px; border-right: 1px solid var(--tw-line); overflow-y: auto; }
+  .tw-rail button { display: flex; align-items: center; justify-content: center; gap: 18px; min-width: 50px; min-height: 50px; border-radius: 99px; font-size: 20px; }
+  .tw-rail button:hover { background: var(--tw-fill); }
+  .tw-app .tw-rail .tw-post-btn:hover { background: var(--tw-accent); filter: brightness(.92); }
+  .tw-rail span { display: none; }
+  .tw-rail [aria-current] { font-weight: 700; }
+  .tw-layer { left: calc(max(0px, 50% - 440px) + 80px); right: auto; width: min(600px, 100% - 80px); border-right: 1px solid var(--tw-line); }
+  .tw-layer.has-nav { padding-bottom: 24px; }
+}
+@container (min-width: 1100px) {
+  .tw-app .tw-rail { left: calc(50% - 440px); width: 240px; align-items: stretch; }
+  .tw-rail > svg { margin-left: 12px; }
+  .tw-rail button { justify-content: flex-start; padding: 0 14px; }
+  .tw-rail .tw-post-btn { justify-content: center; }
+  .tw-rail span { display: inline; }
+  .tw-layer { left: calc(50% - 200px); }
+}
+
+/* ── 推文卡片与右侧栏 ── */
+.tw-post { transition: background-color .2s; }
+.tw-post:not(.is-focus):hover { background: color-mix(in srgb, var(--tw-text) 3%, transparent); }
+.tw-actions { max-width: 425px; }
+.tw-actions button { border-radius: 99px; }
+.tw-actions button:hover { color: var(--tw-accent); background: color-mix(in srgb, currentColor 10%, transparent); }
+.tw-actions [data-kind="like"]:hover { color: var(--tw-like); }
+.tw-actions [data-kind="repost"]:hover { color: var(--tw-repost); }
+.tw-tabs button:hover { background: var(--tw-fill); }
+.tw-app .tw-aside { display: none; }
+@container (min-width: 1180px) {
+  .tw-app .tw-rail { left: calc(50% - 580px); }
+  .tw-layer { left: calc(50% - 340px); }
+  .tw-app .tw-aside { display: flex; flex-direction: column; gap: 16px; position: absolute; z-index: 1; top: 0; bottom: 0; left: calc(50% + 280px); width: 300px; padding: calc(var(--tw-safe-top) + 6px) 0 24px; overflow-y: auto; }
+  .tw-aside section { flex: none; border: 1px solid var(--tw-line); border-radius: 16px; overflow: hidden; }
+}
+
+.tw-list-new { display: flex; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--tw-line); }
+.tw-app .tw-list-new input { flex: 1; min-width: 0; padding: 0 14px; border-radius: 99px; background: var(--tw-fill); }
+.tw-app .tw-list-person { width: 100%; padding: 8px 16px; }
+
+.tw-bubble { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 16px; }
+.tw-bubble > div { max-width: 78%; padding: 10px 14px; border-radius: 18px 18px 18px 4px; background: var(--tw-fill); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tw-bubble.is-mine { align-items: flex-end; }
+.tw-bubble.is-mine > div { border-radius: 18px 18px 4px 18px; background: var(--tw-accent); color: #fff; }
+
+.tw-stat { display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--tw-line); }
+.tw-stat b { margin-left: auto; font-size: 20px; }

@@ -1,5 +1,7 @@
 "use client";
 
+import type { TwMemory } from "@/lib/twitter-types";
+import { twitterDb as db } from "@/lib/twitter-db";
 import { MemoryAdd } from "./tw-ai";
 import { useState } from "react";
 import { Archive, Moon, RotateCcw, Trash2 } from "lucide-react";
@@ -100,8 +102,44 @@ export function NpcsPage() {
 
 const warmth = (n: number) => n >= 60 ? "很亲近" : n >= 25 ? "有好感" : n > -15 ? "普通" : n > -50 ? "有点反感" : "很反感";
 
+function RelationLog({ worldId, id }: { worldId: string; id: string }) {
+    const { data, error, retry } = useLive(async () => {
+        const rows = await db.relationHistory.where("worldId").equals(worldId).filter(c => c.fromId === id).toArray();
+        const recent = rows.sort((a, b) => b.createdAt - a.createdAt).slice(0, 20);
+        const people = await db.accounts.bulkGet(recent.map(c => c.toId));
+        return recent.map((c, i) => ({ ...c, name: people[i]?.name ?? "已删除账号" }));
+    }, [worldId, id]);
+    if (error) return <LoadError retry={retry} />;
+    if (!data) return <Skeleton />;
+    if (!data.length) return <p className="tw-hint">关系还没有发生过变化。</p>;
+    return <>{data.map(c => <div className="tw-log" key={c.id}><span><b>{c.delta > 0 ? "更亲近" : c.delta < 0 ? "更疏远" : "有新看法"}：{c.name}</b><small>{c.reason}</small></span><time>{shortTime(c.createdAt)}</time></div>)}</>;
+}
+
+function MemoryList({ memories }: { memories: TwMemory[] }) {
+    const { push, run } = useTw();
+    const [byImportance, setByImportance] = useState(false);
+    const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+    if (!memories.length) return <p className="tw-hint">还没有值得记住的事。</p>;
+    const rows = byImportance ? [...memories].sort((a, b) => b.importance - a.importance || b.createdAt - a.createdAt) : memories;
+    const save = async () => {
+        const text = editing?.text.trim();
+        if (editing && text && await run(() => db.memories.update(editing.id, { text }), "记忆已更新")) setEditing(null);
+    };
+    return (
+        <>
+            <div className="tw-inline tw-pad"><button type="button" className="tw-btn is-ghost is-small" onClick={() => setByImportance(v => !v)}>{byImportance ? "改按默认顺序" : "按重要度排序"}</button></div>
+            {rows.map(m => editing?.id === m.id ? (
+                <div className="tw-list-new" key={m.id}><input aria-label="修改记忆" autoFocus maxLength={200} value={editing.text} onChange={e => setEditing({ id: m.id, text: e.target.value })} /><button type="button" className="tw-btn is-small" disabled={!editing.text.trim()} onClick={() => void save()}>保存</button><button type="button" className="tw-btn is-ghost is-small" onClick={() => setEditing(null)}>取消</button></div>
+            ) : (
+                <div className="tw-memory" key={m.id}><p>{m.text}<small>{shortTime(m.createdAt)}{m.sourcePostIds[0] && <button type="button" className="tw-link" onClick={() => push({ page: "thread", id: m.sourcePostIds[0] })}>看来源</button>}<button type="button" className="tw-link" onClick={() => setEditing({ id: m.id, text: m.text })}>修改</button></small></p>
+                    <button type="button" className="tw-icon-btn" aria-label="删除这条记忆" onClick={() => void run(() => deleteMemory(m.id), "已忘记")}><Trash2 size={17} /></button></div>
+            ))}
+        </>
+    );
+}
+
 export function AgentPage({ id }: { id: string }) {
-    const { back, push, openSheet, closeSheet, run, accounts } = useTw();
+    const { back, push, openSheet, closeSheet, run, accounts, world } = useTw();
     const { data, error, retry } = useLive(() => loadAgentDetail(id), [id]);
     if (error) return <><PageHeader title="人物" onBack={back} /><LoadError retry={retry} /></>;
     if (data === undefined) return <><PageHeader title="人物" onBack={back} /><Skeleton /></>;
@@ -127,12 +165,11 @@ export function AgentPage({ id }: { id: string }) {
             {!relations.length ? <p className="tw-hint">还没有形成明确的看法。</p> : relations.map(({ relation, account: other, reason }) => (
                 <div className="tw-person" key={other.id}><button type="button" onClick={() => push({ page: "profile", id: other.id })}><Avatar account={other} size={36} /><span><b>{other.name}</b><small>{[relation.label, warmth(relation.affinity)].filter(Boolean).join("，")}{reason ? `：${reason}` : ""}</small></span></button></div>
             ))}
+            <h2 className="tw-section">关系变化</h2>
+            <RelationLog worldId={world.id} id={id} />
             <h2 className="tw-section">记忆</h2>
             <MemoryAdd accountId={id} />
-            {!memories.length ? <p className="tw-hint">还没有值得记住的事。</p> : memories.map(m => (
-                <div className="tw-memory" key={m.id}><p>{m.text}<small>{shortTime(m.createdAt)}{m.sourcePostIds[0] && <button type="button" className="tw-link" onClick={() => push({ page: "thread", id: m.sourcePostIds[0] })}>看来源</button>}</small></p>
-                    <button type="button" className="tw-icon-btn" aria-label="删除这条记忆" onClick={() => void run(async () => { if (!m.id) throw new TwitterError("记忆不存在"); await deleteMemory(m.id); }, "已忘记")}><Trash2 size={17} /></button></div>
-            ))}
+            <MemoryList memories={memories} />
             <h2 className="tw-section">最近的行为</h2>
             {!actions.length ? <p className="tw-hint">还没有活动记录。</p> : actions.map(a => <div className="tw-log" key={a.id} data-status={a.status}><span><small>{actionLine(a)}</small></span><time>{a.status === "pending" ? "" : shortTime(a.runAt)}</time></div>)}
         </>

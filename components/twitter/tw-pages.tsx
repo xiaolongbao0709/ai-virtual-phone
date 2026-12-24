@@ -26,7 +26,7 @@ export function FollowButton({ row }: { row: Pick<PersonRow, "account" | "isFoll
     );
 }
 
-function PersonLine({ row, action = true }: { row: PersonRow; action?: boolean }) {
+export function PersonLine({ row, action = true }: { row: PersonRow; action?: boolean }) {
     const { push } = useTw();
     return (
         <div className="tw-person">
@@ -65,7 +65,7 @@ export function HomePage({ onMenu, onWorlds }: { onMenu: () => void; onWorlds: (
 
 // ── 探索 ──
 
-function SearchBar({ initial, onSearch, autoFocus }: { initial?: string; onSearch: (q: string) => void; autoFocus?: boolean }) {
+export function SearchBar({ initial, onSearch, autoFocus }: { initial?: string; onSearch: (q: string) => void; autoFocus?: boolean }) {
     const [q, setQ] = useState(initial ?? "");
     return (
         <div className="tw-search" role="search">
@@ -89,6 +89,7 @@ export function ExplorePage() {
             {error ? <LoadError retry={retry} /> : !data ? <Skeleton /> : (
                 <>
                     <button type="button" className="tw-trend" onClick={() => push({ page: "community" })}><b>社区</b><small>发现、加入或创建</small></button>
+                    <button type="button" className="tw-trend" onClick={() => push({ page: "events" })}><b>事件档案</b><small>正在发生和已经结束的事</small></button>
                     <TrendHistory />
                     <h2 className="tw-section">近 7 天的话题</h2>
                     {data.trends.length ? data.trends.map((t, i) => (

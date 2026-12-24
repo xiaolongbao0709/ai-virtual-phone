@@ -370,3 +370,12 @@ export async function loadActionLog(worldId: string, limit = 30): Promise<{ acti
     const accounts = await db.accounts.bulkGet(rows.map(r => r.accountId));
     return rows.map((action, i) => ({ action, account: accounts[i] }));
 }
+
+/** 列表时间线：只看成员的原创帖子，沿用屏蔽与静音规则。 */
+export async function loadListFeed(worldId: string, viewerId: string, memberIds: string[]) {
+    const { hidden, quiet } = await visibility(viewerId);
+    const ids = new Set(memberIds.filter(id => !quiet.has(id)));
+    const posts = await db.posts.where("[worldId+createdAt]").between([worldId, 0], [worldId, Infinity]).reverse()
+        .filter(p => !p.replyToId && ids.has(p.authorId)).limit(100).toArray();
+    return toFeed(await buildViews(posts, viewerId, hidden));
+}

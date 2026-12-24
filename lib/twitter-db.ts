@@ -31,6 +31,7 @@ class TwitterDatabase extends Dexie {
     submissions!: Dexie.Table<TwSubmission, string>;
     aiLogs!: Dexie.Table<TwAiLog, string>;
     events!: Dexie.Table<TwEvent, string>;
+    lists!: Dexie.Table<{ id: string; worldId: string; ownerId: string; name: string; memberIds: string[] }, string>;
 
     constructor() {
         super("AiPhoneTwitterDB");
@@ -68,6 +69,7 @@ class TwitterDatabase extends Dexie {
         this.version(5).stores({ messages: "id, worldId, [convId+createdAt], toId" });
         this.version(6).stores({ submissions: "id, worldId" });
         this.version(7).stores({ aiLogs: "id, worldId" });
+        this.version(8).stores({ lists: "id, worldId" });
     }
 }
 
