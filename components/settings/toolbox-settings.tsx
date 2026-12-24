@@ -35,6 +35,8 @@ import {
 } from "@/lib/internal-capability-storage";
 import { discoverMcpTools, startMcpOAuth } from "@/lib/tool-executor";
 import { getMaxToolRounds, loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
+import { DOUYIN_CAPABILITY_ID } from "@/lib/douyin-tool";
+import { DouyinToolboxPanel } from "@/components/settings/douyin-toolbox-panel";
 import { SettingsContext } from "@/components/phone-settings-app";
 import { Toggle, Input, Textarea, Select } from "@/components/ui/form";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
@@ -1675,6 +1677,16 @@ export function ToolboxSettings() {
             {editInternalId && (() => {
                 const capability = internalCapabilities.find(item => item.id === editInternalId);
                 if (!capability) return null;
+                if (capability.id === DOUYIN_CAPABILITY_ID) {
+                    return (
+                        <ContentDialog title={capability.name} confirmLabel="完成" onConfirm={() => setEditInternalId(null)} onCancel={() => setEditInternalId(null)}>
+                            <DouyinToolboxPanel
+                                enabled={capability.enabled && capability.mode !== "off"}
+                                onToggle={on => updateInternalCapability(capability.id, { enabled: on, mode: on ? "auto" : "off" })}
+                            />
+                        </ContentDialog>
+                    );
+                }
                 if (isAutoOnlyInternalCapability(capability.id)) {
                     return (
                         <ContentDialog
