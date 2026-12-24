@@ -1,6 +1,8 @@
 name: Apply Update
 on:
   workflow_dispatch:
+  push:
+    paths: [update.zip]
 permissions:
   contents: write
 jobs:
