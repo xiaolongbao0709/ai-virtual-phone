@@ -25,7 +25,8 @@ jobs:
             code=$?
             [ $code -eq 0 ] && return
             sleep 1
-            msg=$(tail -n 12 "$LOG" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            err=$(grep -m1 -A25 'What went wrong' "$LOG" || tail -n 20 "$LOG")
+            msg=$(echo "$err" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=失败步骤：$STEP::$msg"
           }
           trap report EXIT
