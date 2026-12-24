@@ -13,6 +13,7 @@ import type { TwAccount, TwMedia } from "@/lib/twitter-types";
 import { Feed, GonePost, PostCard, PostText, RelationItems } from "./tw-post";
 import { Avatar, count, cropToDataUrl, Empty, Lightbox, LoadError, MediaView, PageHeader, SheetItem, shortTime, Skeleton, Tabs, useLive, useTw } from "./tw-ui";
 import { RefreshBar } from "./tw-lore";
+import { runBuzz } from "./tw-buzz";
 import { twitterDb } from "@/lib/twitter-db";
 import { trendHistory } from "@/lib/twitter-world";
 
@@ -130,7 +131,9 @@ export function SearchPage({ q }: { q: string }) {
 // ── 推文详情 ──
 
 export function ThreadPage({ id }: { id: string }) {
-    const { viewer, back, compose } = useTw();
+    const { world, accounts, viewer, back, compose, toast } = useTw();
+    const [buzzing, setBuzzing] = useState(false);
+    const buzz = async () => { setBuzzing(true); await runBuzz(world, id, toast); setBuzzing(false); };
     const { data, error, retry } = useLive(() => loadThread(id, viewer.id), [id, viewer.id]);
     return (
         <>
@@ -140,6 +143,8 @@ export function ThreadPage({ id }: { id: string }) {
                     {data.missingParent && <p className="tw-gone-row">上一条推文已不可见</p>}
                     {data.ancestors.map((v, i) => <PostCard key={v.post.id} view={v} connect hideReplyTo={i > 0} />)}
                     <PostCard view={data.focus} focus hideReplyTo={data.ancestors.length > 0} onDeleted={back} />
+                    {(data.focus.post.authorId === accounts.user.id || data.focus.post.authorId === accounts.couple.id) &&
+                        <button type="button" className="tw-btn is-ghost tw-load" disabled={buzzing} onClick={() => void buzz()}>{buzzing ? "大家正在赶来" : "来一波互动"}</button>}
                     <button type="button" className="tw-replybar" onClick={() => compose({ replyToId: id })}><Avatar account={viewer} size={32} /><span>写下你的回复</span></button>
                     {data.replies.map(v => <PostCard key={v.post.id} view={v} hideReplyTo />)}
                     {!data.replies.length && <p className="tw-end">还没有回复</p>}

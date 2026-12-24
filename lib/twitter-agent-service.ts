@@ -3,6 +3,7 @@
 // Float 打开时运行；关闭期间不运行。
 
 import { bgSetInterval } from "./bg-timer";
+import { buzzWave, trickle, type BuzzResult } from "./twitter-buzz";
 import { loadCharacters } from "./character-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import type { ApiConfig } from "./settings-types";
@@ -88,7 +89,7 @@ async function exclusive<T>(job: () => Promise<T>): Promise<T | null> {
 async function tick(): Promise<void> {
     await exclusive(async () => {
         for (const world of await listWorlds()) {
-            await ensureState(world.id);
+            if ((await ensureState(world.id)).enabled) await trickle(world);
             const api = resolveTwitterApi(world.characterId);
             if (api) await tickWorld(world, makeDeps(world, api), { foreground });
         }
@@ -104,6 +105,12 @@ export async function nudgeWorld(world: TwWorld): Promise<TickResult> {
     if (!result) throw new Error("他们正在活动，稍等一下再试");
     if (result.error) throw new Error(result.error);
     return result;
+}
+
+/** 发推后和「来一波互动」按钮：用户主动触发，评论调用 1 次模型，不占每日额度 */
+export function buzzPost(world: TwWorld, postId: string): Promise<BuzzResult> {
+    const api = resolveTwitterApi(world.characterId);
+    return buzzWave(world, postId, api ? messages => makeDeps(world, api).llm(messages, "Twitter 评论区", 4000) : null);
 }
 
 export function startTwitterAgentService(): void {

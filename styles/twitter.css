@@ -393,16 +393,10 @@
 .tw-app .tw-list-new input { flex: 1; min-width: 0; padding: 0 14px; border-radius: 99px; background: var(--tw-fill); }
 .tw-app .tw-list-person { width: 100%; padding: 8px 16px; }
 
-.tw-bubble { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 16px; }
-.tw-bubble > div { max-width: 78%; padding: 10px 14px; border-radius: 18px 18px 18px 4px; background: var(--tw-fill); white-space: pre-wrap; overflow-wrap: anywhere; }
-.tw-bubble.is-mine { align-items: flex-end; }
-.tw-bubble.is-mine > div { border-radius: 18px 18px 4px 18px; background: var(--tw-accent); color: #fff; }
 
 .tw-stat { display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--tw-line); }
 .tw-stat b { margin-left: auto; font-size: 20px; }
 
-.tw-dm-image { display: block; max-width: 78%; max-height: 320px; border-radius: 16px; }
-.tw-dm-pick { margin: 8px 16px 0; align-self: flex-start; display: inline-block; }
 
 .tw-refresh { display: flex; flex-direction: column; align-items: center; padding: 8px; border-bottom: 1px solid var(--tw-line); }
 .tw-refresh button { display: flex; align-items: center; gap: 6px; color: var(--tw-accent); }
@@ -424,3 +418,17 @@
 .tw-row-icon { flex: none; width: 32px; display: flex; justify-content: flex-end; color: var(--tw-accent); }
 .tw-row-icon.is-like { color: var(--tw-like); }
 .tw-row-icon.is-repost { color: var(--tw-repost); }
+
+/* ── 私信：外观沿用聊天室，这里只管布局 ── */
+.tw-app .tw-dm { position: absolute; inset: 0; color: var(--c-text-title, var(--tw-text)); }
+.tw-app .tw-dm > .page-header { position: static; }
+.tw-app .tw-dm > .page-body { flex: 1; min-height: 0; overflow-y: auto; gap: 12px; padding: 8px 16px 16px; background: transparent; }
+.tw-app .tw-dm > .page-body > * { flex: none; }
+.tw-dm .chat-classic-avatar .tw-avatar { width: 100% !important; height: 100% !important; }
+.tw-dm .tw-dm-time { align-self: center; }
+.tw-dm .tw-dm-col { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 70%; white-space: pre-wrap; }
+.tw-dm .tw-dm-col.is-mine { align-items: flex-end; }
+.tw-dm .tw-dm-image { padding: 0; border-radius: 18px; overflow: hidden; background: none; box-shadow: none; }
+.tw-dm .tw-dm-image img { display: block; max-width: 100%; max-height: 260px; }
+.tw-app .tw-dm > .chat-input-bar { flex: none; padding-top: 6px; padding-bottom: calc(10px + var(--tw-safe-bottom)); }
+.tw-dm .chat-classic-plus { cursor: pointer; }

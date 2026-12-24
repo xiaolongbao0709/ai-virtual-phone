@@ -82,7 +82,7 @@ async function settle(worldId: string, now: number, error?: string): Promise<voi
 
 // ── NPC 诞生与生命周期 ──
 
-function npcAvatar(seed: string): string {
+export function npcAvatar(seed: string): string {
     let h = 0;
     for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const hue = h % 360, a = (h >> 3) % 180, x = 20 + (h >> 5) % 60, y = 20 + (h >> 7) % 60, r = 18 + (h >> 9) % 26;
@@ -99,7 +99,7 @@ export async function birthNpcs(world: TwWorld, count: number, deps: EngineDeps)
     const char = accounts.find(a => a.id === world.charAccountId)!;
     const text = await deps.llm(buildBirthMessages({
         count, worldName: world.name, char: deps.char(world) ?? { persona: "" }, charName: char.name,
-        people: accounts.filter(a => a.kind === "npc").map(a => ({ handle: a.handle, name: a.name, job: agents.get(a.id)?.job })),
+        people: accounts.filter(a => a.kind === "npc" && agents.has(a.id)).map(a => ({ handle: a.handle, name: a.name, job: agents.get(a.id)?.job })),
         reserved: main.map(a => a.handle), tags: (await loadTrends(world.id, world.userAccountId, 6)).map(t => t.tag),
     }), "Twitter 新用户", 8000);
     const people = parsePeople(text)?.slice(0, count);
@@ -483,15 +483,15 @@ async function replyDm(world: TwWorld, state: TwAgentState, deps: EngineDeps, fo
     if (!message) return null;
     const agent = message.toId === world.charAccountId ? await ensureCharAgent(world, now) : await db.agents.get(message.toId);
     const account = await db.accounts.get(message.toId);
-    if (!agent || !account || agent.status === "archived") return null;
+    if (!account || agent?.status === "archived" || (!agent && account.kind !== "npc")) return null;
     if (!await reserveCall(state, now)) return null;
     try {
-        const persona = agent.kind === "char" ? deps.char(world)?.persona : [agent.job, agent.persona, agent.background, agent.voice && `说话方式：${agent.voice}`, agent.boundary && `不愿谈：${agent.boundary}`].filter(Boolean).join("\n");
+        const persona = !agent ? account.bio || "一个偶尔刷到帖子的普通网友" : agent.kind === "char" ? deps.char(world)?.persona : [agent.job, agent.persona, agent.background, agent.voice && `说话方式：${agent.voice}`, agent.boundary && `不愿谈：${agent.boundary}`].filter(Boolean).join("\n");
         if (!persona) throw new TwitterError("找不到这个角色的设定");
         const [history, relation, user] = await Promise.all([thread(message.fromId, account.id), db.relations.get([account.id, world.userAccountId]), db.accounts.get(world.userAccountId)]);
         const text = await deps.llm([
             { role: "system", content: `你是社交网络用户 ${account.name}（@${account.handle}），正在回私信。保持自己的性格和说话方式，不必迎合对方，也可以不回。只根据设定和对话内容，不要编造共同经历。只输出 JSON：{"reply":"回复内容，不想回就留空"}` },
-            { role: "user", content: `# 你的设定\n${persona}\n\n对方是 ${user?.name}，你们的关系：${relation?.label || "不熟"}\n\n# 最近的私信\n${history.slice(-20).map(m => `${m.fromId === account.id ? "你" : "对方"}：${m.text}`).join("\n")}` },
+            { role: "user", content: `# 你的设定\n${persona}\n\n对方是 ${user?.name}，你们的关系：${relation?.label || "不熟"}\n\n# 最近的私信\n${history.slice(-20).map(m => `${m.fromId === account.id ? "你" : "对方"}：${m.text || "[图片]"}`).join("\n")}` },
         ], "Twitter 私信回复", 2000);
         const root = parseJsonObject(text);
         if (!root || typeof root.reply !== "string") throw new TwitterError("模型没有按格式回复私信");

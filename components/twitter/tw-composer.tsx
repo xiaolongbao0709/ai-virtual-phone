@@ -7,11 +7,12 @@ import { loadThread } from "@/lib/twitter-queries";
 import { twitterDb } from "@/lib/twitter-db";
 import { TW_MAX_IMAGES, TW_MAX_VIDEO_BYTES, TW_SHORT_LIMIT, TW_TEXT_LIMIT, type TwMediaInput } from "@/lib/twitter-types";
 import { Avatar, compressImage, MediaView, SheetItem, shortTime, useLive, useTw, type ComposeOptions } from "./tw-ui";
+import { runBuzz } from "./tw-buzz";
 
 const HOURS: [number, string][] = [[1, "1 小时"], [24, "1 天"], [72, "3 天"], [168, "7 天"]];
 
 export function Composer({ options, onClose }: { options: ComposeOptions; onClose: () => void }) {
-    const { accounts, viewer, run, toast, openSheet, closeSheet, push } = useTw();
+    const { world, accounts, viewer, run, toast, openSheet, closeSheet, push } = useTw();
     const [accountId, setAccountId] = useState(viewer.id);
     const [text, setText] = useState(options.text ?? "");
     const [media, setMedia] = useState<TwMediaInput[]>([]);
@@ -76,7 +77,10 @@ export function Composer({ options, onClose }: { options: ComposeOptions; onClos
         setBusy(true);
         const ok = await run(() => createPost(AS_USER, { id: postId, accountId, text, media, poll: poll ?? undefined, ...links, draftId: options.draftId }), links.replyToId ? "回复已发布" : "推文已发布");
         setBusy(false);
-        if (ok) onClose();
+        if (ok) {
+            onClose();
+            if (!links.replyToId) void runBuzz(world, postId, toast);
+        }
     }
     async function keepDraft() {
         closeSheet();
