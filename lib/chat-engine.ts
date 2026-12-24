@@ -1,5 +1,6 @@
 // lib/chat-engine.ts
 
+import { appendRetryNote } from "./retry-note";
 import { expandSocialLinks } from "./chat-link";
 import { applySulk, sulkDelay } from "./sulk";
 import { createSseJsonParser } from "./sse-json";
@@ -2072,7 +2073,7 @@ export type OfflineChatCompletionResult = ParsedOfflineResponse & {
 export async function generateOfflineChatCompletion(
     session: ChatSession,
     history: ChatMessage[],
-    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void },
+    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void; retryNote?: string },
 ): Promise<OfflineChatCompletionResult> {
     const { llmMessages, character, config, preset, regexes, userIdentity } = await buildChatPromptMessages(
         session,
@@ -2082,6 +2083,7 @@ export async function generateOfflineChatCompletion(
             excludeOfflineSessionId: session.id,
         },
     );
+    appendRetryNote(llmMessages, options?.retryNote);
     const summaryTag = preset?.story_summary_tag?.trim() || "summary";
     const thinkingTag = preset?.thinking_tag?.trim() || "thinking";
     const offlineTagEnabled = preset?.offline_thinking_enabled === true;
@@ -2550,7 +2552,7 @@ async function registerShortcutContinuation(
 export async function generateChatCompletion(
     session: ChatSession,
     history: ChatMessage[],
-    options?: ChatPromptBuildOptions & { signal?: AbortSignal },
+    options?: ChatPromptBuildOptions & { signal?: AbortSignal; retryNote?: string },
     callbacks?: ChatCompletionCallbacks,
 ): Promise<ChatCompletionResult> {
     // 发送兜底（离线推送）：生成期间在服务端挂一张带心跳租约的保险单，
@@ -2581,11 +2583,12 @@ export async function generateChatCompletion(
 async function generateChatCompletionCore(
     session: ChatSession,
     history: ChatMessage[],
-    options: (ChatPromptBuildOptions & { signal?: AbortSignal }) | undefined,
+    options: (ChatPromptBuildOptions & { signal?: AbortSignal; retryNote?: string }) | undefined,
     callbacks: ChatCompletionCallbacks | undefined,
     bailoutRef: ReplyBailoutRef,
 ): Promise<ChatCompletionResult> {
     const { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled } = await buildChatPromptMessages(session, history, options);
+    appendRetryNote(llmMessages, options?.retryNote);
     if (!session.isGroup && (options?.appId ?? "chat") === "chat") await sulkDelay(character.id, options?.signal);
     const requestAppTags = mergeAppTags(options?.appTags, options?.promptProfile?.appTags, options?.appId ?? "chat");
     const avatarPickHint = !session.isGroup && (options?.appId ?? "chat") === "chat" && (config.enableImageRecognition || resolveVisionConfig())

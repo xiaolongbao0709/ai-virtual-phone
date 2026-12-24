@@ -1,6 +1,7 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
+import { appendRetryNote } from "./retry-note";
 import { expandSocialLinks } from "./chat-link";
 import { ChatSession, ChatMessage, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled } from "./chat-storage";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
@@ -803,7 +804,7 @@ export async function generateGroupChatCompletion(
     session: ChatSession,
     history: ChatMessage[],
     callbacks?: ChatCompletionCallbacks,
-    options?: GroupChatPromptBuildOptions & { signal?: AbortSignal; skipMemorySummarization?: boolean },
+    options?: GroupChatPromptBuildOptions & { signal?: AbortSignal; skipMemorySummarization?: boolean; retryNote?: string },
 ): Promise<{ characterId: string; characterName: string; responseText: string }[]> {
     const { llmMessages, config, preset, regexes, nameToId, memberNames, enabledTools, userName, appTags } = await buildGroupChatPromptMessages(session, history, {
         appTags: options?.appTags,
@@ -811,6 +812,7 @@ export async function generateGroupChatCompletion(
         promptProfile: options?.promptProfile,
         apiConfigId: options?.apiConfigId,
     });
+    appendRetryNote(llmMessages, options?.retryNote);
     const visionConfig = resolveVisionConfig();
     await appendChatBackgroundContext(llmMessages, {
         session,
@@ -1154,7 +1156,7 @@ export type GroupOfflineChatCompletionResult = ParsedOfflineResponse & {
 export async function generateGroupOfflineChatCompletion(
     session: ChatSession,
     history: ChatMessage[],
-    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void },
+    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void; retryNote?: string },
 ): Promise<GroupOfflineChatCompletionResult> {
     const { llmMessages, config, preset, regexes } = await buildGroupChatPromptMessages(
         session,
@@ -1165,6 +1167,7 @@ export async function generateGroupOfflineChatCompletion(
             disableTools: true,
         },
     );
+    appendRetryNote(llmMessages, options?.retryNote);
     const summaryTag = preset?.story_summary_tag?.trim() || "summary";
     const thinkingTag = preset?.thinking_tag?.trim() || "thinking";
     const offlineTagEnabled = preset?.offline_thinking_enabled === true;

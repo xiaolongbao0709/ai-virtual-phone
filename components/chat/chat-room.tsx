@@ -1,5 +1,7 @@
 "use client";
 
+import { RetryNoteDialog } from "./retry-note-dialog";
+import { buildRetryNote } from "@/lib/retry-note";
 import { chatBubbleCSS } from "@/lib/nine-patch";
 import { RouteModal, routeText } from "./route-card";
 import { forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -340,6 +342,7 @@ type ManagedGenerationOptions = {
     history: ChatMessage[];
     errorPrefix?: string;
     onDecline?: () => void | Promise<void>;
+    retryNote?: string;
 };
 
 const activeGenerationRuns = new Map<string, ActiveGenerationRun>();
@@ -1306,6 +1309,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
 
     // Message Actions state
     const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
+    const [retryTarget, setRetryTarget] = useState<{ kind: "online" | "offline"; id: string } | null>(null);
     const [contextMenuAnchor, setContextMenuAnchor] = useState<ContextMenuAnchor | null>(null);
     const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
     const [selectedMessageIds, setSelectedMessageIds] = useState<Set<string>>(new Set());
@@ -3278,6 +3282,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         history,
         errorPrefix = "发送失败",
         onDecline,
+        retryNote,
     }: ManagedGenerationOptions) => {
         if (isGeneratingRef.current) {
             if (activeGenerationRuns.has(session.id)) return;
@@ -3337,6 +3342,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     {
                         signal: generationRun.controller.signal,
                         appTags: theaterMode ? ["group_chat"] : undefined,
+                        retryNote,
                     },
                 );
                 if (!isCurrentGeneration()) return;
@@ -3349,6 +3355,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     {
                         appTags: theaterMode ? ["chat"] : ["chat", "text"],
                         signal: generationRun.controller.signal,
+                        retryNote,
                     },
                     {
                         onReasoning: (t) => { capturedReasoning = t; },
@@ -4352,7 +4359,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         setActiveOfflineTarget(null);
     };
 
-    const handleOfflineRetryFrom = async (turnId: string) => {
+    const handleOfflineRetryFrom = async (turnId: string, reason = "") => {
         if (isOfflineGenerating) {
             showChatToast("线下回复生成中");
             return;
@@ -4367,6 +4374,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             return;
         }
 
+        const retryNote = buildRetryNote(reason, [targetTurn.assistantContent]);
         cancelFollowUp(session.id);
         setActiveOfflineTarget(null);
         setShowPlusMenu(false);
@@ -4409,8 +4417,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 });
             };
             const result = session.isGroup
-                ? await generateGroupOfflineChatCompletion(session, history, { signal: offlineRun.controller.signal, onStreamDelta: onOfflineDelta })
-                : await generateOfflineChatCompletion(session, history, { signal: offlineRun.controller.signal, onStreamDelta: onOfflineDelta });
+                ? await generateGroupOfflineChatCompletion(session, history, { signal: offlineRun.controller.signal, onStreamDelta: onOfflineDelta, retryNote })
+                : await generateOfflineChatCompletion(session, history, { signal: offlineRun.controller.signal, onStreamDelta: onOfflineDelta, retryNote });
             if (!isCurrentOfflineRun()) return;
             const assistantContent = result.content.trim() || result.rawText.trim();
             if (!assistantContent) throw new Error("AI 没有返回线下正文");
@@ -4441,11 +4449,17 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         }
     };
 
-    const handleRetry = async (msgId: string) => {
+    const handleRetry = async (msgId: string, reason = "") => {
         const msgIndex = messages.findIndex(m => m.id === msgId);
         if (msgIndex === -1 || messages[msgIndex].role !== "assistant") return;
 
         const contextMessages = messages.slice(0, msgIndex);
+        const discarded = messages.slice(msgIndex);
+        const nextUser = discarded.findIndex(m => m.role === "user");
+        const retryNote = buildRetryNote(reason, discarded
+            .slice(0, nextUser === -1 ? discarded.length : nextUser)
+            .filter(m => m.role === "assistant")
+            .map(m => m.content || m.mediaData?.label));
 
         // Delete this message and everything after it
         deleteChatMessagesFrom(msgId);
@@ -4459,7 +4473,14 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             history: contextMessages,
             errorPrefix: "重试失败",
             onDecline: triggerReply,
+            retryNote,
         });
+    };
+
+    const askRetry = (kind: "online" | "offline", id: string) => {
+        setActiveMessageId(null);
+        setActiveOfflineTarget(null);
+        setRetryTarget({ kind, id });
     };
 
     const handleRetractMessage = (msgId: string) => {
@@ -4935,7 +4956,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 <div className="flex">
                     <button onClick={() => { copyTextToClipboard(getOfflineCopyText(turn, role)); setActiveOfflineTarget(null); }} className="ctx-menu-btn">复制</button>
                     <button onClick={() => handleOfflineEditStart(turn, role)} className="ctx-menu-btn">编辑</button>
-                    <button onClick={() => void handleOfflineRetryFrom(turn.id)} className="ctx-menu-btn ctx-menu-btn-danger">重试以下</button>
+                    <button onClick={() => askRetry("offline", turn.id)} className="ctx-menu-btn ctx-menu-btn-danger">重试以下</button>
                 </div>
                 <div className="flex">
                     <button onClick={() => handleOfflineDeleteTurn(turn.id)} className="ctx-menu-btn ctx-menu-btn-danger">删除</button>
@@ -5037,7 +5058,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         item("多选", () => startMultiSelectFromMessage(m)),
                         ...(m.role === "user"
                             ? [item("撤回消息", () => handleRetractMessage(storedMessageId))]
-                            : [item("重试以下", () => handleRetry(storedMessageId), true)]),
+                            : [item("重试以下", () => askRetry("online", storedMessageId), true)]),
                         item("删除", () => handleDeleteMessage(storedMessageId), true),
                         item("删除以下", () => handleDeleteMessagesFrom(storedMessageId), true),
                         ...getChatPluginRuntime().getMessageActions(m).map(action => item(action.label, () => { getChatPluginRuntime().runMessageAction(action, m); })),
@@ -5065,7 +5086,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         <button onClick={() => handleRetractMessage(storedMessageId)} className="ctx-menu-btn">撤回消息</button>
                     )}
                     {m.role === "assistant" && (
-                        <button onClick={() => handleRetry(storedMessageId)} className="ctx-menu-btn ctx-menu-btn-danger">重试以下</button>
+                        <button onClick={() => askRetry("online", storedMessageId)} className="ctx-menu-btn ctx-menu-btn-danger">重试以下</button>
                     )}
                 </div>
                 <div className="flex">
@@ -6442,6 +6463,16 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 />
             )}
 
+            {retryTarget && (
+                <RetryNoteDialog
+                    onCancel={() => setRetryTarget(null)}
+                    onConfirm={reason => {
+                        setRetryTarget(null);
+                        if (retryTarget.kind === "offline") void handleOfflineRetryFrom(retryTarget.id, reason);
+                        else void handleRetry(retryTarget.id, reason);
+                    }}
+                />
+            )}
             {selectingText !== null && (
                 <div className="ios-select-sheet" onClick={() => setSelectingText(null)}>
                     <div onClick={e => e.stopPropagation()}>{selectingText}</div>

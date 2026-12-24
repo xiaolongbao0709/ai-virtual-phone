@@ -1,5 +1,7 @@
 "use client";
 
+import { RetryNoteDialog } from "@/components/chat/retry-note-dialog";
+import { buildRetryNote } from "@/lib/retry-note";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -290,6 +292,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const dragStartXRef = useRef<number | null>(null);
   const dragDeltaXRef = useRef(0);
   const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
+  const [retryTargetId, setRetryTargetId] = useState<string | null>(null);
   const [contextMenuPoint, setContextMenuPoint] = useState<{ x: number; y: number } | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState("");
@@ -810,7 +813,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
     else { fallbackCopy(); }
     setActiveMessageId(null);
   }
-  async function handleStoryRetry(msgId: string) {
+  async function handleStoryRetry(msgId: string, reason = "") {
     const msgIndex = messages.findIndex(m => m.id === msgId);
     if (msgIndex === -1) return;
     const retryMessage = messages[msgIndex];
@@ -821,6 +824,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       ? messages.slice(0, msgIndex + 1)
       : messages.slice(0, msgIndex);
     const firstDiscardedMessage = messages[contextMessages.length];
+    const retryNote = buildRetryNote(reason, [firstDiscardedMessage?.role === "assistant" ? firstDiscardedMessage.rawContent : undefined]);
     if (firstDiscardedMessage) {
       deleteStoryMessagesFrom(activeSessionId, firstDiscardedMessage.id);
     }
@@ -840,6 +844,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         sessionFoldTags: currentSession?.foldTags,
         sessionContextExcludedTags: currentSession?.contextExcludedTags,
         signal: generationRun.controller.signal,
+        retryNote,
       });
       if (!isCurrentGeneration()) return;
       const assistantMessage = pushStoryMessage({
@@ -1181,7 +1186,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
                                 <button onClick={() => handleStoryCopy(message.rawContent)} className="story-ctx-btn">复制</button>
                                 <button onClick={() => handleStoryEditStart(message)} className="story-ctx-btn">编辑</button>
                                 {(message.role === "assistant" || message.role === "user") && (
-                                  <button onClick={() => { void handleStoryRetry(message.id); }} className="story-ctx-btn story-ctx-btn-danger">重试</button>
+                                  <button onClick={() => { setActiveMessageId(null); setRetryTargetId(message.id); }} className="story-ctx-btn story-ctx-btn-danger">重试</button>
                                 )}
                               </div>
                               <div style={{ display: "flex" }}>
@@ -1338,6 +1343,12 @@ export function StoryApp({ onClose }: StoryAppProps) {
             </div>
           </div>
         </div>
+      )}
+      {retryTargetId && (
+        <RetryNoteDialog
+          onCancel={() => setRetryTargetId(null)}
+          onConfirm={(reason) => { setRetryTargetId(null); void handleStoryRetry(retryTargetId, reason); }}
+        />
       )}
     </div>
   );

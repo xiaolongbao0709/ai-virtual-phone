@@ -1,5 +1,7 @@
 "use client";
 
+import { RetryNoteDialog } from "@/components/chat/retry-note-dialog";
+import { buildRetryNote } from "@/lib/retry-note";
 import { useEffect, useRef, useState } from "react";
 import { Plus, Image as ImageIcon, Wallpaper, Camera, Check, ChevronLeft, ArrowUp, ListFilter, MessageCircle, Smile, VenetianMask, Sticker as StickerIcon, Brain, Search, SquarePen, Users, X } from "lucide-react";
 import { hydrateKvDb, kvGet, kvSet } from "@/lib/kv-db";
@@ -157,7 +159,7 @@ function stopReply(id: string) {
     window.dispatchEvent(new Event(EVENT));
 }
 
-async function requestReply(c: Character, initiate = false, occasion = "") {
+async function requestReply(c: Character, initiate = false, occasion = "", retryNote?: string) {
     if (pending.has(c.id)) return;
     let history = read()[c.id]?.messages ?? [];
     const last = history[history.length - 1];
@@ -235,6 +237,7 @@ async function requestReply(c: Character, initiate = false, occasion = "") {
                 };
             }),
             ...(initiate ? [{ role: "user" as const, content: "（系统提示，不是对方发的短信）现在由你主动给对方发短信，不要重复之前发过的话。" + occasion }] : []),
+            ...(retryNote ? [{ role: "user" as const, content: retryNote }] : []),
         ];
         // 带图片的请求走支持多模态的通道，纯文字仍走原来的通道
         const res = messages.some(m => Array.isArray(m.content))
@@ -366,6 +369,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     const [query, setQuery] = useState<string | null>(null);
     const [draft, setDraft] = useState("");
     const [menuId, setMenuId] = useState<string | null>(null);
+    const [retryTargetId, setRetryTargetId] = useState<string | null>(null);
     const [forwarding, setForwarding] = useState<string[] | null>(null);
     const [picked, setPicked] = useState<string[] | null>(null);
     const [quote, setQuote] = useState<string | null>(null);
@@ -469,10 +473,14 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     };
     const edit = (fn: (list: Msg[]) => Msg[]) => { if (active) patch(active.id, t => ({ ...t, error: undefined, messages: fn(t.messages) })); };
     const update = (id: string, change: Partial<Msg>) => edit(l => l.map(m => m.id === id ? { ...m, ...change } : m));
-    const retryFrom = (id: string) => {
+    const retryFrom = (id: string, reason = "") => {
         if (!active || pending.has(active.id)) return;
+        const list = thread?.messages ?? [];
+        const rest = list.slice(list.findIndex(m => m.id === id));
+        const nextMine = rest.findIndex(m => m.me);
+        const retryNote = buildRetryNote(reason, rest.slice(0, nextMine === -1 ? rest.length : nextMine).map(m => m.text));
         edit(l => { const head = l.slice(0, l.findIndex(m => m.id === id)); while (head.length && !head[head.length - 1].me) head.pop(); return head; });
-        void requestReply(active);
+        void requestReply(active, false, "", retryNote);
     };
     const startPress = (id: string, e: React.TouchEvent) => {
         pressAt.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
@@ -659,7 +667,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                         { label: "转发", onClick: () => startForward([menuMsg.id]) },
                                         menuMsg.me
                                             ? { label: "撤回消息", onClick: () => update(menuMsg.id, { retracted: true }) }
-                                            : { label: "重试以下", danger: true, onClick: () => retryFrom(menuMsg.id) },
+                                            : { label: "重试以下", danger: true, onClick: () => setRetryTargetId(menuMsg.id) },
                                         { label: "删除", danger: true, onClick: () => edit(l => l.filter(m => m.id !== menuMsg.id)) },
                                         { label: "删除以下", danger: true, onClick: () => edit(l => l.slice(0, l.findIndex(m => m.id === menuMsg.id))) },
                                     ].map(x => ({ ...x, onClick: () => { x.onClick(); setMenuId(null); } }))} />
@@ -667,6 +675,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                         </div>
                     </div>
                     <SessionCustomCSS css={kvGet("chat-app-custom-css") || ""} scope=".chat-app" />
+                    {retryTargetId && <RetryNoteDialog onCancel={() => setRetryTargetId(null)} onConfirm={reason => { setRetryTargetId(null); retryFrom(retryTargetId, reason); }} />}
                     {forwarding && <ForwardSheet onPick={forwardTo} onClose={() => setForwarding(null)} />}
                     {showSettings && (
                         <SmsSettingsPage characterId={active.id} name={active.name} settings={settingsOf(thread)}
