@@ -12,7 +12,7 @@ import { sendBrowserNotification } from "./browser-notification";
 export type Capsule = {
   id: string; characterId: string; createdAt: number; openAt: number;
   userLetter: string; charLetter: string;
-  reply?: string; notified?: boolean;
+  reply?: string; notified?: boolean; wax?: string;
 };
 
 const KEY = "time-capsules-v1";
@@ -57,11 +57,11 @@ export async function ask(characterId: string, instruction: string): Promise<str
 
 const day = (t: number) => new Date(t).toLocaleDateString("zh-CN");
 
-export async function createCapsule(characterId: string, userLetter: string, openAt: number) {
+export async function createCapsule(characterId: string, userLetter: string, openAt: number, wax?: string) {
   // 角色写信时看不到用户的信
   const charLetter = await ask(characterId,
     `我们在埋时间胶囊，${day(openAt)} 才能打开。请以你的身份给那时的我写一封信。只输出信的正文。`);
-  save([...loadCapsules(), { id: crypto.randomUUID(), characterId, createdAt: Date.now(), openAt, userLetter, charLetter }]);
+  save([...loadCapsules(), { id: crypto.randomUUID(), characterId, createdAt: Date.now(), openAt, userLetter, charLetter, wax }]);
 }
 
 export async function openCapsule(id: string) {

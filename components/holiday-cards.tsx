@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import { ItemActions } from "./diary/item-actions";
+import { Envelope, LetterPaper, waxFor } from "./diary/envelope";
 import { loadCharacters } from "@/lib/character-storage";
 import { isKvHydrated, kvGet, kvSet } from "@/lib/kv-db";
 import { CHANGELOG } from "@/lib/changelog";
@@ -16,26 +17,24 @@ function Letter({ card, onClose }: { card: Card; onClose: () => void }) {
   const [open, setOpen] = useState(Boolean(card.opened));
   const name = loadCharacters().find(c => c.id === card.characterId)?.name ?? "TA";
   return (
-    <div style={overlay} role="dialog" aria-modal="true">
-      {!open ? (
-        <button type="button" style={{ ...paper, background: "linear-gradient(160deg,#ffe3e8,#fff1dc)" }} onClick={() => { openCard(card.id); setOpen(true); }}>
-          <div style={{ fontSize: 72 }}>💌</div>
-          <p>{name} 寄来一封信</p>
-          <small>轻点拆开</small>
-        </button>
-      ) : (
-        <div style={{ ...paper, fontFamily: "Georgia, 'Songti SC', serif" }}>
-          <div style={{ padding: 28, borderRadius: 12, fontSize: 64, background: card.badge ? "linear-gradient(160deg,#f7e3a8,#fff6dc,#f6cfd6)" : "linear-gradient(160deg,#ffd9e1,#ffeecf,#dcebff)" }}>{card.icon}{card.badge && <div style={{ fontSize: 30 }}>{card.badge}</div>}</div>
-          <h2 style={{ margin: "16px 0 4px", fontSize: 22, letterSpacing: 2 }}>{card.title}</h2>
-          <small>{card.date}</small>
-          <p style={{ margin: "16px 0", textAlign: "left", lineHeight: 1.9, whiteSpace: "pre-wrap" }}>{card.text}</p>
-          <p style={{ textAlign: "right" }}>— {name}</p>
-          <button type="button" style={button} onClick={onClose}>收好</button>
+    <div className="env-overlay" role="dialog" aria-modal="true" aria-label={card.title}>
+      <div className="env-overlay-body">
+        {!open ? (
+          <Envelope name={name} wax={waxFor(card.characterId)} note="点火漆拆信" animate
+            caption={`${name} 寄来一封信`} onOpen={() => { openCard(card.id); setOpen(true); }} />
+        ) : (
+          <LetterPaper heading={card.badge ? `${card.title}（${card.badge}）` : card.title} date={card.date} stamp={card.icon} sign={name}>{card.text}</LetterPaper>
+        )}
+        <div className="env-actions">
+          <button type="button" className="env-btn is-quiet" onClick={onClose}>{open ? "收好" : "晚点再拆"}</button>
         </div>
-      )}
+      </div>
     </div>
   );
 }
+
+/** 这次打开应用期间选了“晚点再拆”的信，不再反复弹出 */
+const later = new Set<string>();
 
 /** 全局：更新公告 + 未拆的信 */
 export function HolidayCardHost() {
@@ -46,7 +45,7 @@ export function HolidayCardHost() {
       if (!isKvHydrated()) return;
       setNews(kvGet("changelog-seen") !== CHANGELOG[0].version);
       await deliverCards();
-      setCard(current => current ?? loadCards().find(c => !c.opened));
+      setCard(current => current ?? loadCards().find(c => !c.opened && !c.removed && !later.has(c.id)));
     };
     const first = window.setTimeout(check, 3000);
     const timer = window.setInterval(check, 60_000);
@@ -72,7 +71,7 @@ export function HolidayCardHost() {
       </div>
     </div>
   );
-  return card ? <Letter key={card.id} card={card} onClose={() => setCard(undefined)} /> : null;
+  return card ? <Letter key={card.id} card={card} onClose={() => { later.add(card.id); setCard(undefined); }} /> : null;
 }
 
 export function HolidayCardApp({ onBack }: { onBack: () => void }) {
@@ -84,6 +83,7 @@ export function HolidayCardApp({ onBack }: { onBack: () => void }) {
   const [repeat, setRepeat] = useState<NonNullable<Anniversary["repeat"]>>("year");
   const [push, setPush] = useState("");
   const [viewing, setViewing] = useState<Card>();
+  const cards = loadCards().filter(c => !c.removed).reverse();
   const update = (next: typeof list) => { saveAnniversaries(next); setList(next); };
   const who = (cid: string) => characters.find(c => c.id === cid)?.name ?? "TA";
 
@@ -95,28 +95,34 @@ export function HolidayCardApp({ onBack }: { onBack: () => void }) {
         <span className="diary-header-spacer" />
       </header>
       <main className="diary-home" style={{ overflowY: "auto" }}>
+        <strong>收到的信</strong>
+        {!cards.length && <p>还没有信。节日和纪念日当天，TA 会寄过来。</p>}
+        <div className="env-list">
+          {cards.map(c => (
+            <div key={c.id} className="env-item">
+              <Envelope name={who(c.characterId)} wax={waxFor(c.characterId)} opened={c.opened}
+                note={c.opened ? "再读一遍" : "还没拆"} caption={`${c.icon} ${c.title}，${c.date}`} onOpen={() => setViewing(c)} />
+              <ItemActions kind="card" characterId={c.characterId} id={c.id} onChange={() => setList(loadAnniversaries())} />
+            </div>
+          ))}
+        </div>
         <strong>我的纪念日</strong>
+        <div className="env-desk">
         <select value={id} onChange={e => setId(e.target.value)}>{characters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <input placeholder="名称，如：我的生日" value={name} onChange={e => setName(e.target.value)} />
         <input type="date" aria-label="日期" value={date} onChange={e => setDate(e.target.value)} />
         <select aria-label="重复方式" value={repeat} onChange={e => setRepeat(e.target.value as typeof repeat)}>
           <option value="year">每年（周年）</option><option value="month">每月</option><option value="days">每 100 天和第 520 天</option><option value="once">只这一次</option>
         </select>
-        <button type="button" disabled={!id || !name.trim() || !date} onClick={() => { update([...list, { id: crypto.randomUUID(), characterId: id, name: name.trim(), date, repeat }]); setName(""); }}>添加</button>
+        <button type="button" className="env-btn" disabled={!id || !name.trim() || !date} onClick={() => { update([...list, { id: crypto.randomUUID(), characterId: id, name: name.trim(), date, repeat }]); setName(""); }}>添加</button>
+        </div>
         {list.map(a => (
           <div key={a.id}>{a.date} {a.name} · {who(a.characterId)}
             <ItemActions kind="anniversary" characterId={a.characterId} id={a.id} onChange={() => setList(loadAnniversaries())} />
           </div>
         ))}
-        <button type="button" onClick={async () => { setPush("预约中…"); setPush(await armCardPushes()); }}>检查离线通知</button>
+        <button type="button" className="env-btn is-quiet" onClick={async () => { setPush("预约中…"); setPush(await armCardPushes()); }}>检查离线通知</button>
         {push && <p role="status">{push}</p>}
-        <strong>收到的卡片</strong>
-        {loadCards().filter(c => !c.removed).reverse().map(c => (
-          <div key={c.id}>
-            <button type="button" style={{ padding: 12 }} onClick={() => setViewing(c)}>{c.icon} {c.title} · {who(c.characterId)} · {c.date}</button>
-            <ItemActions kind="card" characterId={c.characterId} id={c.id} onChange={() => setList(loadAnniversaries())} />
-          </div>
-        ))}
       </main>
       {viewing && <Letter card={viewing} onClose={() => setViewing(undefined)} />}
     </section>
