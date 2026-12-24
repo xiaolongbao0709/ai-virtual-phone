@@ -21,6 +21,16 @@ export function ListenTogetherBar({ characterId, name, avatar, request, onSongCh
     const music = useMusicPlayerOptional();
     const key = `listen-together:${characterId}`;
     const [on, setOn] = useState(() => typeof window !== "undefined" && localStorage.getItem(key) === "1");
+    useEffect(() => {
+        const turnOn = (e: Event) => {
+            if ((e as CustomEvent).detail !== characterId) return;
+            dismissed = false;
+            setClosed(false);
+            setOn(true);
+        };
+        window.addEventListener("listen-together-on", turnOn);
+        return () => window.removeEventListener("listen-together-on", turnOn);
+    }, [characterId]);
     const track = music?.currentTrack;
     const time = music?.currentTime ?? 0;
 

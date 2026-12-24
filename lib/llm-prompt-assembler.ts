@@ -1225,7 +1225,7 @@ export function formatRichMediaForHistory(msg: ChatMessage, userName: string, ch
         }
         case "music_share": {
             const mTitle = d?.musicTitle || "未知歌曲";
-            return `[音乐分享:${mTitle}]`;
+            return d?.musicTogether ? `[邀请你一起听:${mTitle}-${d?.musicArtist ?? ""}]` : `[音乐分享:${mTitle}]`;
         }
         case "xiaohongshu_note_share":
             return formatXiaohongshuShareForPrompt({
