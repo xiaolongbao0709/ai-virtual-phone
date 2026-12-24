@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronLeft } from "lucide-react";
 import { ItemActions } from "./diary/item-actions";
 import { Envelope, LetterPaper, waxFor } from "./diary/envelope";
+import { Chips, Desk, Who } from "./diary/desk";
 import { loadCharacters } from "@/lib/character-storage";
 import { isKvHydrated, kvGet, kvSet } from "@/lib/kv-db";
 import { CHANGELOG } from "@/lib/changelog";
-import { Anniversary, Card, armCardPushes, deliverCards, loadAnniversaries, loadCards, openCard, saveAnniversaries } from "@/lib/holiday-cards";
+import { Anniversary, Card, armCardPushes, deliverCards, loadAnniversaries, loadCards, openCard, saveAnniversaries, askLetter, daysUntil } from "@/lib/holiday-cards";
 
 const overlay: React.CSSProperties = { position: "fixed", inset: 0, zIndex: 10000, display: "grid", placeItems: "center", padding: 24, background: "rgba(40,30,35,.55)" };
 const paper: React.CSSProperties = { width: "min(100%, 340px)", maxHeight: "80vh", overflowY: "auto", padding: 24, borderRadius: 18, background: "#fffaf4", color: "#5a464b", boxShadow: "0 18px 50px rgba(0,0,0,.25)", textAlign: "center" };
@@ -83,20 +83,24 @@ export function HolidayCardApp({ onBack }: { onBack: () => void }) {
   const [repeat, setRepeat] = useState<NonNullable<Anniversary["repeat"]>>("year");
   const [push, setPush] = useState("");
   const [viewing, setViewing] = useState<Card>();
-  const cards = loadCards().filter(c => !c.removed).reverse();
+  const [tab, setTab] = useState<"信箱" | "纪念日">("信箱");
+  const [asking, setAsking] = useState(false);
+  const request = async () => {
+    setAsking(true); setPush("");
+    try { await askLetter(id); } catch (e) { setPush(e instanceof Error ? e.message : "没写成，请重试"); }
+    finally { setAsking(false); }
+  };
+  const cards = loadCards().filter(c => !c.removed && c.characterId === id).reverse();
   const update = (next: typeof list) => { saveAnniversaries(next); setList(next); };
   const who = (cid: string) => characters.find(c => c.id === cid)?.name ?? "TA";
 
   return (
-    <section className="diary-app">
-      <header className="diary-app-header">
-        <button type="button" className="diary-icon-btn" onClick={onBack} aria-label="返回"><ChevronLeft size={20} /></button>
-        <div><h1>节日卡片</h1></div>
-        <span className="diary-header-spacer" />
-      </header>
-      <main className="diary-home" style={{ overflowY: "auto" }}>
-        <strong>收到的信</strong>
-        {!cards.length && <p>还没有信。节日和纪念日当天，TA 会寄过来。</p>}
+    <Desk title="节日卡片" hint="节日里的心意" onBack={onBack}>
+        <Chips label="分类" options={["信箱", "纪念日"] as const} value={[tab]} onPick={setTab} />
+        <Who value={id} onChange={setId} />
+        {tab === "信箱" ? (<>
+        <button type="button" className="env-btn" disabled={!id || asking} onClick={request}>{asking ? "TA 正在写…" : "现在就讨一封信"}</button>
+        {!cards.length && <div className="env-card"><p>还没有信。节日和纪念日当天，TA 会寄过来。</p></div>}
         <div className="env-list">
           {cards.map(c => (
             <div key={c.id} className="env-item">
@@ -106,9 +110,8 @@ export function HolidayCardApp({ onBack }: { onBack: () => void }) {
             </div>
           ))}
         </div>
-        <strong>我的纪念日</strong>
+        </>) : (<>
         <div className="env-desk">
-        <select value={id} onChange={e => setId(e.target.value)}>{characters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <input placeholder="名称，如：我的生日" value={name} onChange={e => setName(e.target.value)} />
         <input type="date" aria-label="日期" value={date} onChange={e => setDate(e.target.value)} />
         <select aria-label="重复方式" value={repeat} onChange={e => setRepeat(e.target.value as typeof repeat)}>
@@ -116,15 +119,20 @@ export function HolidayCardApp({ onBack }: { onBack: () => void }) {
         </select>
         <button type="button" className="env-btn" disabled={!id || !name.trim() || !date} onClick={() => { update([...list, { id: crypto.randomUUID(), characterId: id, name: name.trim(), date, repeat }]); setName(""); }}>添加</button>
         </div>
-        {list.map(a => (
-          <div key={a.id}>{a.date} {a.name} · {who(a.characterId)}
-            <ItemActions kind="anniversary" characterId={a.characterId} id={a.id} onChange={() => setList(loadAnniversaries())} />
-          </div>
-        ))}
+        {[...list].sort((x, y) => (daysUntil(x) ?? 999) - (daysUntil(y) ?? 999)).map(a => {
+          const n = daysUntil(a);
+          return (
+            <div key={a.id} className="env-card">
+              <p><b>{a.name}</b>，{n === null ? "已经过去" : n === 0 ? "就是今天" : `还有 ${n} 天`}</p>
+              <small>{a.date}，和{who(a.characterId)}</small>
+              <ItemActions kind="anniversary" characterId={a.characterId} id={a.id} onChange={() => setList(loadAnniversaries())} />
+            </div>
+          );
+        })}
         <button type="button" className="env-btn is-quiet" onClick={async () => { setPush("预约中…"); setPush(await armCardPushes()); }}>检查离线通知</button>
+        </>)}
         {push && <p role="status">{push}</p>}
-      </main>
       {viewing && <Letter card={viewing} onClose={() => setViewing(undefined)} />}
-    </section>
+    </Desk>
   );
 }

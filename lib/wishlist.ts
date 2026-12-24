@@ -19,6 +19,10 @@ export function updateWish(id: string, patch: Partial<Wish>) {
   save(loadWishes().map(w => w.id === id ? { ...w, ...patch } : w));
 }
 
+export function addWish(characterId: string, text: string) {
+  save([...loadWishes(), { id: crypto.randomUUID(), characterId, text, createdAt: new Date().toISOString() }]);
+}
+
 export function scanWishes() {
   if (!isKvHydrated()) return;
   const list = loadWishes();

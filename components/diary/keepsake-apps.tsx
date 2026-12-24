@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronLeft } from "lucide-react";
+import { Chips, Desk, Who } from "./desk";
 import { loadCharacters } from "@/lib/character-storage";
 import { FRAMES, POSES, STICKERS, W, canvas, takePhoto } from "@/lib/photo-booth";
 import { remember } from "@/lib/keepsake-items";
@@ -27,6 +27,7 @@ export function KeepsakeApp({ mode, onBack }: { mode: "booth" | "report"; onBack
   const [busy, setBusy] = useState(false);
   const character = characters.find(c => c.id === id);
   const year = new Date().getFullYear();
+  const stats = mode === "report" && id ? buildReport(id, year) : null;
 
   async function shoot() {
     if (!character) return;
@@ -66,36 +67,30 @@ export function KeepsakeApp({ mode, onBack }: { mode: "booth" | "report"; onBack
   }
 
   return (
-    <section className="diary-app">
-      <header className="diary-app-header">
-        <button type="button" className="diary-icon-btn" onClick={onBack} aria-label="返回"><ChevronLeft size={20} /></button>
-        <div><h1>{mode === "booth" ? "合照机" : "关系年报"}</h1></div>
-        <span className="diary-header-spacer" />
-      </header>
-      <main className="diary-page">
-        <select value={id} disabled={busy} onChange={e => { setId(e.target.value); setImage(""); }}>
-          {characters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        {mode === "booth" && <>
-          <label>相框 <select value={frame} onChange={e => setFrame(e.target.value as keyof typeof FRAMES)}>{Object.keys(FRAMES).map(f => <option key={f}>{f}</option>)}</select></label>
-          <label>姿势 <select value={pose} onChange={e => setPose(e.target.value)}>{POSES.map(p => <option key={p}>{p}</option>)}</select></label>
-          <div>贴纸 {STICKERS.map(s => (
-            <button key={s} type="button" aria-pressed={stickers.includes(s)} style={{ padding: 8, opacity: stickers.includes(s) ? 1 : 0.3 }}
-              onClick={() => setStickers(v => v.includes(s) ? v.filter(x => x !== s) : [...v, s])}>{s}</button>
-          ))}</div>
+    <Desk title={mode === "booth" ? "合照机" : "关系年报"} hint={mode === "booth" ? "和 TA 拍一张大头贴" : "这一年聊过、听过的"} onBack={onBack}>
+        <Who value={id} disabled={busy} onChange={v => { setId(v); setImage(""); }} />
+        {stats && <div className="env-card env-stats">
+          <span><b>{stats.days}</b>聊天天数</span><span><b>{stats.total}</b>条消息</span><span><b>{stats.songs.length}</b>首歌</span>
+        </div>}
+        {mode === "booth" && <div className="env-desk">
+          <span className="env-hint">相框</span>
+          <Chips label="相框" options={Object.keys(FRAMES) as (keyof typeof FRAMES)[]} value={[frame]} onPick={setFrame} />
+          <span className="env-hint">姿势</span>
+          <Chips label="姿势" options={POSES} value={[pose]} onPick={setPose} />
+          <span className="env-hint">贴纸</span>
+          <Chips label="贴纸" options={STICKERS} value={stickers} onPick={s => setStickers(v => v.includes(s) ? v.filter(x => x !== s) : [...v, s])} />
           <input placeholder="我的外貌（如：短发、戴眼镜）" value={me} onChange={e => setMe(e.target.value)} />
-        </>}
-        <button type="button" disabled={busy || !character} onClick={run}>{mode === "booth" ? "拍一张" : "生成年报"}</button>
+        </div>}
+        <button type="button" className="env-btn" disabled={busy || !character} onClick={run}>{mode === "booth" ? "拍一张" : "生成年报"}</button>
         {status && <p role="status">{status}</p>}
         {image && <>
           <img src={image} alt="生成结果" style={{ width: "100%" }} />
-          <button type="button" onClick={() => share(image, `${mode}-${year}.jpg`)}>分享 / 保存</button>
-          <button type="button" onClick={async () => {
+          <button type="button" className="env-btn" onClick={() => share(image, `${mode}-${year}.jpg`)}>分享 / 保存</button>
+          <button type="button" className="env-btn is-quiet" onClick={async () => {
             await remember(id, mode === "report" ? `report_${year}` : `booth_${Date.now()}`, mode === "report" ? memory : `${new Date().toLocaleDateString("zh-CN")} 我和对方拍了一张“${pose}”合照`);
             setStatus("已记入记忆");
           }}>记入记忆</button>
         </>}
-      </main>
-    </section>
+    </Desk>
   );
 }

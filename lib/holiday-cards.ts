@@ -87,6 +87,19 @@ function dueOn(day: Date): Due[] {
   return due;
 }
 
+/** 这个纪念日还有几天到；400 天内没有则返回 null */
+export function daysUntil(a: Anniversary): number | null {
+  for (let i = 0; i <= 400; i++) if (milestone(a.date, dayOffset(i), a.repeat)) return i;
+  return null;
+}
+
+/** 不等节日，现在就请 TA 写一封 */
+export async function askLetter(characterId: string) {
+  const date = iso(new Date());
+  const text = await ask(characterId, "此刻请以你的身份给我写一封短信，80~150字，真诚自然，不要编造没发生过的事。只输出正文。");
+  saveCards([...loadCards(), { id: `${date}:ask:${Date.now()}`, characterId, title: "想你的时候", icon: "🕯️", date, text }]);
+}
+
 const wakeId = (cardId: string) => `card:${cardId}`;
 const mark = (title: string) => `【${title}】`;
 const nineAm = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9).getTime();

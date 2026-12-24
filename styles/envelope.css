@@ -46,3 +46,23 @@
 .env-title { margin: 8px 0 0; font-size: 15px; font-weight: 600; }
 
 @media (prefers-reduced-motion: reduce) { .env-flap, .env-sheet, .env-half { transition: none; } }
+
+.diary-app.env-room { background: #e8e2d6; color: #3d3440; }
+.env-room .env-page { gap: 18px; grid-template-columns: minmax(0, 1fr); background-image: radial-gradient(rgba(90, 70, 50, .09) 1px, transparent 1.4px); background-size: 14px 14px; }
+.env-page .env-desk, .env-card { box-shadow: 0 3px 10px rgba(50, 36, 24, .13); border: 0; border-radius: 3px; }
+.env-card { position: relative; padding: 16px 18px; background: #fffdf8; }
+.env-card p { margin: 6px 0; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.env-card small, .env-hint { font-size: 12px; color: #7d7068; }
+.env-h { margin: 4px 0 -6px; font: 600 15px "Songti SC", "Noto Serif SC", serif; }
+.env-who { display: flex; gap: 14px; overflow-x: auto; padding: 2px; }
+.env-who button { flex: 0 0 auto; display: grid; justify-items: center; gap: 4px; border: 0; background: none; color: inherit; font-size: 12px; opacity: .45; }
+.env-who button[aria-pressed="true"] { opacity: 1; font-weight: 600; }
+.env-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.env-chips button { min-height: 34px; padding: 4px 12px; border: 1px solid #cfc3ae; border-radius: 3px; background: #fffdf8; color: #5d5047; font-size: 13px; }
+.env-chips button[aria-pressed="true"] { background: #3d3440; border-color: #3d3440; color: #fff; }
+.env-page > .env-btn { justify-self: center; }
+.env-page img { width: 100%; padding: 10px 10px 28px; box-sizing: border-box; background: #fff; box-shadow: 0 6px 16px rgba(50, 36, 24, .2); }
+.env-note-red { margin-left: 14px !important; color: #9e2b2f; font-size: 13px; }
+.env-done { position: absolute; right: 14px; top: 12px; padding: 1px 8px; border: 2px solid #9e2b2f; border-radius: 4px; color: #9e2b2f; font-size: 12px; transform: rotate(8deg); }
+.env-stats { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
+.env-stats b { display: block; font: 600 28px "Songti SC", serif; }

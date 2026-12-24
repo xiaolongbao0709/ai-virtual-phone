@@ -1,15 +1,15 @@
 "use client";
 import { useState } from "react";
-import { ChevronLeft } from "lucide-react";
 import { ItemActions } from "./item-actions";
 import { Envelope, LetterPaper, WaxSeal, WAXES } from "./envelope";
+import { Chips, Desk, Who, useDraft } from "./desk";
 import { loadCharacters } from "@/lib/character-storage";
 import { createCapsule, loadCapsules, openCapsule } from "@/lib/time-capsule";
 
 export function TimeCapsuleApp({ onBack, onNotice }: { onBack: () => void; onNotice?: (m: string) => void }) {
   const chars = loadCharacters();
   const [charId, setCharId] = useState(chars[0]?.id ?? "");
-  const [letter, setLetter] = useState("");
+  const [letter, setLetter] = useDraft("capsule-draft-v1");
   const [date, setDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [wax, setWax] = useState<string>(WAXES[0].id);
@@ -23,23 +23,20 @@ export function TimeCapsuleApp({ onBack, onNotice }: { onBack: () => void; onNot
     catch (e) { onNotice?.(e instanceof Error ? e.message : "操作失败"); }
     finally { setBusy(false); setTick(t => t + 1); }
   };
+  const SPANS = { "明天": 1, "一周后": 7, "一个月后": 30, "半年后": 182, "一年后": 365 } as const;
+  const inDays = (n: number) => new Date(Date.now() + n * 86400000).toLocaleDateString("sv-SE");
   const who = (id: string) => chars.find(x => x.id === id)?.name ?? "已删除的角色";
   const dayText = (n: number) => new Date(n).toLocaleDateString("sv-SE");
   const daysLeft = (n: number) => Math.max(1, Math.ceil((n - Date.now()) / 86400000));
 
   return (
-    <section className="diary-app">
-      <header className="diary-app-header">
-        <button type="button" className="diary-icon-btn" onClick={onBack} aria-label="返回"><ChevronLeft size={20} /></button>
-        <div><h1>时间胶囊</h1><p>各写一封信，到期再拆</p></div>
-      </header>
-      <main className="diary-home">
+    <Desk title="时间胶囊" hint="各写一封信，到期再拆" onBack={onBack}>
+        <Who value={charId} onChange={setCharId} />
         <div className="env-desk">
-          <select aria-label="收信人" value={charId} onChange={e => setCharId(e.target.value)}>
-            {chars.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
           <textarea rows={6} aria-label="信的内容" value={letter} onChange={e => setLetter(e.target.value)} placeholder="写给以后的话…" />
           <input type="date" aria-label="开启日期" value={date} onChange={e => setDate(e.target.value)} />
+          <Chips label="多久以后" options={Object.keys(SPANS) as (keyof typeof SPANS)[]}
+            value={(Object.keys(SPANS) as (keyof typeof SPANS)[]).filter(k => inDays(SPANS[k]) === date)} onPick={k => setDate(inDays(SPANS[k]))} />
           <div className="env-waxes" role="group" aria-label="火漆颜色">
             {WAXES.map(w => (
               <button type="button" key={w.id} aria-label={w.label} aria-pressed={wax === w.id} onClick={() => setWax(w.id)}>
@@ -73,7 +70,6 @@ export function TimeCapsuleApp({ onBack, onNotice }: { onBack: () => void; onNot
             );
           })}
         </div>
-      </main>
-    </section>
+    </Desk>
   );
 }

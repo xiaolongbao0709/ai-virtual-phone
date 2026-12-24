@@ -5,7 +5,7 @@ import { ask } from "./time-capsule";
 export type Page = {
   id: string; characterId: string; author: "user" | "char"; text: string; createdAt: number;
   notes?: Record<number, string>; // 段落序号 -> 批注
-  replyDueAt?: number; replied?: boolean; error?: string;
+  replyDueAt?: number; replied?: boolean; error?: string; mood?: string;
 };
 
 const KEY = "exchange-diary-v1";
@@ -15,9 +15,9 @@ export function loadPages(): Page[] {
 function save(list: Page[]) { kvSet(KEY, JSON.stringify(list)); }
 export const paragraphs = (text: string) => text.split(/\n+/).filter(p => p.trim());
 
-export function writePage(characterId: string, text: string) {
+export function writePage(characterId: string, text: string, mood?: string) {
   const delay = (10 + Math.random() * 50) * 60_000; // 10~60 分钟后回
-  save([...loadPages(), { id: crypto.randomUUID(), characterId, author: "user", text, createdAt: Date.now(), replyDueAt: Date.now() + delay }]);
+  save([...loadPages(), { id: crypto.randomUUID(), characterId, author: "user", text, mood, createdAt: Date.now(), replyDueAt: Date.now() + delay }]);
 }
 
 const running = new Set<string>();
@@ -30,7 +30,7 @@ export async function replyTo(id: string) {
     const history = loadPages().filter(p => p.characterId === page.characterId && p.id !== id).slice(-4)
       .map(p => `${p.author === "user" ? "我" : "你"}：${p.text}`).join("\n\n");
     const raw = await ask(page.characterId,
-      `这是我们轮流写的交换日记。之前几篇：\n${history || "（还没有）"}\n\n我新写的（按段编号）：\n${numbered}\n\n请回一篇你的日记，并挑 1~3 段写简短批注。只输出 JSON：{"entry":"正文","notes":[{"p":段落编号,"text":"批注"}]}`);
+      `这是我们轮流写的交换日记。之前几篇：\n${history || "（还没有）"}\n\n我新写的（${page.mood ? `天气和心情：${page.mood}；` : ""}按段编号）：\n${numbered}\n\n请回一篇你的日记，并挑 1~3 段写简短批注。只输出 JSON：{"entry":"正文","notes":[{"p":段落编号,"text":"批注"}]}`);
     let entry = raw;
     const notes: Record<number, string> = {};
     try {
