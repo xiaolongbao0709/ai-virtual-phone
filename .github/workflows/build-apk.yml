@@ -1,0 +1,33 @@
+name: Build APK
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "你的网址（https:// 开头）"
+        required: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Build
+        env:
+          APP_URL: ${{ inputs.url }}
+          KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          [[ "$APP_URL" == https://* ]] || { echo "网址必须以 https:// 开头"; exit 1; }
+          [ -n "$KEYSTORE" ] || { echo "还没有添加 DEBUG_KEYSTORE_B64"; exit 1; }
+          mkdir -p ~/.android && echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
+          mkdir shell && cd shell && mkdir www && echo "Float" > www/index.html
+          npm init -y >/dev/null
+          npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
+          node -e 'require("fs").writeFileSync("capacitor.config.json", JSON.stringify({appId:"com.weiguzhi.float",appName:"Float",webDir:"www",server:{url:process.env.APP_URL}}))'
+          npx cap add android
+          cd android && ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: float-apk
+          path: shell/android/app/build/outputs/apk/debug/app-debug.apk
