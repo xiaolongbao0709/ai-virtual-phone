@@ -17,7 +17,7 @@ async function share(url: string, name: string) {
 export function KeepsakeApp({ mode, onBack }: { mode: "booth" | "report"; onBack: () => void }) {
   const characters = loadCharacters();
   const [id, setId] = useState(characters[0]?.id ?? "");
-  const [frame, setFrame] = useState<keyof typeof FRAMES>("奶油白");
+  const [frame, setFrame] = useState<keyof typeof FRAMES>("灰烬");
   const [pose, setPose] = useState(POSES[0]);
   const [stickers, setStickers] = useState<string[]>(["💗"]);
   const [me, setMe] = useState("");
@@ -46,11 +46,11 @@ export function KeepsakeApp({ mode, onBack }: { mode: "booth" | "report"; onBack
       ["一起听过的歌", 44], ...(r.songs.length ? r.songs.map(([s, n]): [string, number] => [`${s}（${n} 次）`, 32]) : [["还没有记录", 32] as [string, number]]),
       ["重要时刻", 44], ...r.moments.map((m): [string, number] => [m, 30]),
     ];
-    const { c, g } = canvas(120 + lines.reduce((s, [, size]) => s + size * 2, 0), "#fff8f3");
+    const { c, g } = canvas(120 + lines.reduce((s, [, size]) => s + size * 2, 0), "#e8e5de");
     g.textAlign = "center"; g.textBaseline = "middle";
     let y = 60;
     for (const [text, size] of lines) {
-      g.fillStyle = size >= 44 ? "#c2566b" : "#444";
+      g.fillStyle = size >= 44 ? "#371e1e" : "#33312f";
       g.font = `${size}px sans-serif`;
       g.fillText(text, W / 2, y + size, W - 80);
       y += size * 2;
@@ -72,6 +72,7 @@ export function KeepsakeApp({ mode, onBack }: { mode: "booth" | "report"; onBack
         {stats && <div className="env-card env-stats">
           <span><b>{stats.days}</b>聊天天数</span><span><b>{stats.total}</b>条消息</span><span><b>{stats.songs.length}</b>首歌</span>
         </div>}
+        {mode === "booth" && <div className="ks-collage"><b>Together</b></div>}
         {mode === "booth" && <div className="env-desk">
           <span className="env-hint">相框</span>
           <Chips label="相框" options={Object.keys(FRAMES) as (keyof typeof FRAMES)[]} value={[frame]} onPick={setFrame} />

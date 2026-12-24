@@ -2,7 +2,7 @@ import { loadCharacters } from "./character-storage";
 import { generateImageFromConfiguredApi, hasCharacterReferenceImage } from "./image-generation-service";
 import { addAlbumItem } from "./character-album";
 
-export const FRAMES = { 奶油白: "#fff8e7", 樱花粉: "#ffd1dc", 天空蓝: "#cde7ff", 胶片黑: "#222222" };
+export const FRAMES = { 灰烬: "#b7b4ae", 炭灰: "#33312f", 树皮: "#4a3a2c", 鸢黑: "#371e1e" };
 export const POSES = ["比心", "脸贴脸", "一起比耶", "背靠背", "摸头杀"];
 export const STICKERS = ["💗", "✨", "🎀", "🌸", "⭐"];
 export const W = 900;
@@ -17,7 +17,7 @@ export function canvas(height: number, bg: string) {
 export const toBlob = (c: HTMLCanvasElement) => new Promise<Blob>((ok, fail) =>
   c.toBlob(b => b ? ok(b) : fail(new Error("导出图片失败")), "image/jpeg", 0.9));
 
-export async function takePhoto(id: string, pose: string, frame: keyof typeof FRAMES = "奶油白", stickers: string[] = ["💗"], me = ""): Promise<string> {
+export async function takePhoto(id: string, pose: string, frame: keyof typeof FRAMES = "灰烬", stickers: string[] = ["💗"], me = ""): Promise<string> {
     const character = loadCharacters().find(c => c.id === id);
     if (!character) throw new Error("找不到角色");
     const result = await generateImageFromConfiguredApi({
@@ -35,7 +35,7 @@ export async function takePhoto(id: string, pose: string, frame: keyof typeof FR
     g.font = "80px sans-serif"; g.textAlign = "center";
     const spots = [[70, 100], [W - 70, 100], [70, h + 60], [W - 70, h + 60], [W / 2, 80]];
     stickers.forEach((s, i) => g.fillText(s, spots[i][0], spots[i][1]));
-    g.fillStyle = frame === "胶片黑" ? "#fff" : "#555";
+    g.fillStyle = frame === "灰烬" ? "#1f1e1d" : "#e8e5de";
     g.font = "36px sans-serif";
     g.fillText(`${character.name} & 我 · ${new Date().toLocaleDateString("zh-CN")}`, W / 2, h + 130);
     const blob = await toBlob(c);

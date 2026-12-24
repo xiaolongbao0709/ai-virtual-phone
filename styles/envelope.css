@@ -66,3 +66,29 @@
 .env-done { position: absolute; right: 14px; top: 12px; padding: 1px 8px; border: 2px solid #9e2b2f; border-radius: 4px; color: #9e2b2f; font-size: 12px; transform: rotate(8deg); }
 .env-stats { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
 .env-stats b { display: block; font: 600 28px "Songti SC", serif; }
+
+/* 纪念物六屏 */
+.diary-app.env-room.ks{isolation:isolate;overflow-y:auto;color:#33312f;background:url("./ks/paper.webp") #ece9e2}
+.ks-head{flex-shrink:0;padding:var(--page-header-safe-top,48px) 28px 12px}
+.ks-bar{display:flex;justify-content:space-between;align-items:center;margin:0 -14px;font-size:14px;color:#726e68}
+.ks-bar button{width:44px;height:44px;font-size:30px;color:#33312f}
+.ks-head h1{margin:8px 0 0;font:400 40px/1.2 Inter,system-ui,sans-serif;color:#0a0a0a}
+.ks-head h1::after{content:"";display:block;width:77px;height:4px;margin:10px 0;background:linear-gradient(90deg,#0a0a0a 38px,transparent 38px 39px,#0a0a0a 39px)}
+.ks-head p{margin:0;font:15px/1.7 "Noto Serif SC","Songti SC",serif}
+.ks.env-room .env-page{flex:none;overflow:visible;background:none;padding-bottom:calc(32px + env(safe-area-inset-bottom,0px))}
+.ks .env-desk,.ks .env-card{border-radius:0;box-shadow:none;background:rgba(232,229,222,.9);color:#33312f}
+.ks .env-desk:has(textarea){background:rgba(183,180,174,.82)}
+.ks .env-desk textarea{min-height:240px;background:none}
+.ks .env-btn{min-height:50px;min-width:154px;border-radius:0;border-color:#371e1e;background:#371e1e;color:#e8e5de;letter-spacing:2px}
+.ks .env-btn.is-quiet{background:transparent;color:#371e1e}
+.ks .env-page>.env-btn{justify-self:start}
+.ks .env-chips button{min-height:44px;border-radius:0;border-color:#33312f;background:transparent;color:#33312f}
+.ks .env-chips button[aria-pressed="true"]{background:#33312f;color:#e8e5de}
+.ks .env-done{border-radius:0;border-color:currentColor;color:inherit}
+.ks .env-card:has(.env-done){background:#33312f;color:#e8e5de}
+.ks .env-card:has(.env-done) :is(small,button){color:#e8e5de}
+.ks-1::before{content:"";position:absolute;z-index:-1;top:0;bottom:0;right:16px;width:96px;background:url("./ks/orchid.webp") left/cover}
+.ks-2::before,.ks-3::before,.ks-5::before{content:"";position:absolute;z-index:-1;right:0;top:110px;width:200px;height:340px;background:url("./ks/flower.webp") center/contain no-repeat}
+.ks-6 .env-page::after{content:"";height:360px;width:45%;justify-self:center;background:url("./ks/orchid.webp") center/cover}
+.ks-collage{position:relative;margin:0 -16px 16px;aspect-ratio:390/318;background:url("./ks/collage.webp") center/cover}
+.ks-collage b{position:absolute;right:0;bottom:-16px;padding:8px 24px;background:rgba(183,180,174,.65);font:400 36px Inter,sans-serif;color:#0a0a0a}
