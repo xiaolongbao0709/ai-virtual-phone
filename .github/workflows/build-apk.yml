@@ -9,6 +9,8 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with: { path: repo }
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - uses: actions/setup-java@v5
@@ -45,6 +47,31 @@ jobs:
           node -e 'require("fs").writeFileSync("capacitor.config.json", JSON.stringify({appId:"com.weiguzhi.floatapp",appName:"Float",webDir:"www",server:{url:process.env.APP_URL}}))'
           STEP="生成安卓工程"
           npx cap add android
+          STEP="换上应用图标"
+          REPO="$GITHUB_WORKSPACE/repo"
+          ICON="$REPO/app-icon.png"
+          [ -f "$ICON" ] || ICON="$REPO/public/icon-192.png"
+          [ -f "$ICON" ] || { echo "找不到图标：app-icon.png 或 public/icon-192.png"; exit 1; }
+          command -v convert >/dev/null || sudo apt-get install -y imagemagick
+          RES=android/app/src/main/res
+          BG=$(convert "$ICON" -background white -flatten -resize '100x100!' -format '%[hex:u.p{50,3}]' info:)
+          for item in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+            IFS=: read -r name size full <<< "$item"
+            dir="$RES/mipmap-$name"
+            mkdir -p "$dir"
+            convert "$ICON" -resize "${size}x${size}" "PNG32:$dir/ic_launcher.png"
+            cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
+            inner=$((full * 2 / 3))
+            convert "$ICON" -resize "${inner}x${inner}" -background none -gravity center -extent "${full}x${full}" "PNG32:$dir/ic_launcher_foreground.png"
+          done
+          mkdir -p "$RES/values" "$RES/mipmap-anydpi-v26"
+          echo "<resources><color name=\"float_icon_bg\">#${BG:0:6}</color></resources>" > "$RES/values/float_icon_bg.xml"
+          XML='<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/float_icon_bg"/><foreground android:drawable="@mipmap/ic_launcher_foreground"/></adaptive-icon>'
+          echo "$XML" > "$RES/mipmap-anydpi-v26/ic_launcher.xml"
+          echo "$XML" > "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+          STEP="写入版本号"
+          VERSION=$(grep -m1 -oE 'version: "[^"]+"' "$REPO/lib/changelog.ts" | cut -d'"' -f2)
+          sed -i -E "s/versionCode [0-9]+/versionCode $GITHUB_RUN_NUMBER/; s/versionName \"[^\"]*\"/versionName \"$VERSION\"/" android/app/build.gradle
           STEP="编译 APK"
           cd android && ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@v6
