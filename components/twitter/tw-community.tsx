@@ -1,5 +1,6 @@
 "use client";
 
+import type { TwCommunity } from "@/lib/twitter-types";
 import { useState } from "react";
 import { twitterDb as db } from "@/lib/twitter-db";
 import { buildViews } from "@/lib/twitter-queries";
@@ -39,6 +40,17 @@ function Directory() {
     );
 }
 
+function Activity({ community, joined }: { community: TwCommunity; joined: boolean }) {
+    const { run } = useTw();
+    const [title, setTitle] = useState("");
+    const now = Date.now();
+    const current = community.activity && community.activity.endsAt > now ? community.activity : null;
+    if (current) return <p className="tw-hint">进行中的活动：<b>{current.title}</b>，还剩约 {Math.ceil((current.endsAt - now) / 3_600_000)} 小时</p>;
+    if (!joined) return null;
+    const start = () => void run(() => db.communities.update(community.id, { activity: { title: title.trim(), endsAt: Date.now() + 48 * 3_600_000 } }), "活动已发起");
+    return <div className="tw-list-new"><input aria-label="活动主题" maxLength={40} placeholder="发起 48 小时活动，写个主题" value={title} onChange={e => setTitle(e.target.value)} /><button type="button" className="tw-btn" disabled={!title.trim()} onClick={start}>发起</button></div>;
+}
+
 function Detail({ id }: { id: string }) {
     const { world, viewer, push, back } = useTw();
     const [text, setText] = useState("");
@@ -66,6 +78,7 @@ function Detail({ id }: { id: string }) {
             <PageHeader onBack={back} title={community.name} />
             <p className="tw-section">{community.about}</p>
             {community.rules && <p className="tw-section">规则：{community.rules}</p>}
+            <Activity community={community} joined={Boolean(joined)} />
             <button type="button" className="tw-btn" onClick={() => void setMembership(who, viewer.id, id, !joined).then(() => setError(""), fail)}>{joined ? "退出社区" : "加入社区"}</button>
             <details className="tw-section"><summary>{members.length} 位成员</summary>
                 {members.map(a => <button type="button" className="tw-trend" key={a.id} onClick={() => push({ page: "profile", id: a.id })}><b>{a.name}</b><small>@{a.handle}</small></button>)}

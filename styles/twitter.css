@@ -400,3 +400,27 @@
 
 .tw-stat { display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--tw-line); }
 .tw-stat b { margin-left: auto; font-size: 20px; }
+
+.tw-dm-image { display: block; max-width: 78%; max-height: 320px; border-radius: 16px; }
+.tw-dm-pick { margin: 8px 16px 0; align-self: flex-start; display: inline-block; }
+
+.tw-refresh { display: flex; flex-direction: column; align-items: center; padding: 8px; border-bottom: 1px solid var(--tw-line); }
+.tw-refresh button { display: flex; align-items: center; gap: 6px; color: var(--tw-accent); }
+.tw-refresh small { color: var(--tw-dim); }
+.tw-refresh .is-spinning { animation: tw-spin 1s linear infinite; }
+@keyframes tw-spin { to { transform: rotate(360deg); } }
+.tw-app .tw-lore { display: block; width: calc(100% - 32px); min-height: 220px; margin: 8px 16px; padding: 12px; border: 1px solid var(--tw-dim); border-radius: 8px; background: transparent; }
+
+.tw-app .tw-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 16px; border-bottom: 1px solid var(--tw-line); text-align: left; }
+.tw-app .tw-row:active, .tw-app .tw-row:hover { background: var(--tw-fill); }
+.tw-row-body { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.tw-row-body small, .tw-row time { color: var(--tw-dim); }
+.tw-row-body > small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.tw-row-body small.is-unread { color: var(--tw-text); font-weight: 700; }
+.tw-row-head { display: flex; gap: 6px; width: 100%; white-space: nowrap; }
+.tw-row-head b, .tw-row-head small { overflow: hidden; text-overflow: ellipsis; }
+.tw-row-head time { margin-left: auto; }
+.tw-row-count { min-width: 22px; padding: 0 6px; border-radius: 99px; background: var(--tw-accent); color: #fff; font-style: normal; text-align: center; }
+.tw-row-icon { flex: none; width: 32px; display: flex; justify-content: flex-end; color: var(--tw-accent); }
+.tw-row-icon.is-like { color: var(--tw-like); }
+.tw-row-icon.is-repost { color: var(--tw-repost); }

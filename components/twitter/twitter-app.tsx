@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BarChart3, Bell, List, Mail, Moon, Sun, Bookmark, Contact, FileText, Globe2, Home, PenLine, Search, Settings, User, UsersRound } from "lucide-react";
+import { BarChart3, Globe, Bell, List, Mail, Moon, Sun, Bookmark, Contact, FileText, Globe2, Home, PenLine, Search, Settings, User, UsersRound } from "lucide-react";
 import { hydrateKvDb, kvGet, kvSet } from "@/lib/kv-db";
 import { TwitterError } from "@/lib/twitter-service";
 import { setTwitterForeground } from "@/lib/twitter-agent-service";
@@ -17,6 +17,7 @@ import { AgentPage, AiPage, NpcsPage } from "./tw-agents";
 import { ListPage, ListsPage } from "./tw-lists";
 import { EventsPage } from "./tw-events";
 import { StatsPage } from "./tw-stats";
+import { LorePage } from "./tw-lore";
 import { Aside } from "./tw-aside";
 import { Composer } from "./tw-composer";
 import { CreateWorldForm, SettingsPage, WorldSheet, WorldsPage } from "./tw-worlds";
@@ -110,6 +111,7 @@ function WorldShell({ world, prefs, update, onClose }: { world: TwWorld; prefs: 
             case "chat": return <ChatPage id={route.id} />;
             case "daily": return <DailyPage />;
             case "submissions": return <SubmissionsPage />;
+            case "lore": return <LorePage />;
             case "stats": return <StatsPage />;
             case "events": return <EventsPage />;
             case "lists": return <ListsPage />;
@@ -170,6 +172,7 @@ function WorldShell({ world, prefs, update, onClose }: { world: TwWorld; prefs: 
                         <button type="button" onClick={() => go({ page: "profile", id: ctx.accounts.user.id })}><User size={22} />个人资料</button>
                         <button type="button" onClick={() => go({ page: "profile", id: ctx.accounts.couple.id })}><UsersRound size={22} />情侣主页</button>
                         <button type="button" onClick={() => go({ page: "npcs" })}><Contact size={21} />世界里的人</button>
+                        <button type="button" onClick={() => go({ page: "lore" })}><Globe size={21} />世界观</button>
                         <button type="button" onClick={() => go({ page: "stats" })}><BarChart3 size={21} />账号数据</button>
                         <button type="button" onClick={() => go({ page: "lists" })}><List size={21} />列表</button>
                         <button type="button" onClick={() => go({ page: "bookmarks" })}><Bookmark size={21} />收藏</button>

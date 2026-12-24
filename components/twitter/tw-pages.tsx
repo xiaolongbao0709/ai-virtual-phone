@@ -12,6 +12,7 @@ import {
 import type { TwAccount, TwMedia } from "@/lib/twitter-types";
 import { Feed, GonePost, PostCard, PostText, RelationItems } from "./tw-post";
 import { Avatar, count, cropToDataUrl, Empty, Lightbox, LoadError, MediaView, PageHeader, SheetItem, shortTime, Skeleton, Tabs, useLive, useTw } from "./tw-ui";
+import { RefreshBar } from "./tw-lore";
 import { twitterDb } from "@/lib/twitter-db";
 import { trendHistory } from "@/lib/twitter-world";
 
@@ -58,6 +59,7 @@ export function HomePage({ onMenu, onWorlds }: { onMenu: () => void; onWorlds: (
             </header>
             <WorldNews />
             <Tabs<FeedTab> items={[["following", "关注"], ["foryou", "推荐"], ["couple", "情侣"]]} value={tab} onChange={setTab} />
+            <RefreshBar />
             <Feed key={`${tab}:${viewer.id}`} load={limit => loadFeed(world, viewer.id, tab, limit)} deps={[world.id, viewer.id, tab]} empty={empty[tab]} />
         </>
     );

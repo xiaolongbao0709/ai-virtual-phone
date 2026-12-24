@@ -39,7 +39,11 @@ async function logCall(row: TwAiLog): Promise<void> {
 
 function makeDeps(world: TwWorld, api: ApiConfig): EngineDeps {
     return {
-        llm: async (messages, label, maxTokens) => {
+        llm: async (input, label, maxTokens) => {
+            const lore = (await twitterDb.worlds.get(world.id))?.lore?.trim();
+            const activities = (await twitterDb.communities.where("worldId").equals(world.id).toArray()).flatMap(c => c.activity && c.activity.endsAt > Date.now() ? [`社区「${c.name}」正在办活动：${c.activity.title}`] : []);
+            const background = [lore && `# 本世界的世界观（所有内容都要符合）\n${lore}`, activities.length && `# 社区活动（感兴趣才参与）\n${activities.join("\n")}`].filter(Boolean).join("\n\n");
+            const messages: typeof input = background ? [{ role: "system", content: background }, ...input] : input;
             const settings = (await twitterDb.agentState.get(world.id))?.ai ?? {};
             const choice = settings.tasks?.[taskOfLabel(label)];
             const base = loadApiConfigs().find(c => c.id === choice?.configId) ?? api;

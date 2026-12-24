@@ -11,6 +11,7 @@ export type TwWorld = {
     charAccountId: string;
     coupleAccountId: string;
     createdAt: number;
+    lore?: string;
 };
 
 export type TwAccount = {
@@ -170,9 +171,10 @@ export type TwAgentState = {
     awayFrom?: number;
     ai?: TwAiSettings;
 };
-export type TwCommunity = { id: string; worldId: string; name: string; about: string; rules: string; creatorId: string; createdAt: number };
+export type TwCommunity = {
+    activity?: { title: string; endsAt: number }; id: string; worldId: string; name: string; about: string; rules: string; creatorId: string; createdAt: number };
 export type TwMember = { worldId: string; communityId: string; accountId: string; joinedAt: number };
-export type TwMessage = { id: string; worldId: string; convId: string; fromId: string; toId: string; text: string; createdAt: number; readAt?: number };
+export type TwMessage = { image?: Blob; id: string; worldId: string; convId: string; fromId: string; toId: string; text: string; createdAt: number; readAt?: number };
 export type TwSubmission = { id: string; worldId: string; text: string; status: "pending" | "approved" | "rejected"; createdAt: number };
 export type TwAiSettings = { tasks?: Partial<Record<"daily" | "dm" | "birth", { configId?: string; model?: string }>>; temperature?: number; maxTokens?: number; timeoutSec?: number };
 export type TwAiLog = { id: string; worldId: string; at: number; label: string; model: string; ms: number; input: number; output: number; ok: boolean; error?: string };
