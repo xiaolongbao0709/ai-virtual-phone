@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       url:
-        description: "https://float-mmm.vercel.app/"
+        description: "https://你的网址"
         required: true
 jobs:
   apk:
