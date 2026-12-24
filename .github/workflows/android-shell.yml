@@ -39,6 +39,14 @@ jobs:
           echo "$SHELL_KEYSTORE_BASE64" | base64 -d > /tmp/shell.keystore
           echo "SHELL_KEYSTORE_FILE=/tmp/shell.keystore" >> "$GITHUB_ENV"
 
+      - name: Fixed debug keystore
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          [ -n "$KS" ] || { echo "::error::缺少 DEBUG_KEYSTORE_B64"; exit 1; }
+          echo "$KS" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/debug.keystore"
+          echo "DEBUG_KEYSTORE_FILE=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+
       - name: Build APKs
         run: gradle -p android-shell assembleDebug assembleRelease
 
