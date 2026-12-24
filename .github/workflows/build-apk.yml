@@ -42,7 +42,7 @@ jobs:
           mkdir shell && cd shell && mkdir www && echo "Float" > www/index.html
           npm init -y >/dev/null
           npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
-          node -e 'require("fs").writeFileSync("capacitor.config.json", JSON.stringify({appId:"com.weiguzhi.float",appName:"Float",webDir:"www",server:{url:process.env.APP_URL}}))'
+          node -e 'require("fs").writeFileSync("capacitor.config.json", JSON.stringify({appId:"com.weiguzhi.floatapp",appName:"Float",webDir:"www",server:{url:process.env.APP_URL}}))'
           STEP="生成安卓工程"
           npx cap add android
           STEP="编译 APK"
