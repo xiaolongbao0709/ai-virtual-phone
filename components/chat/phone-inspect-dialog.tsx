@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { clearInspectLog, DEFAULT_INSPECT, inspectNow, loadInspect, loadInspectLog, saveInspect } from "@/lib/phone-inspect";
+import { clearInspectLog, DEFAULT_INSPECT, inspectNow, inviteToMyPhone, loadInspect, loadInspectLog, respondToInspect, saveInspect, weeklyReport } from "@/lib/phone-inspect";
 import { loadCharacters } from "@/lib/character-storage";
 import { loadChatSessions } from "@/lib/chat-storage";
+import { getEnabledTools } from "@/lib/tool-storage";
 
 const SCOPES = [["chats", "其他私聊和群聊"], ["sms", "和其他人的短信"], ["music", "一起听记录"]] as const;
 
@@ -18,6 +19,17 @@ export function PhoneInspectDialog({ sessionId, onClose }: { sessionId: string; 
             .map(s => ({ id: s.id, name: s.isGroup ? `群聊「${s.groupName}」` : characters.find(c => c.id === s.contactId)?.name ?? "某人" }));
     });
     const hidden = config.hidden ?? [];
+    const [toolNames] = useState(() => getEnabledTools("chat").map(t => t.name));
+    const allowed = config.allowed ?? toolNames;
+    const [reply, setReply] = useState("");
+    const [status, setStatus] = useState("");
+    const [busy, setBusy] = useState(false);
+    const act = async (run: () => Promise<void>) => {
+        setBusy(true); setStatus("TA 正在回复…");
+        try { await run(); setStatus("已发到私聊"); }
+        catch (e) { setStatus(e instanceof Error ? e.message : "失败了"); }
+        setBusy(false);
+    };
     const save = () => { saveInspect(sessionId, config); onClose(); };
 
     return createPortal(
@@ -33,6 +45,26 @@ export function PhoneInspectDialog({ sessionId, onClose }: { sessionId: string; 
                     ))}
                     <label style={row}><span>可以调用聊天工具箱</span><input type="checkbox" checked={config.tools !== false} onChange={e => setConfig({ ...config, tools: e.target.checked })} /></label>
                     <label style={row}><span>发送、评论、开关灯等不用我确认（付款仍要确认）</span><input type="checkbox" checked={config.auto === true} disabled={config.tools === false} onChange={e => setConfig({ ...config, auto: e.target.checked })} /></label>
+                    <label style={row}><span>周日附带本周小结</span><input type="checkbox" checked={config.weekly === true} onChange={e => setConfig({ ...config, weekly: e.target.checked })} /></label>
+                    <details>
+                        <summary style={{ padding: "8px 0" }}>工具权限单（{config.allowed ? `已选 ${toolNames.filter(n => allowed.includes(n)).length}` : "全部"}）</summary>
+                        {toolNames.length === 0 && <p style={{ fontSize: 12 }}>工具箱里还没有开启的工具</p>}
+                        {toolNames.map(name => (
+                            <label key={name} style={row}><span>{name}</span><input type="checkbox" disabled={config.tools === false} checked={allowed.includes(name)} onChange={e => setConfig({ ...config, allowed: e.target.checked ? [...allowed, name] : allowed.filter(n => n !== name) })} /></label>
+                        ))}
+                    </details>
+                    <details>
+                        <summary style={{ padding: "8px 0" }}>回应和互动</summary>
+                        <input type="text" value={reply} onChange={e => setReply(e.target.value)} placeholder="想对 TA 说什么（可不填）" style={{ width: "100%" }} />
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, paddingTop: 8 }}>
+                            <button type="button" className="ui-btn ui-btn-ghost" disabled={busy} onClick={() => act(() => respondToInspect(sessionId, "explain", reply))}>解释</button>
+                            <button type="button" className="ui-btn ui-btn-ghost" disabled={busy} onClick={() => act(() => respondToInspect(sessionId, "coax", reply))}>撒娇</button>
+                            <button type="button" className="ui-btn ui-btn-ghost" disabled={busy} onClick={() => act(() => weeklyReport(sessionId, config))}>现在写周报</button>
+                            <button type="button" className="ui-btn ui-btn-ghost" disabled={busy} onClick={() => act(() => inviteToMyPhone(sessionId))}>让 TA 邀请我看手机</button>
+                            <button type="button" className="ui-btn ui-btn-ghost" onClick={() => { onClose(); window.dispatchEvent(new CustomEvent("open-app", { detail: { appId: "checkphone" } })); }}>打开查手机</button>
+                        </div>
+                        {status && <p style={{ fontSize: 12 }}>{status}</p>}
+                    </details>
                     <details>
                         <summary style={{ padding: "8px 0" }}>不给 TA 看的聊天（{others.filter(o => hidden.includes(o.id)).length}）</summary>
                         {others.map(o => (
