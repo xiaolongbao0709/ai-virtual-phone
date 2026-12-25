@@ -27,7 +27,7 @@ function Letter({ card, onClose }: { card: Card; onClose: () => void }) {
           <LetterPaper heading={card.badge ? `${card.title}（${card.badge}）` : card.title} date={card.date} stamp={card.icon} sign={name}>{card.text}</LetterPaper>
         )}
         <div className="env-actions">
-          <button type="button" className="env-btn is-quiet" onClick={onClose}>{open ? "收好" : "晚点再拆"}</button>
+          <button type="button" className="env-btn is-quiet" onClick={onClose}>{open ? "收好，返回" : "晚点再拆"}</button>
         </div>
       </div>
     </div>

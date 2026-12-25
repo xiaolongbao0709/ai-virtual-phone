@@ -610,13 +610,14 @@ const SHOT_RE = /\[截图(?:[：:]([^\]\n]*))?\]([\s\S]*?)\[\/截图\]|\[截图�
 function buildShotPart(m: string[]): ParsedMessagePart {
     const [raw, title, body, query] = m;
     if (body === undefined) {
-        const [session, keyword, count] = (query || "").split(/[：:]/).map(s => s.trim());
+        const [session, keyword, count, ...marks] = (query || "").split(/[：:]/).map(s => s.trim());
+        const words = (tag: string) => marks.filter(x => x.startsWith(`${tag}=`)).flatMap(x => x.slice(2).split("、")).map(x => x.trim()).filter(Boolean);
         return {
             content: "",
             mediaType: "chat_screenshot",
             mediaData: {
                 shotRaw: raw,
-                shotQuery: { session: session || "当前", keyword: keyword || "", count: Math.min(30, Math.max(0, parseInt(count || "", 10) || 8)) },
+                shotQuery: { session: session || "当前", keyword: keyword || "", count: Math.min(30, Math.max(0, parseInt(count || "", 10) || 8)), circle: words("圈"), mask: words("涂") },
             },
         };
     }

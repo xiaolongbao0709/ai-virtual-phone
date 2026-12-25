@@ -1,6 +1,7 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
+import { groupPlacesPrompt } from "./chat-places";
 import { appendRetryNote } from "./retry-note";
 import { expandSocialLinks } from "./chat-link";
 import { ChatSession, ChatMessage, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled } from "./chat-storage";
@@ -510,6 +511,15 @@ async function buildGroupChatPromptMessages(
             role: "system",
             content: "本次自定义 APP AI 任务只输出严格 JSON。不要输出 Markdown 代码块、解释文字或聊天富媒体指令。",
         });
+    }
+    if (!promptProfile?.output) {
+        const singles = loadChatSessions().filter(s => !s.isGroup);
+        const members = (session.participantIds || []).map(id => ({
+            name: loadCharacters().find(c => c.id === id)?.name || "成员",
+            sessionId: singles.find(s => s.contactId === id)?.id,
+        }));
+        const places = await groupPlacesPrompt(members, !!loadChatAppSettings().timeAware, !!session.isSpectator);
+        if (places) llmMessages.push({ role: "system", content: places });
     }
     appendEmptyGenerateGuardMessage(llmMessages, config, history);
 

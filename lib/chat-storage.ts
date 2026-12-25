@@ -148,7 +148,7 @@ export type ChatMessage = {
         shotRaw?: string;         // 聊天记录截图：角色输出的原始指令（回灌历史用）
         shotTitle?: string;
         shotItems?: { name: string; text: string }[];                    // 角色编写的内容
-        shotQuery?: { session: string; keyword: string; count: number }; // 截取真实记录
+        shotQuery?: { session: string; keyword: string; count: number; circle?: string[]; mask?: string[] }; // 截取真实记录
         quoteMessageId?: string;  // 引用消息 ID
         quotePreview?: string;    // 引用消息预览文本
         quoteRole?: ChatMessageRole; // 引用消息的 role

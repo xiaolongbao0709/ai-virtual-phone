@@ -92,3 +92,5 @@
 .ks-6 .env-page::after{content:"";height:360px;width:45%;justify-self:center;background:url("./ks/orchid.webp") center/cover}
 .ks-collage{position:relative;margin:0 -16px 16px;aspect-ratio:390/318;background:url("./ks/collage.webp") center/cover}
 .ks-collage b{position:absolute;right:0;bottom:-16px;padding:8px 24px;background:rgba(183,180,174,.65);font:400 36px Inter,sans-serif;color:#0a0a0a}
+/* 弹层里的按钮压在深色遮罩上，不能沿用页面里的透明样式 */
+.ks .env-overlay .env-btn.is-quiet { background: #e8e5de; color: #371e1e; border-color: #e8e5de; }

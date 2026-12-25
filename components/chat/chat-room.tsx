@@ -1,5 +1,6 @@
 "use client";
 
+import { ChatPlacesBar } from "./chat-places-bar";
 import { RetryNoteDialog } from "./retry-note-dialog";
 import { setScreenShare } from "@/lib/screen-share";
 import { CameraCapture } from "./camera-capture";
@@ -5578,6 +5579,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         )}
                     </span>
                 </div>
+                {!session.isGroup && <ChatPlacesBar sessionId={session.id} />}
             </header>
             <ChatPluginSlot
                 name="chat.header"

@@ -32,6 +32,7 @@ export function buildShotDoc(room: HTMLElement, rowsHtml: string, head: ShotHead
         if (!keep) child.remove();
     }
 
+    clone.querySelector(".chat-places-bar")?.remove();
     const body = clone.querySelector(":scope > .page-body");
     if (body) body.innerHTML = rowsHtml;
 

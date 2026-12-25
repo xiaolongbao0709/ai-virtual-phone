@@ -49,6 +49,7 @@ import {
     removeTimedWakeSchedule,
     type TimedWakeSchedule,
 } from "./timed-wake-storage";
+import { pollWeatherCare } from "./weather-care";
 import {
     getMenstrualPeriodCareEvent,
     hasMenstrualPeriodCareTriggered,
@@ -369,6 +370,7 @@ function pollSchedules() {
         pollTimedWakeSchedules(now);
         pollMenstrualPeriodCare(now);
         pollIdleReconnect(now);
+        void pollWeatherCare(now).catch(e => console.error("[WeatherCare]", e));
     } catch (e) {
         console.error("[FollowUp] pollSchedules error:", e);
     }

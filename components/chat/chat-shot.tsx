@@ -13,12 +13,12 @@ import { parseAIResponse } from "@/lib/rich-message-parser";
 import { ChatFallbackAvatar } from "./chat-fallback-avatar";
 import "./chat-shot.css";
 
-type Row = { msg: ChatMessage; me: boolean; name: string; avatar?: string | null; characterId?: string };
+type Row = { msg: ChatMessage; me: boolean; name: string; avatar?: string | null; characterId?: string; circle?: boolean; viewer?: string };
 type Shot = { title: string; group: boolean; rows: Row[]; avatars: ShotHead["avatars"] };
 type Props = {
     message: ChatMessage;
     userName?: string;
-    renderMessage: (msg: ChatMessage, characterId?: string) => ReactNode;
+    renderMessage: (msg: ChatMessage, characterId?: string, viewer?: string) => ReactNode;
 };
 
 /** 按指令从真实记录里取一段；角色只能截自己参与的私聊和群聊 */
@@ -76,7 +76,27 @@ function realShot(message: ChatMessage, userName: string): Shot {
         const me = id === selfId;
         return { msg: { ...m, role: me ? "user" : "assistant" }, me, name: m.senderName || c?.name || "对方", avatar: c?.avatar, characterId: id };
     });
-    return { ...shot, rows };
+    // 红包显示角色自己领到的金额
+    const selfName = chars.find(c => c.id === selfId)?.name;
+    rows.forEach(row => {
+        const d = row.msg.mediaData;
+        if (row.msg.mediaType !== "red_packet" || !selfName) return;
+        row.viewer = selfName;
+        // 私聊里对方发给 TA 的红包没有领取明细，领了就是整个金额
+        if (!target.isGroup && !row.me && d?.status === "opened" && d.amount != null) {
+            row.msg = { ...row.msg, mediaData: { ...d, claimedAmounts: { [selfName]: d.amount, ...d.claimedAmounts } } };
+        }
+    });
+    // 角色发图前做的圈画和涂抹
+    const mask = (text: string) => (query?.mask || []).reduce((t, w) => t.split(w).join("▇▇"), text);
+    const marked = rows.map((row): Row => {
+        const { msg } = row;
+        const circle = (query?.circle || []).some(w => msg.content.includes(w) || msg.mediaData?.label?.includes(w));
+        const d = msg.mediaData;
+        return { ...row, circle, name: mask(row.name), msg: { ...msg, content: mask(msg.content), mediaData: d && {
+            ...d, label: d.label && mask(d.label), quotePreview: d.quotePreview && mask(d.quotePreview) } } };
+    });
+    return { ...shot, title: mask(shot.title), rows: marked };
 }
 
 /** 角色自己编写内容的截图（和别人的聊天等） */
@@ -152,10 +172,11 @@ function ShotRows({ shot, createdAt, renderMessage }: { shot: Shot; createdAt: s
                                 className={`chat-bubble-role-${role} ${media ? "chat-bubble-media" : ""} ${type === "gift" || type === "image" ? "rounded-none" : "rounded-md"} break-words relative`}
                                 data-ui={row.me ? "bubble-user" : "bubble-bot"}
                                 data-msg-id={`shot-${row.msg.id}`}
+                                style={row.circle ? { outline: "2px solid #e5383b", outlineOffset: 3 } : undefined}
                             >
                                 {row.msg.subtext && <strong className="chat-classic-subtext">{row.msg.subtext}</strong>}
                                 {/* 不嵌套渲染截图；其余类型复用聊天室自己的气泡 */}
-                                {type === "chat_screenshot" ? "[聊天记录截图]" : renderMessage(row.msg, row.characterId)}
+                                {type === "chat_screenshot" ? "[聊天记录截图]" : renderMessage(row.msg, row.characterId, row.viewer)}
                             </div>
                         </div>
                     </div>

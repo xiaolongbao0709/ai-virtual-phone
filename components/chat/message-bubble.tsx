@@ -122,7 +122,7 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         case "chat_record":
             return <ChatRecordCard message={msg} />;
         case "chat_screenshot":
-            return <ChatShotCard message={msg} userName={userName} renderMessage={(m, id) => <MessageBubble msg={m} characterId={id} charName={charName} userName={userName} />} />;
+            return <ChatShotCard message={msg} userName={userName} renderMessage={(m, id, viewer) => <MessageBubble msg={m} characterId={id} charName={charName} userName={viewer || userName} />} />;
         case "quote":
             return <QuoteBubble msg={msg} displayContent={displayContent} defaultTranslationExpanded={defaultTranslationExpanded} />;
         case "music_share":
