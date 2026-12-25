@@ -95,6 +95,8 @@ export type MemoryWriteRequest = {
 };
 
 export type ToolExecutionContext = {
+    /** 包住每次顶层工具调用：用于执行前确认和留记录 */
+    guard?: (call: ToolCall, run: () => Promise<ToolResult>) => Promise<ToolResult>;
     appId?: string;
     sessionId?: string;
     characterId?: string;
@@ -444,7 +446,14 @@ export function parseToolCalls(text: string): { cleanText: string; toolCalls: To
 
 export async function executeToolCalls(toolCalls: ToolCall[], context?: ToolExecutionContext): Promise<ToolResult[]> {
     throwIfAborted(context?.signal);
-    return Promise.all(toolCalls.map(call => executeSingleToolCall(call, context, { depth: 0 })));
+    const guard = context?.guard;
+    if (!guard) return Promise.all(toolCalls.map(call => executeSingleToolCall(call, context, { depth: 0 })));
+    // 逐个执行，确认框不会叠在一起
+    const results: ToolResult[] = [];
+    for (const call of toolCalls) {
+        results.push(await guard(call, () => executeSingleToolCall(call, context, { depth: 0 })));
+    }
+    return results;
 }
 
 type ToolExecutionHint = {

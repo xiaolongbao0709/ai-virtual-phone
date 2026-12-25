@@ -372,6 +372,7 @@ type ChatPromptBuildOptions = {
     activateAllWorldBooks?: boolean;
     toolsAllowed?: boolean;
     forceEnableTools?: boolean;
+    toolGuard?: import("./tool-executor").ToolExecutionContext["guard"];
 };
 
 function matchesPromptProfileRef(prompt: { identifier: string; name?: string }, refs: Set<string>): boolean {
@@ -2321,6 +2322,7 @@ async function generateNativeChatCompletion(
                     ? result.toolCalls[0]
                     : undefined;
                 realResults = await executeToolCalls(textCalls, {
+                    guard: options?.toolGuard,
                     appId: options?.appId ?? "chat",
                     sessionId: session.id,
                     characterId: session.contactId,
@@ -2833,6 +2835,7 @@ async function generateChatCompletionCore(
             try {
                 const onlyToolCall = toolCalls.length === 1 ? toolCalls[0] : undefined;
                 results = await executeToolCalls(toolCalls, {
+                    guard: options?.toolGuard,
                     appId: options?.appId ?? "chat",
                     sessionId: session.id,
                     characterId: session.contactId,

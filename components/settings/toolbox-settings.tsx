@@ -34,6 +34,7 @@ import {
     TOOLBOX_MANAGEMENT_CAPABILITY_ID,
 } from "@/lib/internal-capability-storage";
 import { discoverMcpTools, startMcpOAuth } from "@/lib/tool-executor";
+import { MCP_PRESETS, type McpPreset } from "@/lib/mcp-presets";
 import { getMaxToolRounds, loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
 import { DOUYIN_CAPABILITY_ID } from "@/lib/douyin-tool";
 import { DouyinToolboxPanel } from "@/components/settings/douyin-toolbox-panel";
@@ -342,6 +343,9 @@ export function ToolboxSettings() {
 
     function addMcpServer() {
         setDraftMcp(createMcpServer("新MCP服务器", ""));
+    }
+    function addMcpPreset({ name, description, url, directFetch }: McpPreset) {
+        setDraftMcp({ ...createMcpServer(name, url), description, directFetch });
     }
     function confirmDraftMcp() {
         if (!draftMcp) return;
@@ -1241,6 +1245,24 @@ export function ToolboxSettings() {
                     ))}
                 </div>
             )}
+
+            <details className="ui-group-card mt-2">
+                <summary className="menu-label cursor-pointer">内置 MCP（{MCP_PRESETS.length}）</summary>
+                {MCP_PRESETS.map(p => {
+                    const added = mcpServers.some(s => s.name === p.name);
+                    return (
+                        <div key={p.name} className="flex items-center justify-between gap-3 py-2">
+                            <div className="min-w-0 flex flex-col gap-1">
+                                <span className="menu-label">{p.name}</span>
+                                <span className="menu-desc !mt-0">{p.description}。{p.hint}</span>
+                            </div>
+                            <button type="button" className="ui-link-btn shrink-0" disabled={added} onClick={() => addMcpPreset(p)}>
+                                {added ? "已添加" : "添加"}
+                            </button>
+                        </div>
+                    );
+                })}
+            </details>
 
             {/* ── REST package edit modal ── */}
             {editRestPackage && (() => {
