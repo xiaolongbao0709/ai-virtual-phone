@@ -1,6 +1,7 @@
 // lib/chat-engine.ts
 
 import { appendRetryNote } from "./retry-note";
+import { getScreenShare, screenShareNote } from "./screen-share";
 import { expandSocialLinks } from "./chat-link";
 import { applySulk, sulkDelay } from "./sulk";
 import { createSseJsonParser } from "./sse-json";
@@ -2588,7 +2589,9 @@ async function generateChatCompletionCore(
     bailoutRef: ReplyBailoutRef,
 ): Promise<ChatCompletionResult> {
     const { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled } = await buildChatPromptMessages(session, history, options);
-    appendRetryNote(llmMessages, options?.retryNote);
+    // 用 user 身份放在末尾：有些接口会把末尾的 system 挪走，导致回空或忽略
+    appendRetryNote(llmMessages, options?.retryNote, "user");
+    if (getScreenShare() === session.id) appendRetryNote(llmMessages, screenShareNote(), "user");
     if (!session.isGroup && (options?.appId ?? "chat") === "chat") await sulkDelay(character.id, options?.signal);
     const requestAppTags = mergeAppTags(options?.appTags, options?.promptProfile?.appTags, options?.appId ?? "chat");
     const avatarPickHint = !session.isGroup && (options?.appId ?? "chat") === "chat" && (config.enableImageRecognition || resolveVisionConfig())

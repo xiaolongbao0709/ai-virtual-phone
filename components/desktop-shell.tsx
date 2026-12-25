@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
+import { useSyncExternalStore, Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 
 import { updateStatusBarTone } from "@/lib/bg-tone";
 import { startDiaryEntryTimerService, stopDiaryEntryTimerService } from "@/lib/diary-entry-timer-service";
@@ -17,6 +17,8 @@ import MusicApp from "@/components/music/music-app";
 import MusicPlayer from "@/components/music/music-player";
 import MusicFloat from "@/components/music/music-float";
 import MiniAppWindow from "@/components/music/mini-app-window";
+import { ScreenShareWindow } from "@/components/chat/screen-share-window";
+import { getScreenShare, subscribeScreenShare } from "@/lib/screen-share";
 import { PhoneCalendarApp } from "@/components/calendar-app";
 import { PhoneQaApp } from "@/components/phone-qa-app";
 import { ChatPluginPageBoundary } from "@/components/chat/chat-plugin-page-boundary";
@@ -2422,6 +2424,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
 
   // Mini chat window state
   const [showMiniChat, setShowMiniChat] = useState(false);
+  const screenShareId = useSyncExternalStore(subscribeScreenShare, getScreenShare, () => null);
   const [miniSharePayload, setMiniSharePayload] = useState<ChatSharePayload | null>(null);
   const miniSessionRef = useRef<ChatSession | null>(null);
   const handleMiniChatClose = useCallback(() => setShowMiniChat(false), []);
@@ -4464,6 +4467,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 activeApp={activeApp}
                 onControllerChange={handleMusicOverlayControllerChange}
               />
+
+              {screenShareId && <ScreenShareWindow key={screenShareId} sessionId={screenShareId} />}
 
               {/* Mini chat window — persists across music pages */}
               <MiniAppWindow

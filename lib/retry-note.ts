@@ -12,12 +12,12 @@ export function buildRetryNote(reason: string, previousReplies: (string | undefi
 }
 
 /** 把重试说明放到提示词末尾；若末尾是预设的 assistant 预填，则插在它前面。 */
-export function appendRetryNote<T extends { role: string; content: unknown }>(messages: T[], note?: string): void {
+export function appendRetryNote<T extends { role: string; content: unknown }>(messages: T[], note?: string, role: "system" | "user" = "system"): void {
     if (!note) return;
     const last = messages[messages.length - 1] as (T & { _debugMeta?: { _fromHistory?: boolean } }) | undefined;
     const isPrefill = last?.role === "assistant" && !last._debugMeta?._fromHistory;
     messages.splice(isPrefill ? messages.length - 1 : messages.length, 0, {
-        role: "system",
+        role,
         content: note,
         _debugMeta: { marker: "retry_note" },
     } as unknown as T);

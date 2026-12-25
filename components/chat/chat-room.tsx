@@ -6,6 +6,8 @@ import { CameraCapture } from "./camera-capture";
 import type { PickedPhoto } from "@/lib/chat-image-utils";
 import { describeLive } from "@/lib/live-describe";
 import { PhoneInspectDialog } from "./phone-inspect-dialog";
+import { PhotoTaskSheet } from "./photo-task-sheet";
+import { FocusDialog } from "./focus-companion";
 import { buildRetryNote } from "@/lib/retry-note";
 import { chatBubbleCSS } from "@/lib/nine-patch";
 import { RouteModal, routeText } from "./route-card";
@@ -522,7 +524,7 @@ type PendingMessageJump = {
 };
 
 const TRANSIENT_MESSAGE_PREFIX = "ui-transient-";
-type RichModalKind = "camera" | "phone_inspect" | "route" | "photo" | "text_photo" | "red_packet" | "transfer" | "location" | "transfer_target" | "voice_msg" | "gift" | "system_instruction";
+type RichModalKind = "photo_task" | "focus" | "camera" | "phone_inspect" | "route" | "photo" | "text_photo" | "red_packet" | "transfer" | "location" | "transfer_target" | "voice_msg" | "gift" | "system_instruction";
 type ChatTextInputHandle = {
     appendText: (text: string, options?: { focus?: boolean }) => void;
     clear: () => void;
@@ -771,6 +773,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
         ...(isGroup ? [] : [{ icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4M9 10l3-3 3 3M12 7v7" /></svg>, label: "共享屏幕", onClick: onShareScreen }]),
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z" /><circle cx="12" cy="13" r="3.5" /></svg>, label: "拍照", onClick: () => onOpenRichModal("camera") },
         ...(isGroup ? [] : [{ icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></svg>, label: "查我手机", onClick: () => onOpenRichModal("phone_inspect") }]),
+        ...(isGroup ? [] : [{ icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" /><path d="m8 12 3 3 5-6" /></svg>, label: "拍照任务", onClick: () => onOpenRichModal("photo_task") }, { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="13" r="8" /><path d="M12 9v4l3 2M9 2h6" /></svg>, label: "专注陪伴", onClick: () => onOpenRichModal("focus") }]),
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>, label: "红包", onClick: () => onOpenRichModal("red_packet") },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><text x="12" y="16" textAnchor="middle" fontSize="12" fill="var(--c-text)" stroke="none">¥</text></svg>, label: "转账", onClick: () => onOpenRichModal(isGroup ? "transfer_target" : "transfer") },
         { icon: <Gift size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "礼物", onClick: () => onOpenRichModal("gift") },
@@ -6611,6 +6614,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     onClose={() => setRichModal(null)}
                 />
             )}
+            {richModal === "photo_task" && <PhotoTaskSheet sessionId={session.id} onClose={() => setRichModal(null)} />}
+            {richModal === "focus" && <FocusDialog sessionId={session.id} onClose={() => setRichModal(null)} />}
             {richModal === "phone_inspect" && <PhoneInspectDialog sessionId={session.id} onClose={() => setRichModal(null)} />}
             {(richModal === "photo" || richModal === "camera") && (() => {
                 const Picker = richModal === "camera" ? CameraCapture : PhotoInputModal;
