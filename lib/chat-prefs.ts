@@ -1,6 +1,6 @@
 // 单个会话的外观与回复偏好
 export const CHAT_PREFS_EVENT = "chat-prefs-updated";
-export type ChatPrefs = { autoReply?: boolean; quoteTranslate?: boolean; preset?: string; meColor?: string; themColor?: string; opacity?: number };
+export type ChatPrefs = { autoReply?: boolean; quoteTranslate?: boolean; preset?: string; meColor?: string; themColor?: string; opacity?: number; skin?: "classic" | "glass" };
 
 export function getChatPrefs(sessionId?: string): ChatPrefs {
     try { return JSON.parse(localStorage.getItem(`chat-prefs:${sessionId}`) || "{}"); } catch { return {}; }

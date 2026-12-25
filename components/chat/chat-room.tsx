@@ -110,6 +110,7 @@ import { emitChatPluginEvent, getChatPluginHookBus, runChatPluginTransform } fro
 import { CHAT_PLUGIN_TOAST_EVENT, getChatPluginRuntime } from "@/lib/chat-plugin-runtime";
 import { ChatPluginSlot } from "@/components/chat/chat-plugin-slot";
 import "./chat-classic.css";
+import "./chat-glass.css";
 import { CHAT_PREFS_EVENT, getChatPrefs } from "@/lib/chat-prefs";
 import { buildBubbleCss } from "@/lib/chat-bubble-theme";
 import { ChatImageStack } from "./chat-image-stack";
@@ -1124,8 +1125,13 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
 export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const [liveCSS, setLiveCSS] = useState(session.customCSS || "");
     const [bubbleCSS, setBubbleCSS] = useState("");
+    const [chatSkin, setChatSkin] = useState(() => getChatPrefs(session.id).skin);
     useEffect(() => {
-        const apply = () => setBubbleCSS(buildBubbleCss(getChatPrefs(session.id), `.session-${session.id}`));
+        const apply = () => {
+            const prefs = getChatPrefs(session.id);
+            setChatSkin(prefs.skin);
+            setBubbleCSS(buildBubbleCss(prefs, `.session-${session.id}`));
+        };
         apply();
         window.addEventListener(CHAT_PREFS_EVENT, apply);
         return () => window.removeEventListener(CHAT_PREFS_EVENT, apply);
@@ -5515,7 +5521,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     } : undefined;
 
     return (
-        <div ref={wrapperRef} className={`session-${session.id} chat-room-wrapper chat-classic ${session.isGroup ? "chat-classic-group" : ""} page-shell inset-0 flex flex-col z-20`} style={chatRoomBackgroundStyle} onTouchStart={handleSwipeStart} onTouchMove={handleSwipeMove} onTouchEnd={() => handleSwipeEnd(projectedMessages.find(m => m.id === swipeRef.current?.id))} onTouchCancel={() => handleSwipeEnd(undefined)} {...(bgLoading ? { "data-loading": "" } : {})} {...(bgImageResolved ? { "data-has-bg-image": "" } : {})} {...(showSettings ? { "data-settings-open": "" } : {})}>
+        <div ref={wrapperRef} className={`session-${session.id} chat-room-wrapper chat-classic ${chatSkin === "glass" ? "chat-glass" : ""} ${session.isGroup ? "chat-classic-group" : ""} page-shell inset-0 flex flex-col z-20`} style={chatRoomBackgroundStyle} onTouchStart={handleSwipeStart} onTouchMove={handleSwipeMove} onTouchEnd={() => handleSwipeEnd(projectedMessages.find(m => m.id === swipeRef.current?.id))} onTouchCancel={() => handleSwipeEnd(undefined)} {...(bubbleCSS ? { "data-bubble-custom": "" } : {})} {...(bgLoading ? { "data-loading": "" } : {})} {...(bgImageResolved ? { "data-has-bg-image": "" } : {})} {...(showSettings ? { "data-settings-open": "" } : {})}>
             {/* 气泡预设与颜色；放在自定义 CSS 之前，让自定义 CSS 仍可覆盖 */}
             {bubbleCSS && <style dangerouslySetInnerHTML={{ __html: bubbleCSS }} />}
             {/* 美化室导入的点九气泡 */}
@@ -5961,7 +5967,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         <div key={msg.id} className="flex flex-col gap-4" {...(hiddenEmpty && !msg.relationNotices?.length ? { style: { display: "none" } } : {})} {...(isEmptyBubble && renderMsg.reasoningText && !showTime ? { "data-reasoning-only": "" } : {})}>
                             {showTime && (
                                 <div className="flex justify-center w-full">
-                                    <span className="chat-sys-msg py-[2px] px-2 rounded select-none">
+                                    <span className="chat-sys-msg chat-time-label py-[2px] px-2 rounded select-none">
                                         {formatChatUiTime(msg.createdAt)}
                                     </span>
                                 </div>
@@ -6131,7 +6137,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                 <span className="chat-group-sender-name">{msg.senderName || ""}{renderGroupRoleBadge(msg.senderCharacterId)}</span>
                                             )}
                                             {msg.mediaType === "quote" && msg.mediaData?.quotePreview && (
-                                                <div className="chat-classic-reply">{msg.mediaData.quotePreview}</div>
+                                                <div className="chat-classic-reply"><span>{msg.mediaData.quotePreview}</span></div>
                                             )}
                                             <div
                                             {...(editingMessageId !== msg.id ? {
@@ -6295,6 +6301,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         </div>
                     );
                 })}
+                {/* 正在输入气泡：只有「原生玻璃」外观显示 */}
+                {!offlineMode && isGenerating && !streamPreview && <div className="chat-glass-typing" aria-hidden="true"><i /><i /><i /></div>}
                 {/* 流式生成预览：生成中实时显示原文增量，结束后由正式消息替换 */}
                 {!offlineMode && streamPreview && (
                     <div className="chat-stream-preview" data-ui="stream-preview">

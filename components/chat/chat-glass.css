@@ -1,0 +1,217 @@
+/* 「原生玻璃」聊天室外观。叠加在 chat-classic 之上（wrapper 同时带 .chat-classic.chat-glass）。
+   小尾巴沿用 chat-classic.css 里的 SVG，这里只给它换颜色。 */
+@property --cg-scroll-blue { syntax: "<color>"; inherits: true; initial-value: #46B7FA; }
+@keyframes cg-viewport-blue { 0% { --cg-scroll-blue: #007AFF; } 50% { --cg-scroll-blue: #46B7FA; } 100% { --cg-scroll-blue: #76C5FC; } }
+@keyframes cg-pulse { 0%,65%,100% { opacity: .45; transform: scale(.85); } 30% { opacity: 1; transform: scale(1.15); } }
+.chat-glass-typing { display: none; }
+
+.chat-classic.chat-glass {
+  --cc-me: #46B7FA; --cc-them: #E9E9EA; --cc-them-text: #000; --cc-ink: #111; --cg-blue: #46B7FA; --cg-muted: #8E8E93;
+  --cg-glass: linear-gradient(180deg,rgba(255,255,255,.94),rgba(248,248,249,.86) 28%,rgba(252,252,253,.72) 60%,rgba(255,255,255,.92));
+  --cg-edge: inset 0 1px 1px rgba(255,255,255,.98), inset 1px 0 1px rgba(255,255,255,.65), inset -1px 0 1px rgba(125,125,135,.07), inset 0 -1px 2px rgba(255,255,255,.9), inset 0 5px 9px rgba(100,100,115,.045), 0 3px 9px rgba(0,0,0,.035);
+  --cg-line: rgba(110,110,118,.32);
+  --cg-menu: rgba(249,249,251,.9);
+  --cg-fade: 255,255,255;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  --cg-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 30' %3E%3Cpath d='M17 5 7 15 17 25' fill='none' stroke='%23000' stroke-width='5.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cg-video: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 37 33' %3E%3Cg fill='none' stroke='%23000' stroke-width='2.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Crect x='2.5' y='5.5' width='22' height='22' rx='5'/%3E%3Cpath d='M24.5 12 34 6.5V26.5L24.5 21'/%3E%3C/g%3E%3C/svg%3E");
+  --cg-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 23' %3E%3Cpath d='M2.6 1.1C4 .5 5.2 1.3 5.8 2.8L9 10.2Q9.6 11.5 9 12.8L5.8 20.2C5.2 21.7 4 22.5 2.6 21.9C1.2 21.3 .8 19.9 1.4 18.5L4.4 11.5 1.4 4.5C.8 3.1 1.2 1.7 2.6 1.1Z' fill='%23000'/%3E%3C/svg%3E");
+  --cg-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 24' %3E%3Cpath d='M3 10v4 M9 6v12 M15 2v20 M21 7v10 M27 10v4' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cg-send: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' %3E%3Cpath d='M12 20V5 M5.5 11.5L12 5l6.5 6.5' fill='none' stroke='%23fff' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cg-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' %3E%3Cpath d='M3 3L13 13M13 3L3 13' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cg-wallet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 32' %3E%3Cpath d='M6 8h24a4 4 0 0 1 4 4v13a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4h19M34 15h-8a4 4 0 0 0 0 8h8' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cg-envelope: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20' %3E%3Crect x='1.5' y='2' width='21' height='16' rx='3' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3Cpath d='m2 4 10 7 10-7' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cg-pin: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 44' %3E%3Cellipse cx='18' cy='41' rx='7' ry='2.5' fill='%23000' opacity='.18'/%3E%3Cpath d='M18 22v18' stroke='%238e8e93' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='18' cy='13' r='12' fill='%23ff3b30' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='14' cy='9' r='3.5' fill='%23fff' opacity='.55'/%3E%3C/svg%3E");
+  --cg-disclose: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16' %3E%3Cpath d='M2 2l6 6-6 6' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cg-grid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' %3E%3Cg fill='%23000'%3E%3Crect x='1' y='1' width='6' height='6' rx='1.4'/%3E%3Crect x='9' y='1' width='6' height='6' rx='1.4'/%3E%3Crect x='1' y='9' width='6' height='6' rx='1.4'/%3E%3Crect x='9' y='9' width='6' height='6' rx='1.4'/%3E%3C/g%3E%3C/svg%3E");
+  --cg-typing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 70 48' %3E%3Cg fill='%23E9E9EA'%3E%3Crect x='8' width='62' height='37' rx='18.5'/%3E%3Ccircle cx='15' cy='36' r='6'/%3E%3Ccircle cx='6' cy='45' r='3'/%3E%3C/g%3E%3C/svg%3E");
+  --cg-typingdark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 70 48' %3E%3Cg fill='%23262628'%3E%3Crect x='8' width='62' height='37' rx='18.5'/%3E%3Ccircle cx='15' cy='36' r='6'/%3E%3Ccircle cx='6' cy='45' r='3'/%3E%3C/g%3E%3C/svg%3E");
+  --cg-qgray: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 36' width='56' height='36'%3E%3Cpath d='M14 0.6 H42 A13.4 13.4 0 0 1 42 27.4 H19 C14 27.4 11 32.5 6.5 33.5 Q5 34 6 32.5 C9 28 8 26 5 23 A13.4 13.4 0 0 1 14 0.6Z' fill='none' stroke='%23C7C7C9' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cg-qblue: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 36' width='56' height='36'%3E%3Cg transform='translate%2856 0%29 scale%28-1 1%29'%3E%3Cpath d='M14 0.6 H42 A13.4 13.4 0 0 1 42 27.4 H19 C14 27.4 11 32.5 6.5 33.5 Q5 34 6 32.5 C9 28 8 26 5 23 A13.4 13.4 0 0 1 14 0.6Z' fill='none' stroke='%23A4D5FA' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E");
+  --cg-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 39 46' %3E%3Cpath d='M3 3V23Q3 43 23 43H36' fill='none' stroke='%23c7c7c9' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+/* ── 顶栏 ── */
+.chat-classic.chat-glass .page-header::before {
+  content: ""; position: absolute; inset: 0 0 -10px; z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom,rgba(var(--cg-fade),.15),rgba(var(--cg-fade),.025) 60%,transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(115%); backdrop-filter: blur(22px) saturate(115%);
+  -webkit-mask-image: linear-gradient(#000,rgba(0,0,0,.72) 35%,rgba(0,0,0,.36) 58%,rgba(0,0,0,.09) 80%,transparent);
+  mask-image: linear-gradient(#000,rgba(0,0,0,.72) 35%,rgba(0,0,0,.36) 58%,rgba(0,0,0,.09) 80%,transparent);
+}
+.chat-classic.chat-glass .page-header-content { padding-left: 18px; padding-right: 18px; }
+.chat-classic.chat-glass .page-header .page-back-btn,
+.chat-classic.chat-glass .chat-classic-name,
+.chat-classic.chat-glass .chat-classic-plus,
+.chat-classic.chat-glass .chat-classic-box {
+  background: var(--cg-glass); border: .5px solid var(--cg-line); box-shadow: var(--cg-edge); color: var(--cc-ink);
+  -webkit-backdrop-filter: blur(25px) saturate(145%); backdrop-filter: blur(25px) saturate(145%);
+}
+.chat-classic.chat-glass .page-header .page-back-btn { position: relative; margin-top: 2px; }
+.chat-classic.chat-glass .page-header .page-back-btn > svg { opacity: 0; }
+.chat-classic.chat-glass .page-header .page-back-btn::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--cc-ink);
+  -webkit-mask: var(--cg-back) center / 15px 21px no-repeat; mask: var(--cg-back) center / 15px 21px no-repeat;
+}
+.chat-classic.chat-glass .page-header-right .page-back-btn::after { -webkit-mask: var(--cg-video) center / 27px 24px no-repeat; mask: var(--cg-video) center / 27px 24px no-repeat; }
+.chat-classic.chat-glass .chat-classic-avatar { position: relative; z-index: 2; border: 0; }
+.chat-classic.chat-glass .chat-classic-name { z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; min-width: 66px; padding: 5px 12px; font-size: calc(15px*var(--app-text-scale,1)); font-weight: 650; }
+.chat-classic.chat-glass .chat-classic-name::after { content: ""; flex: 0 0 7px; height: 17px; background: #ADADB0; -webkit-mask: var(--cg-chevron) center / contain no-repeat; mask: var(--cg-chevron) center / contain no-repeat; }
+
+/* ── 消息区 ── */
+.chat-classic.chat-glass > .page-body { gap: 9px; padding-left: 19px; padding-right: 19px; }
+.chat-classic.chat-glass .page-body > div.flex-col { gap: 9px; }
+.chat-classic.chat-glass .page-body > div:has(> .chat-msg-wrapper[data-consecutive]) { margin-top: -5px; }
+.chat-classic.chat-glass .chat-msg-content-wrap:not(.chat-msg-content-wrap-html) { max-width: 75%; }
+
+.chat-classic.chat-glass .chat-msg-wrapper .chat-bubble-role-user:not(.chat-bubble-media),
+.chat-classic.chat-glass .chat-msg-wrapper .chat-bubble-role-assistant:not(.chat-bubble-media) {
+  min-width: 42px; border-radius: 20px; padding: 9px 14px; font-size: calc(17px*var(--app-text-scale,1)); line-height: 1.3;
+}
+/* 蓝色气泡随屏幕位置渐变；选了美化预设或自选色时不启用 */
+@supports (animation-timeline: view()) {
+  .chat-classic.chat-glass:not([data-bubble-custom]) .chat-msg-wrapper .chat-bubble-role-user:not(.chat-bubble-media) {
+    background: var(--cg-scroll-blue); animation: cg-viewport-blue 1ms linear both; animation-timeline: view(block); animation-range: cover 0% cover 100%;
+  }
+  .chat-classic.chat-glass:not([data-bubble-custom]) .chat-msg-wrapper[data-tail] .chat-bubble-role-user:not(.chat-bubble-media)::after { background: var(--cg-scroll-blue); }
+}
+
+/* 时间 */
+.chat-classic.chat-glass .page-body .chat-time-label { display: flex; flex-direction: column; align-items: center; margin: 6px 0 3px; color: var(--cg-muted); font-size: calc(11px*var(--app-text-scale,1)); line-height: 14px; font-weight: 400; }
+.chat-classic.chat-glass .page-body .chat-time-label::before { content: "iMessage 信息"; }
+
+/* 正在输入气泡 */
+.chat-classic.chat-glass .chat-glass-typing { display: flex; align-items: center; gap: 5px; flex: 0 0 48px; width: 70px; height: 48px; padding: 0 0 11px 24px; background: var(--cg-typing) center / contain no-repeat; }
+.chat-glass-typing i { width: 8px; height: 8px; border-radius: 50%; background: #929296; animation: cg-pulse 1.35s ease-in-out infinite; }
+.chat-glass-typing i:nth-child(2) { animation-delay: .16s; }
+.chat-glass-typing i:nth-child(3) { animation-delay: .32s; }
+
+/* ── 引用：SVG 气泡描边 + 拐角连接线，放在对侧 ── */
+.chat-classic.chat-glass .chat-msg-wrapper:has(.chat-classic-reply)::before,
+.chat-classic.chat-glass .chat-msg-wrapper:has(.chat-classic-reply)::after { content: none; }
+.chat-classic.chat-glass .chat-classic-reply {
+  --cg-art: var(--cg-qgray);
+  position: relative; display: block; overflow: visible; box-sizing: border-box; width: max-content; min-width: 48px; max-width: 82%; height: 36px;
+  margin: 8px 0 36px; padding: 0 14px; border: 0; border-radius: 0; background: none; box-shadow: none;
+  color: var(--cg-muted); font-size: calc(12px*var(--app-text-scale,1)); line-height: 28px; isolation: isolate;
+}
+.chat-classic.chat-glass .chat-classic-reply > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-classic.chat-glass .chat-classic-reply::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; box-sizing: border-box; pointer-events: none;
+  border-style: solid; border-color: transparent; border-width: 14px 20px 22px;
+  border-image: var(--cg-art) 14 20 22 20 fill / 14px 20px 22px 20px stretch;
+}
+.chat-classic.chat-glass .chat-classic-reply::after { content: ""; position: absolute; top: 36px; width: 39px; height: 46px; background: var(--cg-link) center / 100% 100% no-repeat; pointer-events: none; }
+.chat-classic.chat-glass .chat-msg-wrapper[data-role="user"] .chat-classic-reply { align-self: flex-start; }
+.chat-classic.chat-glass .chat-msg-wrapper[data-role="user"] .chat-classic-reply::after { left: 12px; }
+.chat-classic.chat-glass .chat-msg-wrapper[data-role="assistant"] .chat-classic-reply { --cg-art: var(--cg-qblue); align-self: flex-end; color: #4095F5; }
+.chat-classic.chat-glass .chat-msg-wrapper[data-role="assistant"] .chat-classic-reply::after { right: 12px; transform: scaleX(-1); }
+
+/* ── 译文：字幕条 ── */
+.chat-classic.chat-glass .ios-translation { width: fit-content; max-width: 100%; margin-top: 5px; padding: 0 3px; border: 0; background: #000; color: #fff; font-size: calc(14px*var(--app-text-scale,1)); line-height: 1.28; }
+
+/* ── 图片与表情 ── */
+.chat-classic.chat-glass .chat-photo-card-image { max-width: min(248px,68vw); border-radius: 19px; box-shadow: 0 0 0 .5px rgba(0,0,0,.06); }
+.chat-classic.chat-glass .chat-sticker-image img { max-width: 134px; height: auto; object-fit: contain; }
+.chat-classic.chat-glass .chat-sticker-emoji { font-size: 56px; line-height: 1; }
+.chat-classic.chat-glass .chat-img-stack-count { display: inline-flex; align-items: center; gap: 4px; font-size: calc(12px*var(--app-text-scale,1)); }
+.chat-classic.chat-glass .chat-img-stack-count::before { content: ""; width: 12px; height: 12px; background: currentColor; -webkit-mask: var(--cg-grid) center / contain no-repeat; mask: var(--cg-grid) center / contain no-repeat; }
+
+/* ── 语音 ── */
+.chat-classic.chat-glass .voice-msg-bubble { min-width: 170px; max-width: min(230px,66vw); gap: 7px; }
+.chat-classic.chat-glass .voice-msg-icon-shell { display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; border-radius: 50%; background: #8E8E93; color: #fff; }
+.chat-classic.chat-glass .chat-bubble-role-user .voice-msg-icon-shell { background: #fff; color: var(--cg-blue); }
+.chat-classic.chat-glass .voice-msg-bars { flex: 1; height: 26px; gap: 2px; align-items: center; }
+.chat-classic.chat-glass .voice-msg-bar { min-width: 2px; max-width: 3px; border-radius: 10px; }
+.chat-classic.chat-glass .voice-msg-dur { font-size: calc(11px*var(--app-text-scale,1)); font-weight: 500; white-space: nowrap; }
+
+/* ── 转账 / 红包：白色卡头 + 深色卡身 ── */
+.chat-classic.chat-glass :is(.chat-transfer-card,.chat-red-packet-card) { width: min(240px,75vw); border: .5px solid rgba(128,128,128,.35); border-radius: 19px; background: #252527; animation: none; }
+.chat-classic.chat-glass :is(.chat-transfer-card,.chat-red-packet-card)::before {
+  content: ""; display: block; height: 64px;
+  -webkit-mask: var(--cg-wallet) center / 40px 32px no-repeat, linear-gradient(#000 0 0);
+  mask: var(--cg-wallet) center / 40px 32px no-repeat, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude; background: #fff;
+}
+.chat-classic.chat-glass :is(.chat-transfer-card,.chat-red-packet-card) > div:not(.ui-media-footer) { background: none; }
+.chat-classic.chat-glass .chat-transfer-body { padding: 8px 13px 2px; }
+.chat-classic.chat-glass .chat-transfer-body > .shrink-0 { display: none; }
+.chat-classic.chat-glass .chat-transfer-body .ts-24 { font-size: calc(22px*var(--app-text-scale,1)); font-weight: 400; letter-spacing: -.4px; }
+.chat-classic.chat-glass .chat-red-packet-body { min-height: 0; padding: 10px 13px 2px; gap: 8px; }
+.chat-classic.chat-glass .chat-red-packet-body > .shrink-0 { width: 18px; height: 15px; font-size: 0; background: #f5f5f7; -webkit-mask: var(--cg-envelope) center / contain no-repeat; mask: var(--cg-envelope) center / contain no-repeat; }
+.chat-classic.chat-glass :is(.chat-transfer-card,.chat-red-packet-card) .ui-media-footer { display: flex; justify-content: space-between; gap: 6px; padding: 4px 13px 11px; border: 0; background: none; color: #a5a5ab; font-size: calc(13px*var(--app-text-scale,1)); }
+.chat-classic.chat-glass .chat-transfer-card .ui-media-footer > span:only-child::after { content: " · 待收款"; color: #fff; }
+
+/* ── 位置 ── */
+.chat-classic.chat-glass .chat-location-card { position: relative; width: 256px; max-width: 100%; border: 0; border-radius: 20px; background: #E9E9ED; box-shadow: none; }
+.chat-classic.chat-glass .chat-location-map { height: 176px; }
+.chat-classic.chat-glass .chat-location-map > .ts-36 { width: 36px; height: 44px; font-size: 0; background: var(--cg-pin) center / contain no-repeat; }
+.chat-classic.chat-glass .chat-location-label { position: relative; display: block; padding: 10px 32px 11px 14px; background: none; }
+.chat-classic.chat-glass .chat-location-label > svg { display: none; }
+.chat-classic.chat-glass .chat-location-label > span { display: block; font-size: calc(16px*var(--app-text-scale,1)); font-weight: 600; line-height: 20px; color: var(--cc-ink); }
+.chat-classic.chat-glass .chat-location-label > span::after { content: "地图"; display: block; font-size: calc(11px*var(--app-text-scale,1)); line-height: 14px; color: var(--cg-muted); font-weight: 500; }
+.chat-classic.chat-glass .chat-location-label::after { content: ""; position: absolute; right: 14px; top: 50%; width: 9px; height: 14px; transform: translateY(-50%); background: var(--cg-muted); -webkit-mask: var(--cg-disclose) center / contain no-repeat; mask: var(--cg-disclose) center / contain no-repeat; }
+
+/* ── 回应角标、长按菜单 ── */
+.chat-classic.chat-glass .chat-msg-wrapper:has(.ios-reaction-badge) { margin-top: 20px; contain: none; content-visibility: visible; }
+.chat-glass [data-msg-id] > .ios-reaction-badge { top: -31px; right: auto; left: auto; min-width: 34px; height: 34px; padding: 0 6px; border: .5px solid rgba(128,128,128,.16); border-radius: 999px; background: var(--cg-badge); --cg-badge: var(--cg-blue); }
+.chat-glass [data-msg-id] > .ios-reaction-badge[data-role="user"] { left: -21px; --cg-badge: var(--cc-them); }
+.chat-glass [data-msg-id] > .ios-reaction-badge[data-role="assistant"] { right: -21px; }
+.chat-glass [data-msg-id] > .ios-reaction-badge::before, .chat-glass [data-msg-id] > .ios-reaction-badge::after { content: ""; position: absolute; border-radius: 50%; background: var(--cg-badge); width: 8px; height: 8px; bottom: -4px; left: 5px; }
+.chat-glass [data-msg-id] > .ios-reaction-badge::after { width: 5px; height: 5px; bottom: -10px; left: 0; }
+.chat-glass [data-msg-id] > .ios-reaction-badge[data-role="user"]::before { left: auto; right: 5px; }
+.chat-glass [data-msg-id] > .ios-reaction-badge[data-role="user"]::after { left: auto; right: 0; }
+.chat-glass .ios-menu, .chat-glass .ios-tapbacks { background: var(--cg-menu); border: .5px solid rgba(90,90,100,.2); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); box-shadow: inset 0 1px 1px rgba(255,255,255,.3), 0 8px 28px rgba(0,0,0,.14); }
+.chat-glass .ios-menu:not(.ios-menu-wide) { border-radius: 23px; }
+
+/* ── 底栏 ── */
+.chat-classic.chat-glass .chat-input-bar { padding: 8px 22px calc(max(12px, env(safe-area-inset-bottom, 0px)) + 6px); isolation: isolate; }
+.chat-classic.chat-glass .chat-input-bar::before {
+  content: ""; position: absolute; inset: -20px 0 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(to top,rgba(var(--cg-fade),.24),rgba(var(--cg-fade),.1) 50%,transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(112%); backdrop-filter: blur(16px) saturate(112%);
+  -webkit-mask-image: linear-gradient(to top,#000 45%,transparent); mask-image: linear-gradient(to top,#000 45%,transparent);
+}
+.chat-classic.chat-glass .chat-classic-row { gap: 11px; }
+.chat-classic.chat-glass .chat-classic-plus { flex: 0 0 40px; height: 40px; }
+.chat-classic.chat-glass .chat-classic-box { border-radius: 23px; padding: 0 6px 0 16px; }
+/* 「主题」行平时收起，点进输入框或已填写时出现 */
+.chat-classic.chat-glass .chat-classic-box:not(:focus-within) input.chat-classic-subject:placeholder-shown { display: none; }
+.chat-classic.chat-glass .chat-classic-line { align-items: center; }
+.chat-classic.chat-glass .chat-input-bar .chat-classic-box .chat-input-textarea { min-height: 40px; padding: 8px 6px 8px 0; font-size: 16px; line-height: 24px; }
+.chat-classic.chat-glass .chat-input-textarea::placeholder { color: #B6B6BC; }
+.chat-classic.chat-glass .chat-classic-box .chat-input-actions { padding-bottom: 5px; margin-right: 0; gap: 4px; }
+.chat-classic.chat-glass .chat-classic-box .chat-input-actions .ui-bare-btn:not(.chat-classic-send) { position: relative; width: 34px; height: 30px; }
+.chat-classic.chat-glass .chat-classic-box .chat-input-actions .ui-bare-btn:not(.chat-classic-send) > svg { opacity: 0; }
+.chat-classic.chat-glass .chat-classic-box .chat-input-actions .ui-bare-btn:not(.chat-classic-send)::after { content: ""; position: absolute; inset: 0; background: #939398; -webkit-mask: var(--cg-wave) center / 22px 18px no-repeat; mask: var(--cg-wave) center / 22px 18px no-repeat; }
+.chat-classic.chat-glass .chat-classic-box .chat-input-actions .chat-classic-send { position: relative; width: 37px; height: 27px; margin-bottom: 1px; background: var(--cc-me); box-shadow: inset 0 .5px 0 rgba(255,255,255,.27); }
+/* 生成中显示原来的停止方块，其余时候换成箭头 */
+.chat-classic.chat-glass .chat-classic-send:not([aria-label="停止本轮生成"]) > svg { opacity: 0; }
+.chat-classic.chat-glass .chat-classic-send:not([aria-label="停止本轮生成"])::after { content: ""; position: absolute; inset: 0; background: var(--cg-send) center / 21px 21px no-repeat; }
+
+/* 正在引用的预览条 */
+.chat-classic.chat-glass .chat-quote-bar { margin: 4px 0 10px; padding: 10px 10px 10px 14px; border: 1px solid rgba(120,120,128,.15); border-radius: 20px; background: var(--cg-menu); -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%); }
+.chat-classic.chat-glass .chat-quote-bar > button { position: relative; flex: 0 0 26px; height: 26px; padding: 0; border-radius: 50%; border: .5px solid rgba(120,120,128,.18); background: rgba(128,128,128,.14); font-size: 0; }
+.chat-classic.chat-glass .chat-quote-bar > button::before { content: ""; position: absolute; inset: 0; background: var(--cg-muted); -webkit-mask: var(--cg-close) center / 12px no-repeat; mask: var(--cg-close) center / 12px no-repeat; }
+
+/* ── 深色 ── */
+@media (prefers-color-scheme: dark) {
+  .chat-classic.chat-glass {
+    --cc-me: #3299FE; --cg-blue: #3299FE; --cc-them: #262628; --cc-them-text: #f5f5f7; --cc-ink: #f5f5f7; --cg-muted: #a1a1a6;
+    --cg-glass: linear-gradient(180deg,rgba(71,71,75,.88),rgba(43,43,47,.84) 30%,rgba(28,28,31,.72) 65%,rgba(49,49,53,.9));
+    --cg-edge: inset 0 1px 1px rgba(255,255,255,.24), inset 1px 0 1px rgba(255,255,255,.12), inset -1px 0 1px rgba(255,255,255,.08), inset 0 -1px 2px rgba(255,255,255,.17), inset 0 5px 9px rgba(0,0,0,.14), 0 3px 9px rgba(0,0,0,.26);
+    --cg-line: rgba(255,255,255,.2); --cg-menu: rgba(42,42,46,.9); --cg-fade: 0,0,0; --cg-typing: var(--cg-typingdark);
+    background-color: #000;
+    --cg-qgray: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 36' width='56' height='36'%3E%3Cpath d='M14 0.6 H42 A13.4 13.4 0 0 1 42 27.4 H19 C14 27.4 11 32.5 6.5 33.5 Q5 34 6 32.5 C9 28 8 26 5 23 A13.4 13.4 0 0 1 14 0.6Z' fill='none' stroke='%23636366' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --cg-qblue: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 36' width='56' height='36'%3E%3Cg transform='translate%2856 0%29 scale%28-1 1%29'%3E%3Cpath d='M14 0.6 H42 A13.4 13.4 0 0 1 42 27.4 H19 C14 27.4 11 32.5 6.5 33.5 Q5 34 6 32.5 C9 28 8 26 5 23 A13.4 13.4 0 0 1 14 0.6Z' fill='none' stroke='%233299FE' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E");
+    --cg-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 39 46' %3E%3Cpath d='M3 3V23Q3 43 23 43H36' fill='none' stroke='%2348484a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+  .chat-classic.chat-glass[data-has-bg-image] { box-shadow: inset 0 0 0 200vmax rgba(0,0,0,.4); }
+  .chat-classic.chat-glass .ios-translation { background: #fff; color: #000; }
+  .chat-classic.chat-glass .chat-location-card { background: #2C2C2E; }
+}
+@media (prefers-reduced-motion: reduce) { .chat-glass-typing i { animation: none; opacity: .8; } }
+
+/* 带引用的消息占满整行，引用框才能落在对侧；气泡仍按自己的文字收缩 */
+.chat-classic.chat-glass .chat-msg-content-wrap:has(> .chat-classic-reply) { flex: 1; max-width: 100%; }
+.chat-classic.chat-glass .chat-classic-reply ~ [data-msg-id]:not(.chat-bubble-media) { max-width: 75%; }
