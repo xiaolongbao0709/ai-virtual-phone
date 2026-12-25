@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import { loadCharacters } from "@/lib/character-storage";
+import { resolveUserIdentity } from "@/lib/settings-storage";
 import { loadChatMessages, loadChatSessions, type ChatMessage, type ChatSession } from "@/lib/chat-storage";
 import { formatChatUiTime } from "@/lib/chat-time";
 import { domToPng } from "@/lib/dom-to-png";
@@ -36,14 +37,16 @@ function realShot(message: ChatMessage, userName: string): Shot {
             : mine.find(s => nameOf(s) === want);
     if (!target) return { title: want, group: false, rows: [], avatars: [null] };
 
-    // 和用户自己屏幕上一致：顶栏是聊天室原本的名字头像，用户的消息在右边
-    const contact = chars.find(c => c.id === target.contactId);
+    // 角色手机的视角：TA 的消息在右边，用户和其他人在左边；私聊顶栏是用户
+    const userAvatar = (target.isGroup
+        ? resolveUserIdentity(undefined, "group_chat")
+        : resolveUserIdentity(target.contactId, "chat"))?.avatarUrl;
     const title = target.isGroup
         ? `${target.groupName || "群聊"}(${(target.participantIds?.length || 0) + (target.isSpectator ? 0 : 1)})`
-        : target.alias || contact?.name || `User_${target.contactId.slice(-4)}`;
+        : userName;
     const avatars = target.isGroup
         ? (target.participantIds || []).map(id => chars.find(c => c.id === id)?.avatar)
-        : [contact?.avatar];
+        : [userAvatar];
     const shot = { title, group: !!target.isGroup, avatars };
 
     // 只取发截图那一刻之前的内容，之后的新消息不会混进旧截图
@@ -67,10 +70,11 @@ function realShot(message: ChatMessage, userName: string): Shot {
     const picked = start >= 0 ? history.slice(start, start + count) : history.slice(-count);
 
     const rows = picked.map((m): Row => {
-        if (m.role === "user") return { msg: m, me: true, name: userName };
+        if (m.role === "user") return { msg: { ...m, role: "assistant" }, me: false, name: userName, avatar: userAvatar };
         const id = m.senderCharacterId || target.contactId;
         const c = chars.find(x => x.id === id);
-        return { msg: m, me: false, name: m.senderName || c?.name || "对方", avatar: c?.avatar, characterId: id };
+        const me = id === selfId;
+        return { msg: { ...m, role: me ? "user" : "assistant" }, me, name: m.senderName || c?.name || "对方", avatar: c?.avatar, characterId: id };
     });
     return { ...shot, rows };
 }

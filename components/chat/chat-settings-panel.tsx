@@ -1,5 +1,6 @@
 "use client";
 
+import { ChatPlacesSettings } from "./chat-places-settings";
 import { exportChat, importChat } from "@/lib/chat-transfer";
 import "./chat-settings-ios.css";
 import { getChatPrefs, setChatPrefs } from "@/lib/chat-prefs";
@@ -1235,6 +1236,7 @@ export function ChatSettingsPanel({
                             <button type="button" onClick={() => savePrefs({ meColor: undefined, themColor: undefined, opacity: undefined })}>还原</button>
                         </div>
                     )}
+                    {!session.isGroup && <ChatPlacesSettings key={session.id} sessionId={session.id} />}
                     <div className="menu-item cs-presets-item">
                         <div className="menu-label-group"><span className="menu-label">聊天室美化</span><span className="menu-desc">仅应用于当前聊天</span></div>
                         <div className="cs-presets">

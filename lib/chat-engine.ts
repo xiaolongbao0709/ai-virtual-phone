@@ -1,5 +1,6 @@
 // lib/chat-engine.ts
 
+import { placesPrompt } from "./chat-places";
 import { appendRetryNote } from "./retry-note";
 import { getScreenShare, screenShareNote } from "./screen-share";
 import { expandSocialLinks } from "./chat-link";
@@ -2024,6 +2025,10 @@ export async function buildChatPromptMessages(
     if (listening) llmMessages.push({ role: "system", content: listening });
     if (!promptProfile?.output && !session.isGroup && (options?.appId ?? "chat") === "chat") {
         llmMessages.push({ role: "system", content: chatShotPrompt(character.id) });
+    }
+    if (!promptProfile?.output && !session.isGroup) {
+        const places = await placesPrompt(session.id, loadChatAppSettings().timeAware);
+        if (places) llmMessages.push({ role: "system", content: places });
     }
     appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt);
 
