@@ -115,7 +115,7 @@ export type ChatMessage = {
     relationNotices?: string[]; // 这条回复里改了关系/称呼，聊天室显示成系统小字
     mediaType?: "image" | "audio" | "video"
         | "red_packet" | "transfer" | "location" | "route_card"
-        | "poke" | "sticker" | "quote" | "dice" | "chat_record"
+        | "poke" | "sticker" | "quote" | "dice" | "chat_record" | "chat_screenshot"
         | "voice_call" | "video_call"
         | "accept_red_packet" | "decline_red_packet" | "accept_transfer" | "decline_transfer"
         | "payment_request" | "accept_payment_request" | "decline_payment_request"
@@ -145,6 +145,10 @@ export type ChatMessage = {
         status?: "pending" | "opened" | "received" | "declined" | "paid" | "canceled";  // 红包/转账/代付状态
         recordTitle?: string;     // 合并转发的聊天记录
         recordItems?: { name: string; text: string }[];
+        shotRaw?: string;         // 聊天记录截图：角色输出的原始指令（回灌历史用）
+        shotTitle?: string;
+        shotItems?: { name: string; text: string }[];                    // 角色编写的内容
+        shotQuery?: { session: string; keyword: string; count: number }; // 截取真实记录
         quoteMessageId?: string;  // 引用消息 ID
         quotePreview?: string;    // 引用消息预览文本
         quoteRole?: ChatMessageRole; // 引用消息的 role
@@ -339,6 +343,7 @@ export function isSystemInstructionMessage(msg: Pick<ChatMessage, "role" | "medi
 export function getChatMessagePreview(msg: ChatMessage): string {
     if (isReadingDiscussMessage(msg)) return "";
     if (msg.mediaType === "chat_record") return "[聊天记录]";
+    if (msg.mediaType === "chat_screenshot") return "[聊天记录截图]";
 
     const userName = (() => { try { return resolveUserIdentity()?.name; } catch { return undefined; } })();
     const toYou = (text: string) => userName ? text.replace(new RegExp(userName, "g"), "你") : text;

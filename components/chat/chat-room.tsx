@@ -209,6 +209,7 @@ const OfflineAssistantTextBlock = memo(function OfflineAssistantTextBlock({
 });
 
 const CHAT_VISUAL_MEDIA_TYPES = new Set([
+    "chat_screenshot",
     "sticker",
     "dice",
     "red_packet",
@@ -257,6 +258,7 @@ function getWeixinCloudDeleteTargetCount(messages: ChatMessage[]): number {
 }
 
 const CHAT_MEDIA_BUBBLE_TYPES = new Set([
+    "chat_screenshot",
     "sticker",
     "dice",
     "red_packet",

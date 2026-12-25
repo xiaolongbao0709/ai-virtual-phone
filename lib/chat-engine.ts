@@ -75,6 +75,7 @@ import { parseToolCalls, parseToolFetches, executeToolCalls, formatToolResults }
 import type { ToolCall, ToolResult } from "./tool-executor";
 import { getCustomStickerNames, getCustomStickerExample } from "./custom-sticker-storage";
 import { albumPrompt } from "./character-album";
+import { chatShotPrompt } from "./chat-shot-prompt";
 import { listeningPrompt } from "./listen-together";
 import { formatCustomAppChatDirectivesForPrompt } from "./custom-app-chat-directives";
 import { loadAllTracks } from "./music-storage";
@@ -2021,6 +2022,9 @@ export async function buildChatPromptMessages(
     if (album) llmMessages.push({ role: "system", content: album });
     const listening = promptProfile?.output ? "" : listeningPrompt(character.id);
     if (listening) llmMessages.push({ role: "system", content: listening });
+    if (!promptProfile?.output && !session.isGroup && (options?.appId ?? "chat") === "chat") {
+        llmMessages.push({ role: "system", content: chatShotPrompt(character.id) });
+    }
     appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled };

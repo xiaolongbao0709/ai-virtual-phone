@@ -602,12 +602,41 @@ function parseSegment(segment: string, parts: ParsedMessagePart[]) {
     parts.push({ content: segment });
 }
 
+// ── 聊天记录截图 ─────────────────────────────────────────
+// [截图:标题]\n名字: 内容\n[/截图]  或  [截图记录:会话:起始关键词:条数]
+// 必须在分段和富媒体匹配之前整块摘出，否则块内的 [表情包:x] 等会被当成独立消息
+const SHOT_RE = /\[截图(?:[：:]([^\]\n]*))?\]([\s\S]*?)\[\/截图\]|\[截图记录(?:[：:]([^\]\n]*))?\]/g;
+
+function buildShotPart(m: string[]): ParsedMessagePart {
+    const [raw, title, body, query] = m;
+    if (body === undefined) {
+        const [session, keyword, count] = (query || "").split(/[：:]/).map(s => s.trim());
+        return {
+            content: "",
+            mediaType: "chat_screenshot",
+            mediaData: {
+                shotRaw: raw,
+                shotQuery: { session: session || "当前", keyword: keyword || "", count: Math.min(30, Math.max(0, parseInt(count || "", 10) || 8)) },
+            },
+        };
+    }
+    const items: { name: string; text: string }[] = [];
+    for (const line of body.split("\n").map(s => s.trim()).filter(Boolean)) {
+        const hit = line.match(/^([^：:\[\]]{1,20})[：:]\s*(.*)$/);
+        if (hit) items.push({ name: hit[1].trim(), text: hit[2] });
+        else if (items.length) items[items.length - 1].text += `\n${line}`;
+    }
+    if (!items.length) return { content: raw };
+    return { content: "", mediaType: "chat_screenshot", mediaData: { shotRaw: raw, shotTitle: title?.trim() || "", shotItems: items } };
+}
+
 // ── Main parser ──────────────────────────────────────────
 
 export function parseAIResponse(rawText: string, previousState: StateValue[]): ParsedAIResponse {
     // 0. FIRST: extract ```html blocks and <style>+HTML before any processing
     const htmlBlockPlaceholders: { placeholder: string; original: string }[] = [];
-    let protected_ = rawText;
+    const shots: ParsedMessagePart[] = [];
+    let protected_ = rawText.replace(SHOT_RE, (...m) => `\n\n\x00SHOT_${shots.push(buildShotPart(m.slice(0, 4))) - 1}\x00\n\n`);
     // Protect ```html...``` blocks
     protected_ = protected_.replace(/```html\s*\n[\s\S]*?```/g, (match) => {
         const placeholder = `\x00HTML_BLOCK_${htmlBlockPlaceholders.length}\x00`;
@@ -663,7 +692,9 @@ export function parseAIResponse(rawText: string, previousState: StateValue[]): P
     // 4. Parse each segment
     const parts: ParsedMessagePart[] = [];
     for (const seg of segments) {
-        parseSegment(seg, parts);
+        const shot = seg.match(/^\x00SHOT_(\d+)\x00$/);
+        if (shot) parts.push(shots[Number(shot[1])]);
+        else parseSegment(seg, parts);
     }
 
     // 5. Restore HTML block placeholders and keep unknown bracket protocols as plain text.

@@ -2,6 +2,7 @@
 
 import { findAlbumItem } from "@/lib/character-album";
 import { ChatRecordCard } from "./chat-record";
+import { ChatShotCard } from "./chat-shot";
 import { RouteBubble } from "./route-card";
 import { LivePhoto } from "./live-photo";
 import { useState, useEffect, useCallback, useRef, useMemo, memo } from "react";
@@ -120,6 +121,8 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
             return <DiceBubble msg={msg} />;
         case "chat_record":
             return <ChatRecordCard message={msg} />;
+        case "chat_screenshot":
+            return <ChatShotCard message={msg} userName={userName} renderMessage={(m, id) => <MessageBubble msg={m} characterId={id} charName={charName} userName={userName} />} />;
         case "quote":
             return <QuoteBubble msg={msg} displayContent={displayContent} defaultTranslationExpanded={defaultTranslationExpanded} />;
         case "music_share":

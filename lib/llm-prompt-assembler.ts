@@ -1184,6 +1184,8 @@ export function formatRichMediaForHistory(msg: ChatMessage, userName: string, ch
                 items: d?.paymentRequestItems,
                 itemsText: d?.paymentRequestItemsText,
             });
+        case "chat_screenshot":
+            return d?.shotRaw || "[聊天记录截图]";
         case "contact_card":
             return `[名片:${d?.contactCardName || d?.label || "联系人"}]`;
         case "app_card": {
