@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ChristmasEvent, shouldPopChristmas } from "./christmas/christmas-event";
 import { ItemActions } from "./diary/item-actions";
 import { Envelope, LetterPaper, waxFor } from "./diary/envelope";
 import { Chips, Desk, Who } from "./diary/desk";
 import { loadCharacters } from "@/lib/character-storage";
 import { isKvHydrated, kvGet, kvSet } from "@/lib/kv-db";
 import { CHANGELOG } from "@/lib/changelog";
-import { Anniversary, Card, armCardPushes, deliverCards, loadAnniversaries, loadCards, openCard, saveAnniversaries, askLetter, daysUntil } from "@/lib/holiday-cards";
+import { Anniversary, Card, armCardPushes, deliverCards, loadAnniversaries, loadCards, openCard, saveAnniversaries, askLetter, daysUntil, isChristmasCard } from "@/lib/holiday-cards";
 
 const overlay: React.CSSProperties = { position: "fixed", inset: 0, zIndex: 10000, display: "grid", placeItems: "center", padding: 24, background: "rgba(40,30,35,.55)" };
 const paper: React.CSSProperties = { width: "min(100%, 340px)", maxHeight: "80vh", overflowY: "auto", padding: 24, borderRadius: 18, background: "#fffaf4", color: "#5a464b", boxShadow: "0 18px 50px rgba(0,0,0,.25)", textAlign: "center" };
@@ -40,12 +41,17 @@ const later = new Set<string>();
 export function HolidayCardHost() {
   const [card, setCard] = useState<Card>();
   const [news, setNews] = useState(false);
+  const [xmas, setXmas] = useState(false);
   useEffect(() => {
     const check = async () => {
       if (!isKvHydrated()) return;
       setNews(kvGet("changelog-seen") !== CHANGELOG[0].version);
+      if (shouldPopChristmas()) setXmas(true);
       await deliverCards();
-      setCard(current => current ?? loadCards().find(c => !c.opened && !c.removed && !later.has(c.id)));
+      // 圣诞信只在圣诞来信里拆；还没拆就把活动弹出来一次
+      const gift = loadCards().find(c => isChristmasCard(c) && !c.opened && !c.removed && !later.has(c.id) && c.date.startsWith(`${new Date().getFullYear()}-`));
+      if (gift && new Date().getMonth() === 11) { later.add(gift.id); setXmas(true); }
+      setCard(current => current ?? loadCards().find(c => !c.opened && !c.removed && !later.has(c.id) && !isChristmasCard(c)));
     };
     const first = window.setTimeout(check, 3000);
     const timer = window.setInterval(check, 60_000);
@@ -71,6 +77,7 @@ export function HolidayCardHost() {
       </div>
     </div>
   );
+  if (xmas) return <ChristmasEvent onClose={() => setXmas(false)} />;
   return card ? <Letter key={card.id} card={card} onClose={() => { later.add(card.id); setCard(undefined); }} /> : null;
 }
 
@@ -85,18 +92,21 @@ export function HolidayCardApp({ onBack }: { onBack: () => void }) {
   const [viewing, setViewing] = useState<Card>();
   const [tab, setTab] = useState<"信箱" | "纪念日">("信箱");
   const [asking, setAsking] = useState(false);
+  const [xmas, setXmas] = useState(false);
   const request = async () => {
     setAsking(true); setPush("");
     try { await askLetter(id); } catch (e) { setPush(e instanceof Error ? e.message : "没写成，请重试"); }
     finally { setAsking(false); }
   };
-  const cards = loadCards().filter(c => !c.removed && c.characterId === id).reverse();
+  const cards = loadCards().filter(c => !c.removed && c.characterId === id && !isChristmasCard(c)).reverse();
   const update = (next: typeof list) => { saveAnniversaries(next); setList(next); };
   const who = (cid: string) => characters.find(c => c.id === cid)?.name ?? "TA";
 
   return (
     <Desk title="节日卡片" hint="节日里的心意" onBack={onBack}>
         <Chips label="分类" options={["信箱", "纪念日"] as const} value={[tab]} onPick={setTab} />
+        <button type="button" className="env-btn is-quiet" onClick={() => setXmas(true)}>圣诞来信</button>
+        {xmas && <ChristmasEvent onClose={() => setXmas(false)} />}
         <Who value={id} onChange={setId} />
         {tab === "信箱" ? (<>
         <button type="button" className="env-btn" disabled={!id || asking} onClick={request}>{asking ? "TA 正在写…" : "现在就讨一封信"}</button>

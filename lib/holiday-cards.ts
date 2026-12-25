@@ -93,6 +93,32 @@ export function daysUntil(a: Anniversary): number | null {
   return null;
 }
 
+export const isChristmasCard = (c: Card) => c.id.endsWith(":圣诞节");
+
+let christmas: Promise<void> | null = null;
+/** 圣诞信每年只有一封：节日卡片和圣诞活动共用这一份 */
+export function writeChristmasCard(characterId: string, year = new Date().getFullYear()) {
+  const date = `${year}-12-25`;
+  const id = `${date}:圣诞节`;
+  if (loadCards().some(c => c.id === id)) return Promise.resolve();
+  christmas ??= (async () => {
+    // 上一版单独存的 TA 来信，直接并进来
+    let old: { year: number; characterId: string; text: string; opened?: boolean } | undefined;
+    try { old = JSON.parse(kvGet("xmas-ta-letters-v1") || "[]").find((l: { year: number }) => l.year === year); } catch { /* 没有旧数据 */ }
+    // 离线推送已经写进聊天的祝福，直接拿来用
+    const session = directSessions().find(s => s.contactId === characterId);
+    const pushed = session && loadChatMessages(session.id).find(m => m.role === "assistant"
+      && Date.parse(m.createdAt) >= nineAm(new Date(year, 11, 25)) && m.content.includes(mark("圣诞节")));
+    cancelCardPush(id);
+    const text = old?.text || pushed?.content.replace(mark("圣诞节"), "").trim()
+      || await ask(characterId, "圣诞节到了，请你主动给我写一封信，约 200 字，真诚自然，不要编造没发生过的事。只输出正文。");
+    if (!loadCards().some(c => c.id === id)) {
+      saveCards([...loadCards(), { id, characterId: old?.characterId ?? characterId, title: "圣诞节", icon: "🎄", date, text, opened: old?.opened }]);
+    }
+  })().finally(() => { christmas = null; });
+  return christmas;
+}
+
 /** 不等节日，现在就请 TA 写一封 */
 export async function askLetter(characterId: string) {
   const date = iso(new Date());
@@ -153,6 +179,11 @@ export async function deliverCards() {
         if (loadCards().some(c => c.id === d.id)) continue;
         const session = directSessions().find(s => s.contactId === d.characterId);
         if (!session) continue;
+        if (d.title === "圣诞节" && d.id === `${date}:圣诞节`) {
+          try { await writeChristmasCard(d.characterId, day.getFullYear()); sendBrowserNotification("圣诞节：你收到一封信"); }
+          catch { /* 下次检查或打开圣诞来信时再写 */ }
+          continue;
+        }
         let text = "";
         let pushed = false;
         if (Date.now() >= fireAt) {
