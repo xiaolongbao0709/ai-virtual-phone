@@ -1,8 +1,10 @@
 /* 聊天室外观，移植自 classic.css */
 .chat-classic { --cc-me: #38acfc; --cc-them: #e9e9eb; --cc-them-text: #000; --cc-glass: rgba(248,248,250,.85); --cc-ink: #000; }
 @media (prefers-color-scheme: dark) {
-  .chat-classic { --cc-them: #262629; --cc-them-text: #f5f5f7; --cc-glass: rgba(35,35,38,.84); --cc-ink: #f5f5f7; }
+  .chat-classic:where(:not([data-scheme="light"])) { --cc-them: #262629; --cc-them-text: #f5f5f7; --cc-glass: rgba(35,35,38,.84); --cc-ink: #f5f5f7; }
 }
+/* 手动夜间 */
+  .chat-classic:where([data-scheme="dark"]) { --cc-them: #262629; --cc-them-text: #f5f5f7; --cc-glass: rgba(35,35,38,.84); --cc-ink: #f5f5f7; }
 
 /* 顶部：圆形返回键、居中头像 + 名字胶囊、圆形视频键 */
 .chat-classic .page-header { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -64,12 +66,18 @@
   --lg-shadow: 0 8px 24px rgba(31,38,52,.14), inset 0 1px 1px rgba(255,255,255,.95), inset 0 -1px 2px rgba(255,255,255,.55);
 }
 @media (prefers-color-scheme: dark) {
-  .chat-classic {
+  .chat-classic:where(:not([data-scheme="light"])) {
     --lg-bg: linear-gradient(135deg, rgba(90,90,98,.55), rgba(40,40,44,.38) 55%, rgba(70,70,76,.48));
     --lg-edge: rgba(255,255,255,.16);
     --lg-shadow: 0 8px 26px rgba(0,0,0,.38), inset 0 1px 1px rgba(255,255,255,.22), inset 0 -1px 2px rgba(255,255,255,.08);
   }
 }
+/* 手动夜间 */
+  .chat-classic:where([data-scheme="dark"]) {
+    --lg-bg: linear-gradient(135deg, rgba(90,90,98,.55), rgba(40,40,44,.38) 55%, rgba(70,70,76,.48));
+    --lg-edge: rgba(255,255,255,.16);
+    --lg-shadow: 0 8px 26px rgba(0,0,0,.38), inset 0 1px 1px rgba(255,255,255,.22), inset 0 -1px 2px rgba(255,255,255,.08);
+  }
 .chat-classic .page-header .page-back-btn,
 .chat-classic .chat-classic-name,
 .chat-classic .chat-classic-plus,
@@ -108,7 +116,8 @@
 .chat-classic .chat-msg-wrapper:has(.chat-classic-reply)::before { content: ""; position: absolute; top: 6px; bottom: 6px; width: 30px; box-sizing: border-box; border: 5px solid var(--cc-line); pointer-events: none; }
 .chat-classic .chat-msg-wrapper[data-role="user"]:has(.chat-classic-reply)::before { left: 0; border-right: 0; border-radius: 24px 0 0 24px; }
 .chat-classic .chat-msg-wrapper[data-role="assistant"]:has(.chat-classic-reply)::before { right: 0; border-left: 0; border-radius: 0 24px 24px 0; }
-@media (prefers-color-scheme: dark) { .chat-classic .chat-msg-wrapper:has(.chat-classic-reply) { --cc-line: rgba(92,92,98,.94); } }
+@media (prefers-color-scheme: dark) { .chat-classic:where(:not([data-scheme="light"])) .chat-msg-wrapper:has(.chat-classic-reply) { --cc-line: rgba(92,92,98,.94); } }
+/* 手动夜间 */ .chat-classic:where([data-scheme="dark"]) .chat-msg-wrapper:has(.chat-classic-reply) { --cc-line: rgba(92,92,98,.94); }
 
 /* 加号面板：和长按菜单同款的悬浮面板 */
 .chat-classic-shade { position: absolute; left: 0; right: 0; bottom: 100%; height: 100vh; }
@@ -147,3 +156,13 @@
 /* 引用框比正文宽时，气泡仍按自己的文字收缩，不跟着拉长 */
 .chat-classic .chat-classic-reply ~ [data-msg-id]:not(.chat-bubble-media) { width: fit-content; align-self: flex-start; }
 .chat-classic .chat-msg-wrapper[data-role="user"] .chat-classic-reply ~ [data-msg-id]:not(.chat-bubble-media) { align-self: flex-end; margin-left: auto; }
+
+/* 夜间：页面底色、面板、输入框和文字一起变暗（个人美化 CSS 里写死的颜色仍然优先） */
+.chat-room-wrapper.chat-classic:where([data-scheme="light"]) { color-scheme: light; }
+.chat-room-wrapper.chat-classic:where([data-scheme="dark"]) {
+  color-scheme: dark; color: #f2f2f7;
+  --c-header-bg: #111113; --c-page-body-bg: #111113; --c-card: #1f1f22; --c-card-border: #343438;
+  --c-panel: #262629; --c-panel-border: #3a3a3f; --c-text-title: #f2f2f7; --c-text: #c4c4ca;
+  --c-icon-active: #f2f2f7; --c-icon: #8e8e93; --c-input: #2c2c30; --c-input-border: #3a3a3f; --c-bubble-other: #262629;
+}
+.chat-room-wrapper.chat-classic:where([data-scheme="dark"][data-has-bg-image]) { box-shadow: inset 0 0 0 200vmax rgba(0,0,0,.4); }

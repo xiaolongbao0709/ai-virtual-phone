@@ -49,7 +49,9 @@ async function cssText(style: CSSStyleDeclaration, cache: Map<string, Promise<st
 
 /** node 必须已经在文档里（样式是现场量出来的） */
 export async function domToPng(node: HTMLElement): Promise<Blob> {
-    await document.fonts?.ready;
+    const doc = node.ownerDocument;
+    const view = doc.defaultView || window;
+    await doc.fonts?.ready;
     const cache = new Map<string, Promise<string>>();
     const { width, height } = node.getBoundingClientRect();
     const clone = node.cloneNode(true) as HTMLElement;
@@ -60,23 +62,29 @@ export async function domToPng(node: HTMLElement): Promise<Blob> {
     for (let i = 0; i < sources.length; i += 1) {
         const source = sources[i];
         let copy = copies[i];
-        const css = await cssText(getComputedStyle(source), cache);
+        const css = await cssText(view.getComputedStyle(source), cache);
         if (/^(iframe|video|canvas|audio)$/i.test(source.localName)) {
             // 这些内容拍不进图里，留一个同样大小的空位
-            const box = document.createElement("div");
+            const box = doc.createElement("div");
             copy.replaceWith(box);
             copy = box;
         }
-        if (copy instanceof HTMLImageElement) {
+        if (copy.localName === "img") {
+            const image = copy as HTMLImageElement;
             const src = (source as HTMLImageElement).currentSrc || (source as HTMLImageElement).src;
-            copy.removeAttribute("srcset");
-            copy.removeAttribute("loading");
-            copy.src = src ? await toDataUrl(src, cache) : BLANK;
+            image.removeAttribute("srcset");
+            image.removeAttribute("loading");
+            image.src = src ? await toDataUrl(src, cache) : BLANK;
         }
         copy.removeAttribute("class");
         copy.setAttribute("style", css);
+        // 输入框占位文字的颜色和字重也是伪元素，单独带上
+        if (source.hasAttribute("placeholder")) {
+            copy.setAttribute("data-png", String(i));
+            pseudoRules += `[data-png="${i}"]::placeholder{${await cssText(view.getComputedStyle(source, "::placeholder"), cache)}}`;
+        }
         for (const pseudo of ["::before", "::after"]) {
-            const style = getComputedStyle(source, pseudo);
+            const style = view.getComputedStyle(source, pseudo);
             const content = style.getPropertyValue("content");
             if (!content || content === "none" || content === "normal") continue;
             copy.setAttribute("data-png", String(i));

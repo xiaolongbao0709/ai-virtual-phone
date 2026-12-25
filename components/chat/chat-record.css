@@ -11,4 +11,6 @@
 .cr-sheet img,.cr-sheet i{width:36px;height:36px;border-radius:50%;object-fit:cover;background:#dfe3e8;display:grid;place-items:center;font-style:normal}
 .cr-sheet p{margin:0;padding:10px 12px;border-radius:14px;background:#fff;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
 .cr-sheet p small{display:block;color:#8e8e93}
+.chat-room-wrapper[data-scheme="dark"] .cr-card{background:#262629;color:#f5f5f7}
+.chat-room-wrapper[data-scheme="light"] .cr-card{background:#fff;color:#111}
 @media (prefers-color-scheme:dark){.cr-card,.cr-sheet>button,.cr-sheet p{background:#262629;color:#f5f5f7}.cr-sheet{background:#1c1c1e;color:#f5f5f7}}

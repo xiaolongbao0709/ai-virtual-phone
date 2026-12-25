@@ -47,7 +47,11 @@ export function buildBubbleCss(prefs: ChatPrefs, scope: string) {
     const c = resolvePalette(prefs);
     const root = `${scope}.chat-classic`;
     let css = `${root}{--cc-me:${c.me};--cc-me-text:${c.meText};--cc-them:${c.them};--cc-them-text:${c.themText}}`;
-    if (c.darkThem) css += `@media (prefers-color-scheme: dark){${root}{--cc-them:${c.darkThem};--cc-them-text:${c.darkThemText}}}`;
+    if (c.darkThem) {
+        const dark = `{--cc-them:${c.darkThem};--cc-them-text:${c.darkThemText}}`;
+        // 系统深色（未手动选日间）或手动选了夜间
+        css += `@media (prefers-color-scheme: dark){${root}:where(:not([data-scheme="light"]))${dark}}${root}:where([data-scheme="dark"])${dark}`;
+    }
     if (opacity < 100) {
         // 只让底色变透明，文字保持清晰
         for (const [role, color] of [["user", "--cc-me"], ["assistant", "--cc-them"]]) {

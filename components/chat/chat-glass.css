@@ -196,7 +196,7 @@
 
 /* ── 深色 ── */
 @media (prefers-color-scheme: dark) {
-  .chat-classic.chat-glass {
+  .chat-classic:where(:not([data-scheme="light"])).chat-glass {
     --cc-me: #3299FE; --cg-blue: #3299FE; --cc-them: #262628; --cc-them-text: #f5f5f7; --cc-ink: #f5f5f7; --cg-muted: #a1a1a6;
     --cg-glass: linear-gradient(180deg,rgba(71,71,75,.88),rgba(43,43,47,.84) 30%,rgba(28,28,31,.72) 65%,rgba(49,49,53,.9));
     --cg-edge: inset 0 1px 1px rgba(255,255,255,.24), inset 1px 0 1px rgba(255,255,255,.12), inset -1px 0 1px rgba(255,255,255,.08), inset 0 -1px 2px rgba(255,255,255,.17), inset 0 5px 9px rgba(0,0,0,.14), 0 3px 9px rgba(0,0,0,.26);
@@ -206,10 +206,24 @@
     --cg-qblue: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 36' width='56' height='36'%3E%3Cg transform='translate%2856 0%29 scale%28-1 1%29'%3E%3Cpath d='M14 0.6 H42 A13.4 13.4 0 0 1 42 27.4 H19 C14 27.4 11 32.5 6.5 33.5 Q5 34 6 32.5 C9 28 8 26 5 23 A13.4 13.4 0 0 1 14 0.6Z' fill='none' stroke='%233299FE' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E");
     --cg-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 39 46' %3E%3Cpath d='M3 3V23Q3 43 23 43H36' fill='none' stroke='%2348484a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
-  .chat-classic.chat-glass[data-has-bg-image] { box-shadow: inset 0 0 0 200vmax rgba(0,0,0,.4); }
-  .chat-classic.chat-glass .ios-translation { background: #fff; color: #000; }
-  .chat-classic.chat-glass .chat-location-card { background: #2C2C2E; }
+  .chat-classic:where(:not([data-scheme="light"])).chat-glass[data-has-bg-image] { box-shadow: inset 0 0 0 200vmax rgba(0,0,0,.4); }
+  .chat-classic:where(:not([data-scheme="light"])).chat-glass .ios-translation { background: #fff; color: #000; }
+  .chat-classic:where(:not([data-scheme="light"])).chat-glass .chat-location-card { background: #2C2C2E; }
 }
+/* 手动夜间 */
+  .chat-classic:where([data-scheme="dark"]).chat-glass {
+    --cc-me: #3299FE; --cg-blue: #3299FE; --cc-them: #262628; --cc-them-text: #f5f5f7; --cc-ink: #f5f5f7; --cg-muted: #a1a1a6;
+    --cg-glass: linear-gradient(180deg,rgba(71,71,75,.88),rgba(43,43,47,.84) 30%,rgba(28,28,31,.72) 65%,rgba(49,49,53,.9));
+    --cg-edge: inset 0 1px 1px rgba(255,255,255,.24), inset 1px 0 1px rgba(255,255,255,.12), inset -1px 0 1px rgba(255,255,255,.08), inset 0 -1px 2px rgba(255,255,255,.17), inset 0 5px 9px rgba(0,0,0,.14), 0 3px 9px rgba(0,0,0,.26);
+    --cg-line: rgba(255,255,255,.2); --cg-menu: rgba(42,42,46,.9); --cg-fade: 0,0,0; --cg-typing: var(--cg-typingdark);
+    background-color: #000;
+    --cg-qgray: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 36' width='56' height='36'%3E%3Cpath d='M14 0.6 H42 A13.4 13.4 0 0 1 42 27.4 H19 C14 27.4 11 32.5 6.5 33.5 Q5 34 6 32.5 C9 28 8 26 5 23 A13.4 13.4 0 0 1 14 0.6Z' fill='none' stroke='%23636366' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --cg-qblue: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 36' width='56' height='36'%3E%3Cg transform='translate%2856 0%29 scale%28-1 1%29'%3E%3Cpath d='M14 0.6 H42 A13.4 13.4 0 0 1 42 27.4 H19 C14 27.4 11 32.5 6.5 33.5 Q5 34 6 32.5 C9 28 8 26 5 23 A13.4 13.4 0 0 1 14 0.6Z' fill='none' stroke='%233299FE' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E");
+    --cg-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 39 46' %3E%3Cpath d='M3 3V23Q3 43 23 43H36' fill='none' stroke='%2348484a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+  .chat-classic:where([data-scheme="dark"]).chat-glass[data-has-bg-image] { box-shadow: inset 0 0 0 200vmax rgba(0,0,0,.4); }
+  .chat-classic:where([data-scheme="dark"]).chat-glass .ios-translation { background: #fff; color: #000; }
+  .chat-classic:where([data-scheme="dark"]).chat-glass .chat-location-card { background: #2C2C2E; }
 @media (prefers-reduced-motion: reduce) { .chat-glass-typing i { animation: none; opacity: .8; } }
 
 /* 带引用的消息占满整行，引用框才能落在对侧；气泡仍按自己的文字收缩 */

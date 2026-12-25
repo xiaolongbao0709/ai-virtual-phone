@@ -1,24 +1,15 @@
-.cs-shot{width:270px;max-width:100%;border-radius:18px;overflow:hidden;border:1px solid rgba(127,127,127,.28);cursor:pointer}
-.cs-screen{display:flex;flex-direction:column;min-height:0}
-.cs-title{padding:8px 12px;text-align:center;font-size:13px;font-weight:600;border-bottom:1px solid rgba(127,127,127,.2);backdrop-filter:blur(12px)}
-.cs-list{display:flex;flex-direction:column;gap:6px;padding:12px 10px}
-.cs-list .chat-msg-content-wrap{max-width:82%}
-/* 卡片里的缩略图只看不点，点击一律放大 */
-.cs-list>.chat-msg-wrapper{pointer-events:none}
-.cs-shot .cs-list{max-height:340px;overflow:hidden;justify-content:flex-start}
-.cs-empty{padding:20px 0;text-align:center;font-size:12px;opacity:.6}
-/* 外层气泡的尾巴选择器会波及截图内部，这里收掉 */
-.cs-screen .chat-msg-wrapper:not([data-tail]) [class*="chat-bubble-role-"]::after{display:none!important}
+.cs-shot{width:fit-content;max-width:100%;border-radius:18px;overflow:hidden;border:1px solid rgba(127,127,127,.28);cursor:pointer}
+.cs-screen{position:relative;overflow:hidden;margin:0 auto}
+.cs-screen>iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;pointer-events:none;max-width:none}
+.cs-empty{width:230px;padding:40px 12px;text-align:center;font-size:12px;opacity:.6}
 .chat-room-wrapper [data-msg-id]:has(>.cs-shot),.ios-menu-clone [class*="chat-bubble-role-"]:has(>.cs-shot){background:transparent!important;padding:0!important;box-shadow:none!important}
 .chat-room-wrapper [data-msg-id]:has(>.cs-shot)::after{display:none!important}
 .cs-mask{position:fixed;inset:0;z-index:1100;display:flex;align-items:center;justify-content:center;padding:calc(20px + env(safe-area-inset-top,0px)) 16px calc(20px + env(safe-area-inset-bottom,0px));background:rgba(0,0,0,.6)}
 .cs-full{width:100%;max-width:420px;max-height:100%;display:flex;flex-direction:column;gap:10px}
-.cs-full .cs-screen{border-radius:20px;overflow:hidden;background-color:#fff}
-.cs-full .cs-list{overflow-y:auto;overscroll-behavior:contain}
+.cs-scroll{min-height:0;overflow-y:auto;overscroll-behavior:contain;text-align:center}
+.cs-full .cs-screen{border-radius:20px}
+.cs-preview{max-width:100%;border-radius:20px;-webkit-touch-callout:default;user-select:auto}
 .cs-actions{display:flex;justify-content:center;gap:12px}
 .cs-actions>button{padding:8px 24px;border:0;border-radius:999px;background:rgba(255,255,255,.92);color:#111}
 .cs-actions>button:disabled{opacity:.5}
 .cs-error{margin:0;text-align:center;font-size:13px;color:#fff}
-.cs-preview{min-height:0;overflow-y:auto;text-align:center}
-.cs-preview img{max-width:100%;border-radius:20px;-webkit-touch-callout:default;user-select:auto}
-.cs-screen.cs-export{position:fixed;left:-10000px;top:0;width:390px}
