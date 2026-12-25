@@ -175,7 +175,8 @@ function isImageGenerationMediaMessage(msg: ChatMessage): boolean {
 function formatPhotoDirective(msg: ChatMessage, prefix = ""): string {
     const description = msg.mediaData?.label?.trim() || "图片";
     const mode = msg.mediaData?.useReferenceImage === true ? "使用参考图" : "不使用参考图";
-    return `${prefix}[照片:${mode}:${description}]`;
+    const live = msg.mediaData?.liveDesc ? `\n（这是一张实况照片，动起来和听到的内容：${msg.mediaData.liveDesc}）` : "";
+    return `${prefix}[照片:${mode}:${description}]${live}`;
 }
 
 function formatImageGenerationDirective(msg: ChatMessage, prefix = ""): string {

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useMusicPlayerOptional } from "@/lib/music-context";
 import { setListening } from "@/lib/listen-together";
 import { getMusicControlBridge } from "@/lib/music-control-bridge";
+import { SleepButtons } from "@/components/music/sleep-buttons";
+import { ListenBall } from "./listen-ball";
 
 type Props = {
     characterId: string; name: string; avatar?: string;
@@ -95,7 +97,18 @@ export function ListenTogetherBar({ characterId, name, avatar, request, onSongCh
         return () => window.clearInterval(timer);
     }, [on, music?.isPlaying, statKey]);
 
-    if (!music || !visible || closed) return null;
+    const [open, setOpen] = useState(false);
+    const shown = Boolean(music && (visible || open) && !closed);
+    // 悬浮球出现时收起全局黑胶浮窗，避免两个叠在一起
+    useEffect(() => {
+        if (!shown) return;
+        const style = document.createElement("style");
+        style.textContent = ".music-float{display:none!important}";
+        document.head.appendChild(style);
+        return () => style.remove();
+    }, [shown]);
+
+    if (!music || !shown) return null;
     const start = () => { localStorage.setItem(key, "1"); setOn(true); };
     const close = () => {
         localStorage.setItem(key, "0");
@@ -103,31 +116,35 @@ export function ListenTogetherBar({ characterId, name, avatar, request, onSongCh
         dismissed = true;
         setClosed(true);
     };
+    const round: React.CSSProperties = { width: 40, height: 40, borderRadius: "50%", display: "grid", placeItems: "center", fontSize: 14 };
 
     return (
-        <div className="absolute left-2 right-2 z-[40] flex justify-end pointer-events-none" style={{ top: "calc(env(safe-area-inset-top, 0px) + 64px)" }}>
+        <ListenBall name={name} avatar={avatar} cover={track?.coverUrl} spinning={music.isPlaying} notice={on ? notice : ""}
+            progress={music.duration > 0 ? Math.min(1, time / music.duration) : 0} open={open} onOpenChange={setOpen}>
+            <div className="truncate text-sm font-semibold">{track ? track.title : "去音乐 app 点一首歌吧"}</div>
+            {track && <div className="truncate opacity-70">{track.artist}</div>}
             {!on ? (
-                <div className="pointer-events-auto flex items-center rounded-full bg-black/55 text-xs text-white">
-                    <button type="button" onClick={start} className="py-2 pl-3 pr-1">♫ 一起听</button>
-                    <button type="button" onClick={close} aria-label="关闭一起听" className="py-2 pl-2 pr-3 opacity-70">✕</button>
-                </div>
+                <>
+                    <button type="button" onClick={start} className="mt-3 w-full rounded-full py-2 font-semibold" style={{ background: "#f0a6b8", color: "#2b2231" }}>和{name}一起听</button>
+                    <button type="button" onClick={close} className="mt-2 w-full py-1 opacity-60">这次不再显示</button>
+                </>
             ) : (
-                <div className="pointer-events-auto flex w-full items-center gap-2 rounded-2xl bg-black/70 px-3 py-2 text-xs text-white">
-                    {avatar && <img src={avatar} alt={name} className="h-8 w-8 rounded-full object-cover" />}
-                    <div className="min-w-0 flex-1">
-                        <div className="truncate">{track ? `${track.title} - ${track.artist}` : "去音乐 app 点一首歌吧"}</div>
-                        <div className="truncate opacity-70">{notice || current || `和${name}一起听`}</div>
-                        <div className="opacity-50">累计一起听 {Math.floor(seconds / 60)} 分钟</div>
+                <>
+                    <div className="mt-2 truncate" style={{ color: "#f0a6b8" }}>{current || notice || `正在和${name}一起听`}</div>
+                    <div className="my-2 flex items-center justify-center gap-4">
+                        <button type="button" onClick={music.prev} aria-label="上一首" style={round}>⏮\uFE0E</button>
+                        <button type="button" onClick={music.togglePlay} aria-label={music.isPlaying ? "暂停" : "播放"} style={{ ...round, width: 48, height: 48, background: "#f0a6b8", color: "#2b2231" }}>{music.isPlaying ? "❚❚" : "▶\uFE0E"}</button>
+                        <button type="button" onClick={music.next} aria-label="下一首" style={round}>⏭\uFE0E</button>
                     </div>
-                    {track && <>
-                        <button type="button" onClick={music.togglePlay} aria-label="播放或暂停">{music.isPlaying ? "❚❚" : "▶"}</button>
-                        <button type="button" onClick={music.next}>下一首</button>
-                    </>}
-                    <button type="button" className={comment ? "" : "opacity-40"} aria-pressed={comment}
-                        onClick={() => { localStorage.setItem("listen-comment", comment ? "0" : "1"); setComment(!comment); }}>切歌评论{comment ? "开" : "关"}</button>
-                    <button type="button" onClick={close} aria-label="关闭一起听" className="px-1 py-2">✕</button>
-                </div>
+                    {track && <SleepButtons characterId={characterId} />}
+                    <div className="mt-1 flex items-center justify-between">
+                        <button type="button" aria-pressed={comment} className={comment ? "" : "opacity-50"}
+                            onClick={() => { localStorage.setItem("listen-comment", comment ? "0" : "1"); setComment(!comment); }}>切歌评论{comment ? "开" : "关"}</button>
+                        <button type="button" onClick={close} className="opacity-60">结束一起听</button>
+                    </div>
+                    <div className="mt-2 opacity-50">累计一起听 {Math.floor(seconds / 60)} 分钟</div>
+                </>
             )}
-        </div>
+        </ListenBall>
     );
 }

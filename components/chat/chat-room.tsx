@@ -1,6 +1,11 @@
 "use client";
 
 import { RetryNoteDialog } from "./retry-note-dialog";
+import { setScreenShare } from "@/lib/screen-share";
+import { CameraCapture } from "./camera-capture";
+import type { PickedPhoto } from "@/lib/chat-image-utils";
+import { describeLive } from "@/lib/live-describe";
+import { PhoneInspectDialog } from "./phone-inspect-dialog";
 import { buildRetryNote } from "@/lib/retry-note";
 import { chatBubbleCSS } from "@/lib/nine-patch";
 import { RouteModal, routeText } from "./route-card";
@@ -517,7 +522,7 @@ type PendingMessageJump = {
 };
 
 const TRANSIENT_MESSAGE_PREFIX = "ui-transient-";
-type RichModalKind = "route" | "photo" | "text_photo" | "red_packet" | "transfer" | "location" | "transfer_target" | "voice_msg" | "gift" | "system_instruction";
+type RichModalKind = "camera" | "phone_inspect" | "route" | "photo" | "text_photo" | "red_packet" | "transfer" | "location" | "transfer_target" | "voice_msg" | "gift" | "system_instruction";
 type ChatTextInputHandle = {
     appendText: (text: string, options?: { focus?: boolean }) => void;
     clear: () => void;
@@ -648,6 +653,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     onToggleEmojiPanel: () => void;
     onToggleStickerPanel: () => void;
     onTogglePlusMenu: () => void;
+    onShareScreen: () => void;
     onToggleTheaterMode: () => void;
     onCloseTheaterMode: () => void;
     onOpenRichModal: (modal: RichModalKind) => void;
@@ -679,6 +685,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     onToggleEmojiPanel,
     onToggleStickerPanel,
     onTogglePlusMenu,
+    onShareScreen,
     onToggleTheaterMode,
     onCloseTheaterMode,
     onOpenRichModal,
@@ -761,6 +768,9 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
         { icon: <Clapperboard size={22} strokeWidth={1.5} color={theaterMode ? "var(--c-icon-active)" : "var(--c-text)"} />, label: "番外指令模式", active: theaterMode, onClick: onToggleTheaterMode },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="2" ry="2" /></svg>, label: "视频通话", onClick: onStartVideoCall },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="22" /></svg>, label: "语音通话", onClick: onStartVoiceCall },
+        ...(isGroup ? [] : [{ icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4M9 10l3-3 3 3M12 7v7" /></svg>, label: "共享屏幕", onClick: onShareScreen }]),
+        { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z" /><circle cx="12" cy="13" r="3.5" /></svg>, label: "拍照", onClick: () => onOpenRichModal("camera") },
+        ...(isGroup ? [] : [{ icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></svg>, label: "查我手机", onClick: () => onOpenRichModal("phone_inspect") }]),
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>, label: "红包", onClick: () => onOpenRichModal("red_packet") },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><text x="12" y="16" textAnchor="middle" fontSize="12" fill="var(--c-text)" stroke="none">¥</text></svg>, label: "转账", onClick: () => onOpenRichModal(isGroup ? "transfer_target" : "transfer") },
         { icon: <Gift size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "礼物", onClick: () => onOpenRichModal("gift") },
@@ -6426,6 +6436,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 showEmojiPanel={showEmojiPanel}
                 showStickerPanel={showStickerPanel}
                 showPlusMenu={showPlusMenu}
+                onShareScreen={() => { setShowPlusMenu(false); setScreenShare(session.id); }}
                 customPlusActions={customPlusActions}
                 onClearQuote={() => setQuotingMessage(null)}
                 onToggleOfflineMode={toggleOfflineMode}
@@ -6600,18 +6611,24 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     onClose={() => setRichModal(null)}
                 />
             )}
-            {richModal === "photo" && (
-                <PhotoInputModal
-                    onSend={async (photos) => {
+            {richModal === "phone_inspect" && <PhoneInspectDialog sessionId={session.id} onClose={() => setRichModal(null)} />}
+            {(richModal === "photo" || richModal === "camera") && (() => {
+                const Picker = richModal === "camera" ? CameraCapture : PhotoInputModal;
+                return <Picker
+                    onSend={async (photos: PickedPhoto[]) => {
                         setRichModal(null);
                         const refs = await Promise.all(photos.map(p => p.video
                             ? saveChatImageToIndexedDB(p.video).catch(() => undefined)
                             : undefined));
-                        photos.every((p, i) => sendRichMessage("image", refs[i] ? { label: "实况照片", liveVideoRef: refs[i] } : { label: "" }, "", p.image));
+                        const listener = session.isGroup ? session.participantIds?.[0] : session.contactId;
+                        if (listener && photos.some(p => p.video)) showChatToast("正在让 TA 看实况，稍等一下…", 8000);
+                        const descs = await Promise.all(photos.map(p => p.video && listener ? describeLive(listener, p.video) : Promise.resolve("")));
+                        if (photos.some((p, i) => p.video && !descs[i])) showChatToast("实况没识别出来，TA 只能看到照片", 3000);
+                        photos.every((p, i) => sendRichMessage("image", refs[i] ? { label: "实况照片", liveVideoRef: refs[i], ...(descs[i] ? { liveDesc: descs[i], visionDesc: descs[i] } : {}) } : { label: "" }, "", p.image));
                     }}
                     onClose={() => setRichModal(null)}
-                />
-            )}
+                />;
+            })()}
             {richModal === "gift" && (
                 <GiftPickerModal
                     gifts={availableShoppingGifts}

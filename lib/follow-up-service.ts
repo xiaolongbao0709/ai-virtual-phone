@@ -285,7 +285,7 @@ type BackgroundCompletionRound = {
     reasoningText?: string;
 };
 
-async function generateBackgroundCompletionRounds(
+export async function generateBackgroundCompletionRounds(
     session: Parameters<typeof generateChatCompletion>[0],
     messages: Parameters<typeof generateChatCompletion>[1],
     options: Parameters<typeof generateChatCompletion>[2],
@@ -314,7 +314,7 @@ async function generateBackgroundCompletionRounds(
     return rounds;
 }
 
-async function saveBackgroundCompletionRounds(
+export async function saveBackgroundCompletionRounds(
     rounds: BackgroundCompletionRound[],
     sessionId: string,
     currentCount: number,

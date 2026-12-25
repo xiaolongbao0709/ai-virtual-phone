@@ -1,5 +1,6 @@
 // 让角色绑定的聊天模型实际看一遍图片/视频画面、听一遍声音，记下内容
 import { loadApiConfigs, loadBindingConfig, resolveBinding } from "./settings-storage";
+import { isNativeAnthropicApi } from "./api-helpers";
 import { buildProviderRequest, parseProviderResponse } from "./llm-provider-adapter";
 import { fetchLlmPayload } from "./llm-http";
 import { attachCallAudio, queueCallAudio } from "./call-audio";
@@ -106,7 +107,8 @@ export async function describeMedia(characterId: string, blob: Blob, interval = 
         return parseProviderResponse(payload.providerKind, await res.json()).content?.trim() || null;
     };
 
-    if (!blob.type.startsWith("image")) {
+    // 这类接口收不了音频，直接只看画面，避免弹出提示框
+    if (!blob.type.startsWith("image") && !isNativeAnthropicApi(config)) {
         const heard = await ask(true);
         if (heard) return heard;
         if (!images.length) throw new Error("当前模型听不了声音，请换支持音频输入的模型，或手动填写内容");

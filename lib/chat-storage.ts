@@ -140,6 +140,7 @@ export type ChatMessage = {
         count?: number;           // 红包个数
         label?: string;           // 红包留言/转账备注/照片描述/位置名/表情名
         liveVideoRef?: string;    // 实况图的视频部分（IndexedDB id）
+        liveDesc?: string;        // 实况里的动态和声音
         visionDesc?: string;      // 用户照片的识图描述（记忆库用）
         status?: "pending" | "opened" | "received" | "declined" | "paid" | "canceled";  // 红包/转账/代付状态
         recordTitle?: string;     // 合并转发的聊天记录

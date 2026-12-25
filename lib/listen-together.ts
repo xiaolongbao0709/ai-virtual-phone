@@ -5,14 +5,37 @@ type Now = { characterId: string; title: string; artist: string; lines: string[]
 let now: Now | null = null;
 
 export const setListening = (value: Now | null) => {
-    // 换歌时记一笔，供关系年报统计
+    // 换歌时记一笔，供关系年报和回忆页统计
     if (value && (value.characterId !== now?.characterId || value.title !== now?.title)) {
-        const list = JSON.parse(kvGet("listen-history-v1") || "[]");
-        list.push({ characterId: value.characterId, title: value.title, artist: value.artist, at: Date.now() });
-        kvSet("listen-history-v1", JSON.stringify(list.slice(-3000)));
+        recordListen(value.characterId, value.title, value.artist);
     }
     now = value;
 };
+
+export type ListenEntry = { characterId: string; title: string; artist: string; at: number };
+
+export const loadListenHistory = (): ListenEntry[] => JSON.parse(kvGet("listen-history-v1") || "[]");
+
+/** 每个角色第一次一起听的歌；单独存，历史超过上限被裁掉也不会丢 */
+export const loadFirstListens = (): Record<string, ListenEntry> => {
+    const first: Record<string, ListenEntry> = JSON.parse(kvGet("listen-first-v1") || "{}");
+    for (const entry of loadListenHistory()) {
+        if (!first[entry.characterId] || entry.at < first[entry.characterId].at) first[entry.characterId] = entry;
+    }
+    return first;
+};
+
+export function recordListen(characterId: string, title: string, artist: string) {
+    const list = loadListenHistory();
+    const last = [...list].reverse().find(e => e.characterId === characterId);
+    // 暂停后继续播放不重复计次
+    if (last && last.title === title && last.artist === artist && Date.now() - last.at < 10 * 60_000) return;
+    const entry = { characterId, title, artist, at: Date.now() };
+    const first = loadFirstListens();
+    first[characterId] ??= entry;
+    kvSet("listen-first-v1", JSON.stringify(first));
+    kvSet("listen-history-v1", JSON.stringify([...list, entry].slice(-3000)));
+}
 
 export function listeningPrompt(characterId: string): string {
     if (!now || now.characterId !== characterId) return "";

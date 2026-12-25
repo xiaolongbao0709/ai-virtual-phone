@@ -11,6 +11,8 @@ import { BlockedSmsScheduler } from "@/components/sms-app";
 import { ImageMemoryScheduler } from "@/components/image-memory-scheduler";
 import { DesktopShell } from "./desktop-shell";
 import { HolidayCardHost } from "./holiday-cards";
+import { ScreenShareHost } from "./chat/screen-share-window";
+import { DailySongScheduler } from "./music/daily-song-scheduler";
 import { OfflinePushRevampAnnouncement } from "./offline-push-revamp-announcement";
 import { SplashAnimation } from "./splash-animation";
 import { MusicProvider } from "@/lib/music-context";
@@ -322,6 +324,8 @@ export function MainApp() {
             />
             <OfflinePushRevampAnnouncement />
             <HolidayCardHost />
+            <ScreenShareHost />
+            <DailySongScheduler />
             <CloudBackupScheduler />
             <RealityBridgeScheduler />
             <MediaMaintenanceScheduler />
