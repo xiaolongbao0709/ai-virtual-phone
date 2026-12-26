@@ -118,14 +118,16 @@
 .chat-classic.chat-glass .chat-img-stack-count::before { content: ""; width: 12px; height: 12px; background: currentColor; -webkit-mask: var(--cg-grid) center / contain no-repeat; mask: var(--cg-grid) center / contain no-repeat; }
 
 /* ── 语音 ── */
-.chat-classic.chat-glass .voice-msg-bubble { min-width: 170px; max-width: min(230px,66vw); gap: 7px; padding: 0; }
-.chat-classic.chat-glass .voice-msg-icon-shell { display: grid; place-items: center; flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%; background: #8E8E93; color: #fff; }
-.chat-classic.chat-glass .chat-bubble-role-user .voice-msg-icon-shell { background: #fff; color: var(--cg-blue); }
-.chat-classic.chat-glass .voice-msg-bars { flex: 1; height: 22px; gap: 1px; align-items: center; justify-content: space-between; }
-.chat-classic.chat-glass .voice-msg-icon svg { width: 13px; height: 13px; }
+.chat-classic.chat-glass .voice-msg-bubble { min-width: 156px; max-width: min(230px,66vw); gap: 8px; padding: 0; }
+.chat-classic.chat-glass .voice-msg-icon-shell { display: grid; place-items: center; flex: 0 0 22px; width: 22px; height: 22px; margin-left: -4px; border-radius: 50%; background: rgba(127,127,127,.16); box-shadow: none; }
+.chat-classic.chat-glass .chat-bubble-role-user .voice-msg-icon-shell { background: rgba(255,255,255,.24); }
+.chat-classic.chat-glass .voice-msg-icon { color: inherit; }
+.chat-classic.chat-glass .voice-msg-icon svg { width: 12px; height: 12px; }
+.chat-classic.chat-glass .voice-msg-bars { flex: 1; height: 20px; gap: 1px; align-items: center; justify-content: space-between; }
+.chat-classic.chat-glass .voice-msg-bar { width: 2px; border-radius: 2px; background: currentColor; opacity: .38; }
+.chat-classic.chat-glass .voice-msg-bars[data-playing] .voice-msg-bar { opacity: .9; }
 .chat-classic.chat-glass .voice-msg-bar-extra { display: block; }
-.chat-classic.chat-glass .voice-msg-bar { min-width: 2px; max-width: 3px; border-radius: 10px; }
-.chat-classic.chat-glass .voice-msg-dur { font-size: calc(11px*var(--app-text-scale,1)); font-weight: 500; white-space: nowrap; }
+.chat-classic.chat-glass .voice-msg-dur { color: inherit; opacity: .55; font-size: calc(12px*var(--app-text-scale,1)); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ── 转账 / 红包：白色卡头 + 深色卡身 ── */
 .chat-classic.chat-glass :is(.chat-transfer-card,.chat-red-packet-card) { width: min(240px,75vw); border: .5px solid rgba(128,128,128,.35); border-radius: 19px; background: #252527; animation: none; }

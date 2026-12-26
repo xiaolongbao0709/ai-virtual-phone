@@ -2399,7 +2399,7 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
         return Math.max(6, Math.round(15 - dist * 2.2));
     });
     // 补足长波形用的竖条，只有玻璃主题显示
-    const extraHeights = [8, 14, 19, 12, 7, 16, 22, 15, 9, 13, 20, 11, 6, 17, 12, 8, 14, 7].slice(0, 22 - barCount);
+    const extraHeights = [13, 15, 12, 9, 7, 9, 12, 15, 17, 14, 11, 8, 10, 12, 10, 8, 6, 5].slice(0, 22 - barCount);
 
     return (
         <div className="voice-msg-bubble" onClick={handlePlay}
