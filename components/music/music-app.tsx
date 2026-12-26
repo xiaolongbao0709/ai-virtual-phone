@@ -200,6 +200,7 @@ export default function MusicApp({ onClose }: Props) {
     const handlePlayNetease = useCallback(async (result: NeteaseSearchResult) => {
         const trackId = `netease_${result.id}`;
         beginMusicLoadingToast(trackId);
+        const still = player.holdIntent();
         const info = await getNeteasePlayInfo(result.id);
         if (!info.url) {
             showMusicToast(info.reason || "加载失败，请稍后重试", 2600);
@@ -208,6 +209,7 @@ export default function MusicApp({ onClose }: Props) {
         const detail = await getNeteaseSongDetail(result.id);
         const lyrics = await getNeteaseLyrics(result.id);
         const track = toMusicTrack(result, { lyrics, coverUrl: detail?.coverUrl, name: detail?.name, artists: detail?.artists });
+        if (!still()) return;
         // Prepend to existing queue
         if (!player.queue.some(t => t.id === track.id)) {
             player.setQueue([track, ...player.queue]);
@@ -223,6 +225,7 @@ export default function MusicApp({ onClose }: Props) {
         player.setQueue(queue);
 
         beginMusicLoadingToast(`netease_${results[0].id}`);
+        const still = player.holdIntent();
         let playable: { song: NeteaseSearchResult; url: string; index: number; trial: boolean } | null = null;
         let firstReason = "";
         for (let i = 0; i < results.length; i++) {
@@ -244,6 +247,7 @@ export default function MusicApp({ onClose }: Props) {
         const detail = await getNeteaseSongDetail(playable.song.id);
         const lyrics = await getNeteaseLyrics(playable.song.id);
         const track = toMusicTrack(playable.song, { lyrics, coverUrl: detail?.coverUrl, name: detail?.name, artists: detail?.artists });
+        if (!still()) return;
         player.playUrl(playable.url, track);
         if (playable.index > 0) showMusicToast(`已跳过 ${playable.index} 首不可播放歌曲`);
         else if (playable.trial) showMusicToast("VIP 歌曲，当前播放 30 秒试听", 2600);

@@ -38,7 +38,7 @@ export function SmsSettingsPage({ characterId, name, settings, onChange, onSumma
     const field = (key: "morning" | "night" | "birthday" | "anniversary", label: string, type: "time" | "date") => (
         <label className="sms-set-row">{label}<input type={type} value={settings[key]} onChange={e => onChange({ [key]: e.target.value })} /></label>
     );
-    const flag = (key: "delay" | "sendPhoto", label: string) => (
+    const flag = (key: "delay" | "sendPhoto" | "alt", label: string) => (
         <label className="sms-set-row">{label}<input type="checkbox" checked={settings[key]} onChange={e => onChange({ [key]: e.target.checked })} /></label>
     );
 
@@ -53,6 +53,7 @@ export function SmsSettingsPage({ characterId, name, settings, onChange, onSumma
                 <section>
                     {flag("delay", "按日程延迟回复（忙时 1～3 分钟）")}
                     {flag("sendPhoto", "允许对方发照片（需开启生图）")}
+                    {flag("alt", "允许对方开小号骚扰我（应用开着时）")}
                 </section>
                 <p>定时短信（应用开着时发送）</p>
                 <section>

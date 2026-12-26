@@ -46,7 +46,7 @@ export function ListenTogetherBar({ characterId, name, avatar, request, onSongCh
     useEffect(() => {
         setListening(on && track && music?.isPlaying ? { characterId, title: track.title, artist: track.artist, lines } : null);
     }, [on, track?.id, music?.isPlaying, current, characterId]);
-    useEffect(() => () => setListening(null), []);
+    useEffect(() => () => setListening(null, false), []);
 
     // 角色点歌：只处理开启之后新出现的那一条
     const handledRef = useRef(request?.id);
@@ -120,7 +120,12 @@ export function ListenTogetherBar({ characterId, name, avatar, request, onSongCh
 
     return (
         <ListenBall name={name} avatar={avatar} cover={track?.coverUrl} spinning={music.isPlaying} notice={on ? notice : ""}
-            progress={music.duration > 0 ? Math.min(1, time / music.duration) : 0} open={open} onOpenChange={setOpen}>
+            progress={music.duration > 0 ? Math.min(1, time / music.duration) : 0} open={open} onOpenChange={setOpen}
+            mini={<div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1 truncate font-semibold">{track ? track.title : "还没点歌"}</div>
+                {track && <button type="button" onClick={music.togglePlay} aria-label={music.isPlaying ? "暂停" : "播放"} style={{ ...round, width: 34, height: 34, background: "#f0a6b8", color: "#2b2231" }}>{music.isPlaying ? "❚❚" : "▶\uFE0E"}</button>}
+                {track && <button type="button" onClick={music.next} aria-label="下一首" style={{ ...round, width: 34, height: 34 }}>⏭\uFE0E</button>}
+            </div>}>
             <div className="truncate text-sm font-semibold">{track ? track.title : "去音乐 app 点一首歌吧"}</div>
             {track && <div className="truncate opacity-70">{track.artist}</div>}
             {!on ? (
@@ -130,7 +135,7 @@ export function ListenTogetherBar({ characterId, name, avatar, request, onSongCh
                 </>
             ) : (
                 <>
-                    <div className="mt-2 truncate" style={{ color: "#f0a6b8" }}>{current || notice || `正在和${name}一起听`}</div>
+                    <div className="mt-2 truncate" style={{ color: "#f0a6b8" }}>{music.isPlaying ? current || notice || `正在和${name}一起听` : "已暂停"}</div>
                     <div className="my-2 flex items-center justify-center gap-4">
                         <button type="button" onClick={music.prev} aria-label="上一首" style={round}>⏮\uFE0E</button>
                         <button type="button" onClick={music.togglePlay} aria-label={music.isPlaying ? "暂停" : "播放"} style={{ ...round, width: 48, height: 48, background: "#f0a6b8", color: "#2b2231" }}>{music.isPlaying ? "❚❚" : "▶\uFE0E"}</button>

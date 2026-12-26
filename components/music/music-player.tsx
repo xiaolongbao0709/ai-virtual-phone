@@ -379,7 +379,9 @@ export default function MusicPlayer() {
         if (target.id.startsWith("netease_")) {
             beginMusicLoadingToast(target.id);
             const nid = parseInt(target.id.replace("netease_", ""), 10);
+            const still = player.holdIntent();
             const info = await getNeteasePlayInfo(nid);
+            if (!still()) return;
             if (!info.url) {
                 showMusicToast(info.reason || "加载失败，请稍后重试", 2600);
                 return;

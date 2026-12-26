@@ -4,11 +4,14 @@ import { kvGet, kvSet } from "./kv-db";
 type Now = { characterId: string; title: string; artist: string; lines: string[] };
 let now: Now | null = null;
 
-export const setListening = (value: Now | null) => {
+let stopped = ""; // 刚暂停或结束一起听的角色 id
+export const setListening = (value: Now | null, markStopped = true) => {
     // 换歌时记一笔，供关系年报和回忆页统计
     if (value && (value.characterId !== now?.characterId || value.title !== now?.title)) {
         recordListen(value.characterId, value.title, value.artist);
     }
+    if (value) stopped = "";
+    else if (now && markStopped) stopped = now.characterId;
     now = value;
 };
 
@@ -38,6 +41,7 @@ export function recordListen(characterId: string, title: string, artist: string)
 }
 
 export function listeningPrompt(characterId: string): string {
+    if (stopped === characterId) return "刚才和对方一起听的歌已经暂停或结束，现在没有在播放。不要说还在放、还在听。";
     if (!now || now.characterId !== characterId) return "";
     return `你正在和对方一起听歌：《${now.title}》- ${now.artist}。`
         + (now.lines.length ? `刚唱过的歌词：${now.lines.join(" / ")}。` : "")

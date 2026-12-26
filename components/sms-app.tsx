@@ -3,7 +3,7 @@
 import { RetryNoteDialog } from "@/components/chat/retry-note-dialog";
 import { buildRetryNote } from "@/lib/retry-note";
 import { useEffect, useRef, useState } from "react";
-import { Plus, Image as ImageIcon, Wallpaper, Camera, Check, ChevronLeft, ArrowUp, ListFilter, MessageCircle, Smile, VenetianMask, Sticker as StickerIcon, Brain, Search, SquarePen, Users, X } from "lucide-react";
+import { Plus, Image as ImageIcon, Wallpaper, Camera, Check, ChevronLeft, ArrowUp, ListFilter, MessageCircle, Smile, VenetianMask, Ban, Sticker as StickerIcon, Brain, Search, SquarePen, Users, X } from "lucide-react";
 import { hydrateKvDb, kvGet, kvSet } from "@/lib/kv-db";
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
@@ -38,8 +38,13 @@ import "@/components/chat/chat-classic.css";
 
 type Sticker = { name: string; url: string };
 type Msg = { id: string; me: boolean; text: string; at: number; reaction?: string; attachedSticker?: Sticker; quote?: string; retracted?: boolean; image?: string; subtext?: string; imageDesc?: string; readAt?: number; anon?: boolean };
-type Thread = { messages: Msg[]; unread: number; error?: string; background?: string; summarizedAt?: number; harassAt?: number; harassCount?: number; anon?: boolean; fired?: Record<string, string>; settings?: Partial<SmsSettings> };
+type Thread = { messages: Msg[]; unread: number; error?: string; background?: string; summarizedAt?: number; harassAt?: number; harassCount?: number; anon?: boolean; alt?: Alt; blocked?: "me" | "char"; altAt?: number; fired?: Record<string, string>; settings?: Partial<SmsSettings> };
 type Store = Record<string, Thread>;
+// 小号会话的 key 是 `角色id~小号id`，主号的 key 就是角色 id
+type Alt = { by: "me" | "char"; number: string; revealed?: boolean };
+const BLOCK_TAG = "[拉黑此号]";
+const UNMASK_TAG = "[掉马]";
+const MAX_CHAR_ALTS = 5;
 
 const KEY = SMS_STORE_KEY;
 const EVENT = "sms-updated";
@@ -57,6 +62,28 @@ function patch(id: string, fn: (t: Thread) => Thread | null) {
     if (next) store[id] = next; else delete store[id];
     kvSet(KEY, JSON.stringify(store));
     window.dispatchEvent(new Event(EVENT));
+}
+const altKeys = (store: Store, id: string, by: Alt["by"]) => Object.keys(store).filter(k => k.startsWith(`${id}~`) && store[k].alt?.by === by);
+const masked = (t?: Thread) => t?.alt?.by === "char" && !t.alt.revealed;
+function createAlt(id: string, by: Alt["by"]) {
+    const key = `${id}~${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+    const number = `1${3 + Math.floor(Math.random() * 7)}${String(Math.floor(Math.random() * 1e9)).padStart(9, "0")}`;
+    patch(key, () => ({ messages: [], unread: 0, anon: by === "me", alt: { by, number } }));
+    return key;
+}
+// 角色用小号找上门：有没拉黑的旧小号就接着用，都被拉黑了才换新号
+function charAltStrike(c: Character, reason: string) {
+    const store = read();
+    const keys = altKeys(store, c.id, "char");
+    let key = keys.find(k => !store[k].blocked);
+    if (key) {
+        const tail = store[key].messages.slice(-6);
+        if (pending.has(key) || (tail.length === 6 && tail.every(m => !m.me))) return; // 对方一直不理就先停
+    } else {
+        if (keys.length >= MAX_CHAR_ALTS) return;
+        key = createAlt(c.id, "char");
+    }
+    void requestReply(c, true, reason, undefined, key);
 }
 const newMsg = (me: boolean, text: string): Msg => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, me, text, at: Date.now() });
 
@@ -92,19 +119,20 @@ async function memories(id: string, context: string) {
 
 // 短信总结成长期记忆；开关和间隔按联系人单独设置，force 为手动总结
 const summarizing = new Set<string>();
-async function summarize(c: Character, user: string, config: Parameters<typeof simpleLLMCallPreferStream>[0], force = false): Promise<string> {
-    const thread = read()[c.id];
-    const settings = settingsOf(thread);
+async function summarize(c: Character, user: string, config: Parameters<typeof simpleLLMCallPreferStream>[0], force = false, key = c.id): Promise<string> {
+    const thread = read()[key];
+    if (masked(thread)) return ""; // 还没掉马的小号不写记忆
+    const settings = settingsOf(read()[c.id]);
     const fresh = (thread?.messages.filter(m => !m.retracted && !m.anon && m.at > (thread.summarizedAt ?? 0)) ?? []).slice(-200);
-    if (summarizing.has(c.id)) return "正在总结中";
+    if (summarizing.has(key)) return "正在总结中";
     if (!fresh.length) return "没有新的短信需要总结";
     if (!force && (!settings.autoSummarize || fresh.length < settings.every)) return "";
-    summarizing.add(c.id);
+    summarizing.add(key);
     try {
         const log = fresh.map(m => `${m.me ? user : c.name}：${m.text}${m.imageDesc ? `（图片内容：${m.imageDesc}）` : ""}`).join("\n");
         const res = await simpleLLMCallPreferStream(config, [{ role: "user", content: `把下面${user}和${c.name}的短信总结成一段简短的记忆，只写发生的事和重要信息，直接输出正文。\n${log}` }], { temperature: 0.3, label: c.name });
         const content = res.content?.trim();
-        if (!content || !read()[c.id]) return res.error || "总结失败";
+        if (!content || !read()[key]) return res.error || "总结失败";
         const now = new Date().toISOString();
         const text = `（短信）${content}`;
         // 向量召回开着时补上向量，否则记忆超出预算后这条会召回不到
@@ -115,7 +143,7 @@ async function summarize(c: Character, user: string, config: Parameters<typeof s
         }
         const timeSpan = `${new Date(fresh[0].at).toISOString()} ~ ${new Date(fresh[fresh.length - 1].at).toISOString()}`;
         await saveMemoryEntry({ id: `sms-${c.id}-${Date.now()}`, characterId: c.id, sourceApp: "chat", type: "long_term", content: text, embedding, importance: 0.8, createdAt: now, updatedAt: now, metadata: { from: "sms", summarizedEvents: fresh.length, timeSpan } });
-        patch(c.id, t => ({ ...t, summarizedAt: fresh[fresh.length - 1].at }));
+        patch(key, t => ({ ...t, summarizedAt: fresh[fresh.length - 1].at }));
         // 计入核心记忆的累计条数；核心记忆生成失败不影响这次写入
         incrementCoreMemoryCounter(c.id);
         void maybeRunCoreMemoryPipeline(c.id, c.name).catch(e => console.warn("[sms] 核心记忆更新失败", e));
@@ -124,7 +152,7 @@ async function summarize(c: Character, user: string, config: Parameters<typeof s
         console.warn("[sms] 写入记忆失败", e);
         return e instanceof Error ? e.message : "总结失败";
     } finally {
-        summarizing.delete(c.id);
+        summarizing.delete(key);
     }
 }
 
@@ -159,36 +187,39 @@ function stopReply(id: string) {
     window.dispatchEvent(new Event(EVENT));
 }
 
-async function requestReply(c: Character, initiate = false, occasion = "", retryNote?: string) {
-    if (pending.has(c.id)) return;
-    let history = read()[c.id]?.messages ?? [];
+async function requestReply(c: Character, initiate = false, occasion = "", retryNote?: string, key = c.id) {
+    if (pending.has(key) || read()[key]?.blocked) return;
+    let history = read()[key]?.messages ?? [];
     const last = history[history.length - 1];
     if (!initiate && !last?.me) return;
     // 回复跟随最后一条消息的身份；主动发则看当前是否匿名（定时、拉黑轰炸除外）
-    const anon = initiate ? !occasion && !!read()[c.id]?.anon : !!last.anon;
-    pending.add(c.id);
+    const anon = initiate ? !occasion && !!read()[key]?.anon : !!last.anon;
+    pending.add(key);
     const abort = new AbortController();
     const { signal } = abort;
-    aborters.set(c.id, abort);
+    aborters.set(key, abort);
     const delay = !initiate && settingsOf(read()[c.id]).delay;
-    if (delay) waiting.add(c.id);
-    patch(c.id, t => ({ ...t, error: undefined }));
+    if (delay) waiting.add(key);
+    patch(key, t => ({ ...t, error: undefined }));
     try {
         const schedule = getCurrentCalendarScheduleForPrompt("character", c.id);
         if (delay) {
             const ms = schedule !== "无" ? 60_000 + Math.random() * 120_000 : 3_000 + Math.random() * 12_000;
             await new Promise(done => setTimeout(done, ms));
             if (signal.aborted) return;
-            waiting.delete(c.id);
-            history = read()[c.id]?.messages ?? []; // 等待期间新发的也一起看
+            waiting.delete(key);
+            history = read()[key]?.messages ?? []; // 等待期间新发的也一起看
         }
         const now = Date.now();
-        if (read()[c.id]) patch(c.id, t => ({ ...t, messages: t.messages.map(m => m.me && !m.readAt ? { ...m, readAt: now } : m) }));
+        if (read()[key]) patch(key, t => ({ ...t, messages: t.messages.map(m => m.me && !m.readAt ? { ...m, readAt: now } : m) }));
         const { slot, config } = smsConfig(c);
         const settings = settingsOf(read()[c.id]);
         if (!config) throw new Error("还没有绑定 API，请到 设置 → 绑定管理 里配置");
         const user = resolveUserIdentity(c.id, "sms")?.name || "用户";
-        const system = anon ? `你是${c.name}，一个匿名号码正在给你发短信。\n人设：${c.persona}\n你不知道对方是谁。按你的性格反应（警惕、好奇、试探、不耐烦都可以），并根据语气和内容里的线索猜对方身份。对方可能是你认识的任何人（包括${user}），也可能是陌生人；没有线索时不要认定是谁，对方公开身份前也不要当成已经确认。\n像真人发短信那样回复：口语、简短，1到3条，每条单独一行。不要旁白、动作描写和名字前缀。` : `你是${c.name}，正在用手机短信和${user}聊天。\n人设：${c.persona}\n像真人发短信那样回复：口语、简短，1到3条，每条单独一行。不要旁白、动作描写和名字前缀。`;
+        const alt = read()[key]?.alt;
+        const hidden = masked(read()[key]);
+        const strangers = altKeys(read(), c.id, "me").length;
+        const system = hidden ? `你是${c.name}，你换了一个${user}不认识的新号码（${alt!.number}）给${user}发短信。\n人设：${c.persona}\n按你的性格用这个小号纠缠、试探、撩拨或捣乱，不要自报身份，对方猜到了也可以嘴硬装傻。决定承认身份时，单独一行输出 ${UNMASK_TAG}。\n像真人发短信那样：口语、简短，1到3条，每条单独一行。不要旁白、动作描写和名字前缀。` : anon ? `你是${c.name}，一个匿名号码正在给你发短信。\n人设：${c.persona}\n你不知道对方是谁。按你的性格反应（警惕、好奇、试探、不耐烦都可以），并根据语气和内容里的线索猜对方身份。对方可能是你认识的任何人（包括${user}），也可能是陌生人；没有线索时不要认定是谁，对方公开身份前也不要当成已经确认。\n像真人发短信那样回复：口语、简短，1到3条，每条单独一行。不要旁白、动作描写和名字前缀。` : `你是${c.name}，正在用手机短信和${user}聊天。\n人设：${c.persona}\n像真人发短信那样回复：口语、简短，1到3条，每条单独一行。不要旁白、动作描写和名字前缀。`;
         const chat = anon ? "" : chatContext(c, user, settings.chatLog); // 匿名时不带聊天记录，避免泄露身份
         const recent = history.filter(m => !m.retracted && !!m.anon === anon).slice(-settings.context);
         const world = worldInfo(slot.worldBookIds ?? [], recent.slice(-6).map(m => m.text).join("\n"));
@@ -210,7 +241,7 @@ async function requestReply(c: Character, initiate = false, occasion = "", retry
                     ] }], [], undefined, { signal })).trim();
                     if (!desc) continue;
                     m.imageDesc = desc; // 存下来，下次不重复识图
-                    patch(c.id, t => ({ ...t, messages: t.messages.map(x => x.id === m.id ? { ...x, imageDesc: desc } : x) }));
+                    patch(key, t => ({ ...t, messages: t.messages.map(x => x.id === m.id ? { ...x, imageDesc: desc } : x) }));
                 } catch (e) {
                     console.warn("[sms] 识图失败", e);
                 }
@@ -219,6 +250,8 @@ async function requestReply(c: Character, initiate = false, occasion = "", retry
         const direct = !visionConfig && config.enableImageRecognition === true;
         const canPhoto = settings.sendPhoto && loadImageGenerationSettings().enabled;
         const extra = [
+            alt?.by === "me" && anon && `发件号码是 ${alt.number}。${strangers > 1 ? `你前后收到过 ${strangers} 个陌生号码的短信，可以怀疑是同一个人。` : ""}如果烦到想拉黑这个号码，单独一行输出 ${BLOCK_TAG}。`,
+            alt && !anon && !hidden && `这段短信用的是${alt.by === "me" ? user : "你"}的小号，现在双方都知道是谁了。`,
             delay && schedule !== "无" && `你当前的日程：${schedule}`,
             canPhoto && "想给对方看照片时（自拍、眼前的东西等），单独一行写 [照片:画面描述]，偶尔用，一次最多一张。",
         ].filter(Boolean).join("\n");
@@ -246,7 +279,10 @@ async function requestReply(c: Character, initiate = false, occasion = "", retry
         if (signal.aborted) return;
         let lines = (res.content || "").split("\n").map(s => s.trim()).filter(Boolean);
         if (!lines.length) throw new Error(res.error || "对方没有回复");
-        if (anon) lines = lines.map(l => l.split(UNBLOCK_TAG).join("").trim()).filter(Boolean);
+        const block = alt?.by === "me" && lines.some(l => l.includes(BLOCK_TAG));
+        const unmask = hidden && lines.some(l => l.includes(UNMASK_TAG));
+        lines = lines.map(l => l.split(BLOCK_TAG).join("").split(UNMASK_TAG).join("").trim()).filter(Boolean);
+        if (anon || hidden) lines = lines.map(l => l.split(UNBLOCK_TAG).join("").trim()).filter(Boolean);
         if (lines.some(l => l.includes(UNBLOCK_TAG))) {
             const session = loadChatSessions().find(s => !s.isGroup && s.contactId === c.id);
             if (session && getBlockState(session.id).byCharacter) setBlock(session.id, "character", false, `${c.name}解除了对你的拉黑`);
@@ -272,24 +308,24 @@ async function requestReply(c: Character, initiate = false, occasion = "", retry
         if (signal.aborted) return;
         // 会话在等待期间被删除时，不再写回
         if (anon) replies.forEach(r => { r.anon = true; });
-        if (read()[c.id]) patch(c.id, t => ({ ...t, messages: [...t.messages, ...replies], unread: openId === c.id ? 0 : t.unread + replies.length }));
-        aborters.delete(c.id);
-        pending.delete(c.id);
-        if (initiate && lines.length) sendBrowserNotification(c.name, { body: lines[0] });
-        void summarize(c, user, config);
+        if (read()[key]) patch(key, t => ({ ...t, blocked: block ? "char" : t.blocked, alt: unmask ? { ...t.alt!, revealed: true } : t.alt, messages: [...t.messages, ...replies], unread: openId === key ? 0 : t.unread + replies.length }));
+        aborters.delete(key);
+        pending.delete(key);
+        if (initiate && lines.length) sendBrowserNotification(hidden && !unmask ? alt!.number : c.name, { body: lines[0] });
+        void summarize(c, user, config, false, key);
         window.dispatchEvent(new Event(EVENT));
         // 等待期间又发了新消息：挪到回复之后，接着回
-        const fresh = (read()[c.id]?.messages ?? []).filter(m => m.me && !history.some(h => h.id === m.id));
+        const fresh = (read()[key]?.messages ?? []).filter(m => m.me && !history.some(h => h.id === m.id));
         if (fresh.length) {
-            patch(c.id, t => ({ ...t, messages: [...t.messages.filter(m => !fresh.some(f => f.id === m.id)), ...fresh] }));
-            void requestReply(c);
+            patch(key, t => ({ ...t, messages: [...t.messages.filter(m => !fresh.some(f => f.id === m.id)), ...fresh] }));
+            void requestReply(c, false, "", undefined, key);
         }
     } catch (e) {
         if (signal.aborted) return; // 手动停止不算错误
-        aborters.delete(c.id);
-        pending.delete(c.id);
-        waiting.delete(c.id);
-        if (read()[c.id]) patch(c.id, t => ({ ...t, error: e instanceof Error ? e.message : String(e) }));
+        aborters.delete(key);
+        pending.delete(key);
+        waiting.delete(key);
+        if (read()[key]) patch(key, t => ({ ...t, error: e instanceof Error ? e.message : String(e) }));
     }
 }
 
@@ -311,6 +347,18 @@ export function BlockedSmsScheduler() {
                 const s = settingsOf(thread);
                 const session = loadChatSessions().find(x => !x.isGroup && x.contactId === c.id);
                 if (session && getBlockState(session.id).byCharacter) continue;
+                if (s.alt) {
+                    const chatBlocked = session ? getBlockState(session.id).byUser : false;
+                    // 被拉黑时几分钟内就来，平时隔 2～8 小时
+                    const soon = chatBlocked || Boolean(thread.blocked);
+                    const next = Date.now() + (soon ? 1 + Math.random() * 4 : 120 + Math.random() * 360) * 60_000;
+                    if (!thread.altAt) patch(c.id, t => ({ ...t, altAt: next }));
+                    else if (Date.now() >= thread.altAt) {
+                        patch(c.id, t => ({ ...t, altAt: next }));
+                        charAltStrike(c, soon ? "你被对方拉黑了，换号继续找上门。" : "");
+                    }
+                }
+                if (thread.blocked) continue;
                 // 时间点过后两小时内打开应用仍会补发
                 const due = (time: string) => {
                     const [h, m] = time.split(":").map(Number);
@@ -362,6 +410,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     const [ready, setReady] = useState(false);
     const [, setTick] = useState(0);
     const [active, setActive] = useState<Character | null>(null);
+    const [altKey, setAltKey] = useState<string | null>(null);
     const [tab, setTab] = useState<"msg" | "people">("msg");
     const [menu, setMenu] = useState(false);
     const [onlyUnread, setOnlyUnread] = useState(false);
@@ -395,36 +444,39 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     }, []);
 
     const store = ready ? read() : {};
-    const thread = active ? store[active.id] : undefined;
+    const key = altKey ?? active?.id ?? "";
+    const thread = active ? store[key] : undefined;
     const count = thread?.messages.length ?? 0;
-    const busy = active ? pending.has(active.id) : false;
-    const typing = busy && !waiting.has(active!.id);
+    const busy = active ? pending.has(key) : false;
+    const typing = busy && !waiting.has(key);
+    const title = (c: Character, t?: Thread) => !t?.alt ? c.name : masked(t) ? t.alt.number : t.alt.by === "char" ? `${c.name}的小号` : `${c.name}（我的小号 ${t.alt.number.slice(-4)}）`;
+    const reply = (c: Character, initiate = false, retryNote?: string) => void requestReply(c, initiate, "", retryNote, key);
     const [viewing, setViewing] = useState<string | null>(null);
-    useEffect(() => { bottom.current?.scrollIntoView(); }, [active, count, typing]);
+    useEffect(() => { bottom.current?.scrollIntoView(); }, [key, count, typing]);
 
-    const open = (c: Character) => {
-        openId = c.id;
-        setActive(c);
-        setDraft(drafts.get(c.id) ?? ""); setQuote(null); setEditing(null); setPicked(null); setMenuId(null); setPanel(null); setSubject(""); setShowSettings(false); setSelecting(null);
-        if (store[c.id]?.unread) patch(c.id, t => ({ ...t, unread: 0 }));
+    const open = (c: Character, k = c.id) => {
+        openId = k;
+        setActive(c); setAltKey(k === c.id ? null : k);
+        setDraft(drafts.get(k) ?? ""); setQuote(null); setEditing(null); setPicked(null); setMenuId(null); setPanel(null); setSubject(""); setShowSettings(false); setSelecting(null);
+        if (read()[k]?.unread) patch(k, t => ({ ...t, unread: 0 }));
     };
     const send = () => {
         const text = draft.trim();
         if (!active || !text) return;
         if (editing) {
-            patch(active.id, t => ({ ...t, messages: t.messages.map(m => m.id === editing ? { ...m, text } : m) }));
+            patch(key, t => ({ ...t, messages: t.messages.map(m => m.id === editing ? { ...m, text } : m) }));
         } else {
-            patch(active.id, t => ({ ...t, error: undefined, messages: [...t.messages, { ...newMsg(true, text), anon: t.anon, quote: quote ?? undefined, subtext: subject.trim() || undefined }] }));
-            patch(active.id, t => ({ ...t, harassCount: 0 }));
-            void requestReply(active);
+            patch(key, t => ({ ...t, error: undefined, messages: [...t.messages, { ...newMsg(true, text), anon: t.anon, quote: quote ?? undefined, subtext: subject.trim() || undefined }] }));
+            patch(key, t => ({ ...t, harassCount: 0 }));
+            reply(active);
         }
-        if (!editing) { setSubject(""); drafts.delete(active.id); }
+        if (!editing) { setSubject(""); drafts.delete(key); }
         setDraft(""); setQuote(null); setEditing(null); setPanel(null);
     };
     // 和聊天室的气泡按钮一致：有字就发送，没字就让对方主动发
     const trigger = () => {
         if (draft.trim()) send();
-        else if (active) void requestReply(active, true);
+        else if (active) reply(active, true);
         setPanel(null);
     };
     useEffect(() => {
@@ -435,12 +487,12 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     }, [draft]);
     const sendSticker = (name: string, url?: string) => {
         if (!active || !url) return;
-        patch(active.id, t => ({ ...t, error: undefined, harassCount: 0, messages: [...t.messages, { ...newMsg(true, `[表情包：${name}]`), image: url, anon: t.anon }] }));
-        void requestReply(active);
+        patch(key, t => ({ ...t, error: undefined, harassCount: 0, messages: [...t.messages, { ...newMsg(true, `[表情包：${name}]`), image: url, anon: t.anon }] }));
+        reply(active);
         setPanel(null);
     };
     // 转发到聊天室：撤回的和匿名期间的短信不带（避免泄露匿名身份）
-    const forwardable = (ids: string[]) => (active ? read()[active.id]?.messages ?? [] : []).filter(m => ids.includes(m.id) && !m.retracted && !m.anon);
+    const forwardable = (ids: string[]) => (active ? read()[key]?.messages ?? [] : []).filter(m => ids.includes(m.id) && !m.retracted && !m.anon);
     const startForward = (ids: string[]) => {
         if (!forwardable(ids).length) { window.alert("匿名期间的短信不能转发"); return; }
         setForwarding(ids);
@@ -452,11 +504,12 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
         setPicked(null);
         if (!list.length) return;
         const user = resolveUserIdentity(active.id, "sms")?.name || "用户";
+        const other = masked(read()[key]) ? read()[key].alt!.number : active.name;
         const items = list.map(m => ({
-            name: m.me ? user : active.name,
+            name: m.me ? user : other,
             text: m.image ? `${m.text}${m.imageDesc ? `（图片内容：${m.imageDesc}）` : ""}` : m.text === "[照片]" && m.imageDesc ? `[照片:${m.imageDesc}]` : m.text,
         }));
-        const title = `${user}和${active.name}的短信`;
+        const title = `${user}和${other}的短信`;
         pushChatMessage({
             sessionId,
             role: "user",
@@ -471,16 +524,16 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
         if (!config) return "还没有绑定 API，请到 设置 → 绑定管理 里配置";
         return summarize(c, resolveUserIdentity(c.id, "sms")?.name || "用户", config, true);
     };
-    const edit = (fn: (list: Msg[]) => Msg[]) => { if (active) patch(active.id, t => ({ ...t, error: undefined, messages: fn(t.messages) })); };
+    const edit = (fn: (list: Msg[]) => Msg[]) => { if (active) patch(key, t => ({ ...t, error: undefined, messages: fn(t.messages) })); };
     const update = (id: string, change: Partial<Msg>) => edit(l => l.map(m => m.id === id ? { ...m, ...change } : m));
     const retryFrom = (id: string, reason = "") => {
-        if (!active || pending.has(active.id)) return;
+        if (!active || pending.has(key)) return;
         const list = thread?.messages ?? [];
         const rest = list.slice(list.findIndex(m => m.id === id));
         const nextMine = rest.findIndex(m => m.me);
         const retryNote = buildRetryNote(reason, rest.slice(0, nextMine === -1 ? rest.length : nextMine).map(m => m.text));
         edit(l => { const head = l.slice(0, l.findIndex(m => m.id === id)); while (head.length && !head[head.length - 1].me) head.pop(); return head; });
-        void requestReply(active, false, "", retryNote);
+        reply(active, false, retryNote);
     };
     const startPress = (id: string, e: React.TouchEvent) => {
         pressAt.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
@@ -494,44 +547,65 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     const menuMsg = thread?.messages.find(m => m.id === menuId);
 
     const pick = async (input: HTMLInputElement, asWall: boolean) => {
-        const file = input.files?.[0], c = active;
+        const file = input.files?.[0], c = active, k = key;
         input.value = "";
         if (!file || !c) return;
         const url = await shrink(file);
-        if (asWall) patch(c.id, t => ({ ...t, background: url }));
+        if (asWall) patch(k, t => ({ ...t, background: url }));
         else {
-            patch(c.id, t => ({ ...t, error: undefined, messages: [...t.messages, { ...newMsg(true, "[图片]"), image: url, anon: t.anon }] }));
-            void requestReply(c);
+            patch(k, t => ({ ...t, error: undefined, messages: [...t.messages, { ...newMsg(true, "[图片]"), image: url, anon: t.anon }] }));
+            void requestReply(c, false, "", undefined, k);
         }
     };
 
     const toggleAnon = () => {
         if (!active) return;
-        stopReply(active.id);
-        patch(active.id, t => ({ ...t, anon: !t.anon, error: undefined }));
+        stopReply(key);
+        patch(key, t => ({ ...t, anon: !t.anon, error: undefined }));
         setQuote(null); // 引用可能带出实名内容
         setPanel(null);
     };
     const reveal = () => {
         if (!active) return;
-        const c = active;
+        const c = active, k = key;
         const name = resolveUserIdentity(c.id, "sms")?.name || "用户";
-        stopReply(c.id);
-        const sent = read()[c.id]?.messages.some(m => m.anon && m.me);
-        patch(c.id, t => ({
+        stopReply(k);
+        const sent = read()[k]?.messages.some(m => m.anon && m.me);
+        patch(k, t => ({
             ...t, anon: false, error: undefined,
-            messages: sent ? [...t.messages.map(m => ({ ...m, anon: undefined })), newMsg(true, `其实刚才匿名给你发短信的是我，${name}。`)] : t.messages,
+            messages: sent ? [...t.messages.map(m => ({ ...m, anon: undefined })), newMsg(true, `其实刚才${t.alt ? "用小号" : "匿名"}给你发短信的是我，${name}。`)] : t.messages,
         }));
-        if (sent) void requestReply(c);
+        if (sent) void requestReply(c, false, "", undefined, k);
+    };
+
+    const openAlt = () => { if (active) open(active, createAlt(active.id, "me")); };
+    const toggleBlock = () => {
+        if (!active) return;
+        stopReply(key);
+        patch(key, t => ({ ...t, blocked: t.blocked === "me" ? undefined : "me" }));
+        // 拉黑后让角色很快换号找上门（需在设置里开启）
+        if (thread?.blocked !== "me" && settingsOf(read()[active.id]).alt) patch(active.id, t => ({ ...t, altAt: Date.now() + (20 + Math.random() * 60) * 1000 }));
+        setPanel(null);
+    };
+    const accuse = () => {
+        if (!active) return;
+        patch(key, t => ({ ...t, error: undefined, messages: [...t.messages, newMsg(true, "别装了，我知道你是谁。")] }));
+        reply(active);
     };
 
     const enterToSend = ready && loadChatAppSettings().enterToSendEnabled === true;
     const q = (query ?? "").trim().toLowerCase();
-    const lastAt = (c: Character) => store[c.id]?.messages.at(-1)?.at ?? 0;
-    const list = (ready ? loadCharacters() : [])
-        .filter(c => tab === "people" || (store[c.id] && (!onlyUnread || store[c.id].unread)))
-        .filter(c => !q || c.name.toLowerCase().includes(q) || store[c.id]?.messages.some(m => m.text.toLowerCase().includes(q)))
-        .sort((a, b) => lastAt(b) - lastAt(a));
+    const characters = ready ? loadCharacters() : [];
+    const rows = tab === "people"
+        ? characters.map(c => ({ c, k: c.id, t: store[c.id] }))
+        : Object.entries(store).flatMap(([k, t]) => {
+            const c = characters.find(x => x.id === k.split("~")[0]);
+            // 只改过设置、从没发过短信的主号不占位
+            return c && (t.messages.length || t.alt || t.error) && (!onlyUnread || t.unread) ? [{ c, k, t }] : [];
+        });
+    const list = rows
+        .filter(({ c, t }) => !q || title(c, t).toLowerCase().includes(q) || t?.messages.some(m => m.text.toLowerCase().includes(q)))
+        .sort((a, b) => (b.t?.messages.at(-1)?.at ?? 0) - (a.t?.messages.at(-1)?.at ?? 0));
 
     return (
         <div className="sms">
@@ -543,10 +617,10 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                             <header className="page-header chat-room-main-pane">
                                 <div className="page-header-safe-area" />
                                 <div className="page-header-content">
-                                    <button className="page-back-btn" type="button" aria-label="返回" onClick={() => { openId = null; setActive(null); }}><ChevronLeft size={24} strokeWidth={1.5} /></button>
+                                    <button className="page-back-btn" type="button" aria-label="返回" onClick={() => { openId = null; setActive(null); setAltKey(null); }}><ChevronLeft size={24} strokeWidth={1.5} /></button>
                                     <span className="page-title">
-                                        <span className="chat-classic-avatar">{active.avatar ? <img src={active.avatar} alt="" /> : <Avatar c={active} size={56} />}</span>
-                                        <span className="chat-classic-name">{typing ? <>对方正在输入<span className="chat-typing-dots"><i /><i /><i /></span></> : active.name}</span>
+                                        <span className="chat-classic-avatar">{masked(thread) ? <span className="sms-avatar" style={{ width: 56, height: 56, fontSize: 24 }}>?</span> : active.avatar ? <img src={active.avatar} alt="" /> : <Avatar c={active} size={56} />}</span>
+                                        <span className="chat-classic-name">{typing ? <>对方正在输入<span className="chat-typing-dots"><i /><i /><i /></span></> : title(active, thread)}</span>
                                     </span>
                                     <span className="page-header-right"><button className="page-back-btn" type="button" aria-label="短信设置" onClick={() => setShowSettings(true)}><Brain size={21} strokeWidth={1.5} /></button></span>
                                 </div>
@@ -582,15 +656,17 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                                     </div>
                                                 </div>
                                             )}
-                                            {!next && m.me && !m.retracted && !thread.error && <p className="sms-note sms-sent">{m.readAt ? "已读" : "已送达"}</p>}
+                                            {!next && m.me && !m.retracted && !thread.error && <p className="sms-note sms-sent">{thread.blocked === "char" && !m.readAt ? "未送达（对方已拉黑这个号码）" : m.readAt ? "已读" : "已送达"}</p>}
                                         </div>
                                     );
                                 })}
-                                {thread?.error && !typing && <button className="sms-error" onClick={() => void requestReply(active)}>{thread.error}。点按重试</button>}
+                                {thread?.error && !typing && <button className="sms-error" onClick={() => reply(active, !thread.messages.at(-1)?.me)}>{thread.error}。点按重试</button>}
+                                {thread?.blocked && <p className="sms-note">{thread.blocked === "me" ? "你已拉黑这个号码" : "对方拉黑了这个号码，换个小号试试"}</p>}
                                 <div ref={bottom} />
                             </div>
                             <div className="chat-input-bar chat-room-main-pane flex flex-col">
-                                {thread?.anon && <div className="sms-note">匿名中 · <button type="button" className="sms-anon" onClick={reveal}>公开身份</button> · <button type="button" className="sms-anon" onClick={toggleAnon}>保密退出</button></div>}
+                                {masked(thread) && !thread?.blocked && <div className="sms-note">陌生号码 · <button type="button" className="sms-anon" onClick={accuse}>拆穿TA</button> · <button type="button" className="sms-anon" onClick={toggleBlock}>拉黑</button></div>}
+                                {thread?.anon && <div className="sms-note">匿名中 · <button type="button" className="sms-anon" onClick={reveal}>公开身份</button>{!thread.alt && <> · <button type="button" className="sms-anon" onClick={toggleAnon}>保密退出</button></>}</div>}
                                 {(quote || editing) && <button className="sms-note" onClick={() => { setQuote(null); if (editing) setDraft(""); setEditing(null); }}>{editing ? "正在编辑" : `引用：${quote}`} ✕</button>}
                                 {picked ? (
                                     <div className="sms-bar">
@@ -609,13 +685,13 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                                 <input className="chat-classic-subject" value={subject} onChange={e => setSubject(e.target.value)} placeholder="主题" aria-label="主题（潜台词）" />
                                                 <div className="chat-classic-line">
                                                     <textarea ref={input} rows={1} className="chat-input-textarea" value={draft} placeholder="iMessage 信息"
-                                                        onChange={e => { setDraft(e.target.value); if (active && !editing) drafts.set(active.id, e.target.value); }}
+                                                        onChange={e => { setDraft(e.target.value); if (active && !editing) drafts.set(key, e.target.value); }}
                                                         onFocus={() => setPanel(null)}
                                                         onKeyDown={e => { if (shouldSendChatInputOnEnter(e, enterToSend)) { e.preventDefault(); send(); } }}
                                                         enterKeyHint={enterToSend ? "send" : "enter"} />
                                                     <div className="chat-input-actions">
                                                         {busy && !draft.trim()
-                                                            ? <button type="button" className="ui-bare-btn chat-classic-send" aria-label="停止本轮生成" onClick={() => active && stopReply(active.id)}><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><rect width="14" height="14" rx="3" /></svg></button>
+                                                            ? <button type="button" className="ui-bare-btn chat-classic-send" aria-label="停止本轮生成" onClick={() => stopReply(key)}><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><rect width="14" height="14" rx="3" /></svg></button>
                                                             : <button type="button" className="ui-bare-btn chat-classic-send" aria-label="发送" disabled={!draft.trim()} onClick={send}><ArrowUp size={20} strokeWidth={2.6} /></button>}
                                                         <button type="button" className="ui-bare-btn" aria-label="让对方回复" title="让对方回复" disabled={busy} onClick={trigger}>
                                                             <svg width="23" height="23" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -630,7 +706,9 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                             <div className="chat-classic-shade" onClick={() => setPanel(null)} />
                                             <div className="cc-vmenu">
                                                 {([
-                                                    [thread?.anon ? "结束匿名" : "匿名发送", <VenetianMask key="a" />, toggleAnon],
+                                                    ...(thread?.alt ? [] : [[thread?.anon ? "结束匿名" : "匿名发送", <VenetianMask key="a" />, toggleAnon] as const]),
+                                                    ["开小号", <SquarePen key="n" />, openAlt],
+                                                    ...(thread?.alt?.by === "me" ? [] : [[thread?.blocked === "me" ? "解除拉黑" : "拉黑号码", <Ban key="k" />, toggleBlock] as const]),
                                                     ["照片", <ImageIcon key="i" />, () => { setPanel(null); photo.current?.click(); }],
                                                     ["相机", <Camera key="c" />, () => { setPanel(null); camera.current?.click(); }],
                                                     ["表情", <Smile key="s" />, () => setPanel("emoji")],
@@ -678,7 +756,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                     {retryTargetId && <RetryNoteDialog onCancel={() => setRetryTargetId(null)} onConfirm={reason => { setRetryTargetId(null); retryFrom(retryTargetId, reason); }} />}
                     {forwarding && <ForwardSheet onPick={forwardTo} onClose={() => setForwarding(null)} />}
                     {showSettings && (
-                        <SmsSettingsPage characterId={active.id} name={active.name} settings={settingsOf(thread)}
+                        <SmsSettingsPage characterId={active.id} name={title(active, thread)} settings={settingsOf(store[active.id])}
                             onChange={change => patch(active.id, t => ({ ...t, settings: { ...t.settings, ...change } }))}
                             onSummarize={() => summarizeNow(active)} onClose={() => setShowSettings(false)} />
                     )}
@@ -708,16 +786,16 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                     <div className="sms-scroll">
                         <h1>{tab === "msg" ? "信息" : "联系人"}</h1>
                         {query !== null && <input autoFocus className="sms-search" placeholder="搜索" value={query} onChange={e => setQuery(e.target.value)} />}
-                        {list.map(c => {
-                            const t = store[c.id], last = t?.messages.at(-1);
-                            const on = selected?.includes(c.id);
+                        {list.map(({ c, k, t }) => {
+                            const last = t?.messages.at(-1);
+                            const on = selected?.includes(k);
                             return (
-                                <button key={c.id} className="sms-row" onClick={() => selected ? setSelected(on ? selected.filter(x => x !== c.id) : [...selected, c.id]) : open(c)}>
+                                <button key={k} className="sms-row" onClick={() => selected ? setSelected(on ? selected.filter(x => x !== k) : [...selected, k]) : open(c, k)}>
                                     {selected ? <i className={`sms-check${on ? " on" : ""}`}>{on && <Check size={14} />}</i> : <i className={`sms-dot${t?.unread ? " on" : ""}`} />}
-                                    <Avatar c={c} size={48} />
+                                    {masked(t) ? <span className="sms-avatar" style={{ width: 48, height: 48, fontSize: 20 }}>?</span> : <Avatar c={c} size={48} />}
                                     <span className="sms-text">
-                                        <span><b>{c.name}</b>{last && <time>{day(last.at) === "今天" ? clock(last.at) : day(last.at)}</time>}</span>
-                                        <em>{pending.has(c.id) ? "正在输入…" : drafts.get(c.id)?.trim() ? `[草稿] ${drafts.get(c.id)}` : last?.text ?? "发送第一条信息"}</em>
+                                        <span><b>{title(c, t)}</b>{last && <time>{day(last.at) === "今天" ? clock(last.at) : day(last.at)}</time>}</span>
+                                        <em>{pending.has(k) ? "正在输入…" : drafts.get(k)?.trim() ? `[草稿] ${drafts.get(k)}` : last?.text ?? "发送第一条信息"}</em>
                                     </span>
                                 </button>
                             );

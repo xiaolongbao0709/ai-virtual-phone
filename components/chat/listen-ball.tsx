@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 const SIZE = 60;
 const POS_KEY = "listen-ball-pos";
@@ -14,6 +14,10 @@ const css = `
 .lb-spin{animation:lb-spin 8s linear infinite}
 .lb-avatar{position:absolute;right:-3px;bottom:-3px;width:26px;height:26px;border-radius:50%;object-fit:cover;border:2px solid #fff;background:#f0a6b8;color:#2b2231;display:grid;place-items:center;font-size:12px}
 .lb-card{position:absolute;width:min(264px,calc(100% - 24px));pointer-events:auto;padding:14px;border-radius:20px;background:rgba(43,34,49,.96);color:#f8eff3;font-size:12px;box-shadow:0 12px 32px rgba(38,24,44,.4)}
+.lb-head{display:flex;align-items:center;justify-content:space-between;margin:-8px -6px 6px}
+.lb-grip{flex:1;height:30px;display:grid;place-items:center;cursor:grab;touch-action:none}
+.lb-grip::after{content:"";width:36px;height:4px;border-radius:9px;background:rgba(248,239,243,.35)}
+.lb-tool{min-width:36px;height:30px;font-size:12px;opacity:.7}
 .lb-note{position:absolute;max-width:65%;padding:6px 10px;border-radius:12px;background:rgba(43,34,49,.94);color:#f8eff3;font-size:12px}
 @keyframes lb-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.lb-spin{animation:none}.lb-ball{transition:none}}
@@ -32,9 +36,44 @@ type Props = {
     spinning: boolean; progress: number; notice: string;
     open: boolean; onOpenChange: (open: boolean) => void;
     children: ReactNode;
+    mini: ReactNode; // 缩小后的内容
 };
 
-export function ListenBall({ name, avatar, cover, spinning, progress, notice, open, onOpenChange, children }: Props) {
+export function ListenBall({ name, avatar, cover, spinning, progress, notice, open, onOpenChange, children, mini }: Props) {
+    const card = useRef<HTMLDivElement>(null);
+    const grab = useRef<{ dx: number; dy: number } | null>(null);
+    const [small, setSmall] = useState(() => localStorage.getItem("listen-card-small") === "1");
+    const [spot, setSpot] = useState<{ x: number; y: number } | null>(() => {
+        try {
+            const p = JSON.parse(localStorage.getItem("listen-card-pos") || "null");
+            return Number.isFinite(p?.x) && Number.isFinite(p?.y) ? p : null;
+        } catch { return null; }
+    });
+    // 卡片不能拖出屏幕
+    const clamp = (x: number, y: number) => ({
+        x: Math.max(0, Math.min(x, (layer.current?.clientWidth ?? 0) - (card.current?.offsetWidth ?? 0))),
+        y: Math.max(0, Math.min(y, (layer.current?.clientHeight ?? 0) - (card.current?.offsetHeight ?? 0))),
+    });
+    // 打开或展开后高度变了，超出屏幕就挪回来
+    useLayoutEffect(() => {
+        if (!open || !spot) return;
+        const p = clamp(spot.x, spot.y);
+        if (p.x !== spot.x || p.y !== spot.y) setSpot(p);
+    });
+    const cardDown = (e: React.PointerEvent<HTMLDivElement>) => {
+        const el = card.current;
+        if (!el) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        grab.current = { dx: e.clientX - el.offsetLeft, dy: e.clientY - el.offsetTop };
+    };
+    const cardMove = (e: React.PointerEvent) => {
+        if (grab.current) setSpot(clamp(e.clientX - grab.current.dx, e.clientY - grab.current.dy));
+    };
+    const cardUp = () => {
+        if (grab.current && spot) localStorage.setItem("listen-card-pos", JSON.stringify(spot));
+        grab.current = null;
+    };
+    const resize = () => { localStorage.setItem("listen-card-small", small ? "0" : "1"); setSmall(!small); };
     const layer = useRef<HTMLDivElement>(null);
     const [pos, setPos] = useState(loadPos);
     const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
@@ -103,7 +142,14 @@ export function ListenBall({ name, avatar, cover, spinning, progress, notice, op
                 {avatar ? <img src={avatar} alt="" draggable={false} className="lb-avatar" />
                     : <span className="lb-avatar">{name.slice(0, 1)}</span>}
             </button>
-            {open && <div className="lb-card" style={{ ...edge, ...cardPlace }}>{children}</div>}
+            {open && <div ref={card} className="lb-card" style={{ ...(spot ? { left: spot.x, top: spot.y } : { ...edge, ...cardPlace }), ...(small ? { width: 210 } : {}) }}>
+                <div className="lb-head">
+                    <button type="button" className="lb-tool" onClick={resize}>{small ? "展开" : "缩小"}</button>
+                    <div className="lb-grip" aria-label="拖动卡片" onPointerDown={cardDown} onPointerMove={cardMove} onPointerUp={cardUp} onPointerCancel={cardUp} />
+                    <button type="button" className="lb-tool" onClick={() => onOpenChange(false)}>收起</button>
+                </div>
+                {small ? mini : children}
+            </div>}
             {!open && !drag && noteShown && <div className="lb-note" style={{ [pos.side]: SIZE + 14, top: `calc(${top} + 16px)` }}>{noteShown}</div>}
         </div>
     );
