@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { loadCharacters } from "@/lib/character-storage";
 import { describeMedia } from "@/lib/album-describe";
+import { toGrayscale } from "@/lib/grayscale";
 import { addAlbumItem, loadAlbum, removeAlbumItem, setAlbumNote, type AlbumItem } from "@/lib/character-album";
 
-export function CharacterAlbum({ photos, onClose }: { photos: { id: string; blob: Blob; url?: string }[]; onClose: () => void }) {
+export function CharacterAlbum({ photos, onClose }: { photos: { id: string; blob: Blob; url?: string; tags: string[] }[]; onClose: () => void }) {
     const [roles] = useState(() => loadCharacters());
     const [roleId, setRoleId] = useState(() => roles[0]?.id || "");
     const [items, setItems] = useState<AlbumItem[]>([]);
@@ -13,6 +14,7 @@ export function CharacterAlbum({ photos, onClose }: { photos: { id: string; blob
     const [interval, setFrameInterval] = useState(1);
     const [openId, setOpenId] = useState("");
     const [picking, setPicking] = useState(false);
+    const [confirmId, setConfirmId] = useState("");
     const mine = items.filter(i => i.characterId === roleId);
     const current = mine.find(i => i.id === openId);
 
@@ -62,8 +64,8 @@ export function CharacterAlbum({ photos, onClose }: { photos: { id: string; blob
                 {picking && (
                     <div className="grid max-h-48 grid-cols-6 gap-1 overflow-y-auto rounded-lg bg-white/5 p-1">
                         {photos.map(p => (
-                            <button key={p.id} type="button" className={tile} onClick={() => void add("照片", p.blob)}>
-                                <img src={p.url || ""} alt="添加这张照片" className="h-full w-full object-cover" />
+                            <button key={p.id} type="button" className={tile} onClick={() => void (p.tags.includes("黑白") ? toGrayscale(p.blob) : Promise.resolve(p.blob)).then(blob => add("照片", blob)).catch(() => setMessage("添加失败"))}>
+                                <img src={p.url || ""} alt="添加这张照片" className={`h-full w-full object-cover ${p.tags.includes("黑白") ? "grayscale" : ""}`} />
                             </button>
                         ))}
                     </div>
@@ -71,7 +73,7 @@ export function CharacterAlbum({ photos, onClose }: { photos: { id: string; blob
                 {!mine.length && <p className="py-8 text-center opacity-50">这个角色还没有内容</p>}
                 <div className="grid grid-cols-5 gap-2">
                     {mine.map(item => (
-                        <button key={item.id} type="button" className="min-w-0" onClick={() => { setOpenId(item.id); setMessage(""); }}>
+                        <button key={item.id} type="button" className="min-w-0" onClick={() => { setOpenId(item.id); setMessage(""); setConfirmId(""); }}>
                             <span className={`${tile} flex items-center justify-center text-xl`}>
                                 {item.type === "image" && <img src={item.url} alt="" className="h-full w-full object-cover" />}
                                 {item.type === "video" && <><video src={item.url} muted playsInline preload="metadata" className="h-full w-full object-cover" /><span className="absolute">▶</span></>}
@@ -107,7 +109,7 @@ export function CharacterAlbum({ photos, onClose }: { photos: { id: string; blob
                                 const note = window.prompt("内容描述", current.note || "");
                                 if (note !== null) void setAlbumNote(current, note).then(refresh);
                             }}>改描述</button>
-                            <button type="button" className={`${action} text-red-400`} onClick={() => { setOpenId(""); void removeAlbumItem(current.id).then(refresh); }}>移除</button>
+                            <button type="button" className={`${action} text-red-400`} onClick={() => { if (confirmId !== current.id) return setConfirmId(current.id); setOpenId(""); void removeAlbumItem(current.id).then(refresh); }}>{confirmId === current.id ? "确认移除" : "移除"}</button>
                         </div>
                     </div>
                 </div>

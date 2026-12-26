@@ -5,6 +5,7 @@ import { Camera, Check, ChevronDown, ChevronLeft, Clock, Grid3x3, Heart, Images,
 import { hydrateKvDb } from "@/lib/kv-db";
 import { loadCharacters } from "@/lib/character-storage";
 import { CharacterAlbum } from "./character-album";
+import { toGrayscale } from "@/lib/grayscale";
 import type { Character } from "@/lib/character-types";
 import { generateImageFromConfiguredApi, hasCharacterReferenceImage } from "@/lib/image-generation-service";
 
@@ -122,6 +123,11 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
     }
 
     const tags = [...new Set(photos.flatMap(p => p.tags))];
+    // 关键词就是相簿；「黑白」是滤镜标记，不算相簿
+    const albums = tags.filter(t => t !== "黑白").map(name => {
+        const list = photos.filter(p => p.tags.includes(name)).sort((a, b) => a[sort] - b[sort]);
+        return { name, count: list.length, cover: list[list.length - 1] };
+    });
     const shown = photos.filter(p =>
         (filter === "all" || filter === "mine" || (filter === "fav" && p.fav) || (filter === "edited" && p.edited) || (filter === "loose" && !p.tags.length) || (filter === "rated" && p.rating) || (filter === "ai" && p.prompt))
         && (!tag || p.tags.includes(tag))
@@ -146,6 +152,20 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
         list.forEach(p => put({ ...p, tags: [...new Set([...p.tags, t])] }));
         setKeyword("");
     }
+    async function saveGray(p: Photo) {
+        try {
+            const blob = await toGrayscale(p.blob);
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `photo-${p.shot}.${blob.type.split("/")[1]}`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        } catch {
+            setTip("保存失败");
+            setViewId("");
+        }
+    }
     const chosen = photos.filter(p => picked?.includes(p.id));
 
     function back() {
@@ -153,6 +173,7 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
         if (viewId) { setConfirmDel(""); return setViewId(""); }
         if (picked) { setConfirmDel(""); return setPicked(null); }
         if (menu) return setMenu("");
+        if (tag) { setTag(""); return setTab("sets"); }
         onClose();
     }
 
@@ -173,6 +194,14 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
 
             <div className="ph-scroll">
                 {tip && <p role="status" style={{ textAlign: "center" }}>{tip}</p>}
+                {tab === "lib" && tag && <button type="button" className="pill glass" style={{ margin: "0 0 10px 16px" }} aria-label="退出相簿" onClick={() => setTag("")}>相簿：{tag} ×</button>}
+                {tab === "sets" && albums.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 10, padding: "0 16px 12px" }}>
+                    {albums.map(a => <button type="button" key={a.name} style={{ minWidth: 0, padding: 0, textAlign: "left" }} onClick={() => { setTag(a.name); setFilter("all"); setQuery(null); setTab("lib"); }}>
+                        <span style={{ display: "block", aspectRatio: "1", overflow: "hidden", borderRadius: 14 }}><img src={a.cover.url} alt="" style={gray(a.cover)} /></span>
+                        <b style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 13 }}>{a.name}</b>
+                        <small style={{ opacity: 0.55 }}>{a.count}</small>
+                    </button>)}
+                </div>}
                 {!shown.length && <p style={{ textAlign: "center", opacity: 0.5, marginTop: 80 }}>{filter === "shared" ? "还没有别人分享的照片" : photos.length ? "没有符合条件的照片" : "点右上角 + 导入照片"}</p>}
                 {tab === "lib" ? (
                     <div className="ph-grid">{shown.map(p => <button type="button" key={p.id} aria-label={picked ? "选择照片" : "查看照片"} aria-pressed={picked?.includes(p.id)} style={{ position: "relative" }} onClick={() => picked ? setPicked(picked.includes(p.id) ? picked.filter(x => x !== p.id) : [...picked, p.id]) : setViewId(p.id)}><img src={p.url} alt="" style={{ ...gray(p), opacity: picked?.includes(p.id) ? 0.6 : 1 }} />{picked?.includes(p.id) && <Check size={18} style={{ position: "absolute", right: 4, bottom: 4, background: "#007aff", color: "#fff", borderRadius: 99 }} />}</button>)}</div>
@@ -241,9 +270,9 @@ export function PhotoApp({ onClose }: { onClose: () => void }) {
                     </div>}
                     <div className="ph-bottom" style={{ justifyContent: "center", gap: 8 }}>
                         <button type="button" className="pill glass" aria-label="收藏" onClick={() => put({ ...view, fav: !view.fav })}><Heart size={20} fill={view.fav ? "currentColor" : "none"} /></button>
-                        <button type="button" className="pill glass" onClick={() => put({ ...view, edited: true, tags: view.tags.includes("黑白") ? view.tags.filter(t => t !== "黑白") : [...view.tags, "黑白"] })}>黑白</button>
+                        <button type="button" className="pill glass" onClick={() => put({ ...view, edited: !view.tags.includes("黑白"), tags: view.tags.includes("黑白") ? view.tags.filter(t => t !== "黑白") : [...view.tags, "黑白"] })}>黑白</button>
                         <button type="button" className="pill glass" aria-label="评分" onClick={() => put({ ...view, rating: ((view.rating || 0) + 1) % 6 })}><Star size={18} />{view.rating || ""}</button>
-                        <a className="pill glass" aria-label="保存到本机" href={view.url} download={`photo-${view.shot}.${view.blob.type.split("/")[1] || "jpg"}`}><Download size={20} /></a>
+                        <a className="pill glass" aria-label="保存到本机" href={view.url} download={`photo-${view.shot}.${view.blob.type.split("/")[1] || "jpg"}`} onClick={e => { if (!view.tags.includes("黑白")) return; e.preventDefault(); void saveGray(view); }}><Download size={20} /></a>
                         <button type="button" className="pill glass" aria-label="删除" onClick={() => { if (confirmDel !== view.id) return setConfirmDel(view.id); const next = shown[index + 1] || shown[index - 1]; remove([view.id]); setViewId(next?.id || ""); }}>{confirmDel === view.id ? "确认删除" : <Trash2 size={20} />}</button>
                     </div>
                 </div>
