@@ -74,6 +74,7 @@ jobs:
           STEP="写入版本号"
           VERSION=$(grep -m1 -oE 'version: "[^"]+"' "$REPO/lib/changelog.ts" | cut -d'"' -f2)
           sed -i -E "s/versionCode [0-9]+/versionCode $GITHUB_RUN_NUMBER/; s/versionName \"[^\"]*\"/versionName \"$VERSION\"/" android/app/build.gradle
+          bash "$REPO/android-lock/apply.sh"
           STEP="编译 APK"
           cd android && ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@v6
