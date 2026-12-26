@@ -29,9 +29,8 @@
 @keyframes ios-pop{from{opacity:0;transform:scale(.85)}}
 @media (prefers-reduced-motion:reduce){.ios-menu,.ios-tapbacks{animation:none}}
 
-/* 有回应或贴纸时不裁剪角标，并留出上方空间 */
+/* 有回应或贴纸时不裁剪角标 */
 [data-msg-id]:has(>.ios-reaction-badge),[data-msg-id]:has(>.ios-attached-sticker){position:relative!important;overflow:visible!important;contain:none!important}
-[data-msg-id]:has(>.ios-reaction-badge){margin-top:14px!important}
 .ios-menu-icon{opacity:.9}
 
 /* 夜间模式：长按面板用浅色文字 */

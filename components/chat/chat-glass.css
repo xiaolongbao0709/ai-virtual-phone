@@ -157,14 +157,16 @@
 .chat-classic.chat-glass .chat-location-label::after { content: ""; position: absolute; right: 14px; top: 50%; width: 9px; height: 14px; transform: translateY(-50%); background: var(--cg-muted); -webkit-mask: var(--cg-disclose) center / contain no-repeat; mask: var(--cg-disclose) center / contain no-repeat; }
 
 /* ── 回应角标、长按菜单 ── */
-.chat-classic.chat-glass .chat-msg-wrapper:has(.ios-reaction-badge) { margin-top: 20px; contain: none; content-visibility: visible; }
-.chat-glass [data-msg-id] > .ios-reaction-badge { top: -31px; right: auto; left: auto; min-width: 34px; height: 34px; padding: 0 6px; border: .5px solid rgba(128,128,128,.16); border-radius: 999px; background: var(--cg-badge); --cg-badge: var(--cg-blue); }
-.chat-glass [data-msg-id] > .ios-reaction-badge[data-role="user"] { left: -21px; --cg-badge: var(--cc-them); }
-.chat-glass [data-msg-id] > .ios-reaction-badge[data-role="assistant"] { right: -21px; }
-.chat-glass [data-msg-id] > .ios-reaction-badge::before, .chat-glass [data-msg-id] > .ios-reaction-badge::after { content: ""; position: absolute; border-radius: 50%; background: var(--cg-badge); width: 8px; height: 8px; bottom: -4px; left: 5px; }
-.chat-glass [data-msg-id] > .ios-reaction-badge::after { width: 5px; height: 5px; bottom: -10px; left: 0; }
-.chat-glass [data-msg-id] > .ios-reaction-badge[data-role="user"]::before { left: auto; right: 5px; }
-.chat-glass [data-msg-id] > .ios-reaction-badge[data-role="user"]::after { left: auto; right: 0; }
+/* 回应角标只叠在气泡角上，不撑开消息间距 */
+.chat-classic.chat-glass .chat-msg-wrapper:has(.ios-reaction-badge) { contain: none; content-visibility: visible; }
+.chat-glass [data-msg-id] > .ios-reaction-badge { top: -13px; right: auto; left: auto; min-width: 22px; height: 22px; padding: 0 3px; font-size: 12px; border: .5px solid rgba(128,128,128,.16); border-radius: 999px; background: var(--cg-badge); --cg-badge: var(--cg-blue); }
+.chat-glass [data-msg-id] > .ios-reaction-badge[data-role="user"] { left: -11px; --cg-badge: var(--cc-them); }
+.chat-glass [data-msg-id] > .ios-reaction-badge[data-role="assistant"] { right: -11px; }
+/* 小尾巴朝外：对方气泡的朝右，我方气泡的朝左 */
+.chat-glass [data-msg-id] > .ios-reaction-badge::before, .chat-glass [data-msg-id] > .ios-reaction-badge::after { content: ""; position: absolute; border-radius: 50%; background: var(--cg-badge); width: 6px; height: 6px; bottom: -2px; right: 2px; }
+.chat-glass [data-msg-id] > .ios-reaction-badge::after { width: 3px; height: 3px; bottom: -5px; right: -1px; }
+.chat-glass [data-msg-id] > .ios-reaction-badge[data-role="user"]::before { right: auto; left: 2px; }
+.chat-glass [data-msg-id] > .ios-reaction-badge[data-role="user"]::after { right: auto; left: -1px; }
 .chat-glass .ios-menu, .chat-glass .ios-tapbacks { background: var(--cg-menu); border: .5px solid rgba(90,90,100,.2); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); box-shadow: inset 0 1px 1px rgba(255,255,255,.3), 0 8px 28px rgba(0,0,0,.14); }
 .chat-glass .ios-menu:not(.ios-menu-wide) { border-radius: 23px; }
 
