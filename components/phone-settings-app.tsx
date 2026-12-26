@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, createContext, type CSSProperties, type ReactNode } from "react";
-import { Activity, Check, ChevronRight, Clock, Database, FileText, Fingerprint, Globe, HardDrive, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, LogOut, MessageSquare, Mic, SlidersHorizontal, UserCircle, Wrench, X, CloudUpload } from "lucide-react";
+import { Activity, Check, ChevronRight, Clock, Database, FileText, Fingerprint, Globe, HardDrive, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, Lock, LogOut, MessageSquare, Mic, SlidersHorizontal, UserCircle, Wrench, X, CloudUpload } from "lucide-react";
 import { ConfirmDialog } from "./ui/modal";
 import { useAccount } from "@/lib/account-context";
 import { isSelfHostedModeEnabled } from "@/lib/self-hosting";
@@ -21,11 +21,14 @@ import { CloudServicesPage } from "./settings/cloud-services-setup";
 import { ToolboxSettings } from "./settings/toolbox-settings";
 import { ModerationCenter } from "./settings/moderation-center";
 import { AgentComputerSettings } from "./settings/agent-computer-settings";
+import { AppLockSettings } from "./settings/app-lock-settings";
+import { isNativeApk } from "@/lib/app-lock";
 import { fetchIsAdmin } from "@/lib/moderation-client";
 import { PageShell } from "./ui/page-shell";
 import { CardGrid, FeaturedCard, type CardItem, type FeaturedCardItem } from "./ui/card-grid";
 import { GlassIcon } from "./ui/glass-icon";
 import { Toggle } from "./ui/form";
+import { MenuGroup } from "./ui/menu-group";
 import { loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
 import { loadKeepAlive, saveKeepAlive } from "@/lib/weixin-storage";
 import { BINDING_ACCENTS, CONTENT_APP_ACCENTS } from "@/lib/ui-accent-colors";
@@ -57,6 +60,7 @@ type SubPage =
     | "toolbox"
     | "agentComputer"
     | "moderation"
+    | "appLock"
     | "about";
 
 const SETTINGS_MENU = [
@@ -182,6 +186,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
             ? ""
             : currentPage === "moderation"
                 ? "管理中心"
+                : currentPage === "appLock"
+                    ? "应用锁机"
                 : SETTINGS_MENU.find(m => m.id === currentPage)?.label || "设置";
     const title = subpageTitle || defaultTitle;
 
@@ -324,6 +330,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                 return <AgentComputerSettings onNotice={onNotice} />;
             case "moderation":
                 return <ModerationCenter onNotice={onNotice} />;
+            case "appLock":
+                return <AppLockSettings onNotice={onNotice} />;
             case "identity":
                 return <UserIdentitySettings />;
             case "about":
@@ -451,6 +459,14 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                 <Toggle checked={keepAlive} onChange={handleKeepAliveChange} className="settings-toggle-control" />
                             </div>
                         </div>
+                        {isNativeApk() && (
+                            <div>
+                                <h3 className="settings-menu-section-title">Phone</h3>
+                                <div className="mt-[10px]">
+                                    <MenuGroup items={[{ icon: Lock, label: "应用锁机", desc: "锁住指定的手机应用", onClick: () => setCurrentPage("appLock") }]} />
+                                </div>
+                            </div>
+                        )}
                         {isAdmin ? (
                             <div className="settings-moderation-section">
                                 <h3 className="settings-menu-section-title">Moderation</h3>

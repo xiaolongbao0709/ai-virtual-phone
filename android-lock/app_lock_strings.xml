@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_lock_description">锁定期间，打开名单里的应用会自动回到桌面。只读取当前应用的包名，不读取屏幕内容。随时可以在这里关闭。</string>
+</resources>
