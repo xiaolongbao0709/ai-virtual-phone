@@ -5,12 +5,27 @@
 //    绕过 opencode.ai 未开放浏览器 CORS 的问题。
 
 import type { LlmRequestPayload } from "./llm-provider-adapter";
+import { attachCallAudio } from "./call-audio";
 
 export type FetchLlmPayloadOptions = {
     signal?: AbortSignal;
 };
 
-export function fetchLlmPayload(
+export async function fetchLlmPayload(
+    payload: LlmRequestPayload,
+    options: FetchLlmPayloadOptions = {},
+): Promise<Response> {
+    const withAudio = typeof window === "undefined" ? null : attachCallAudio(payload);
+    if (!withAudio) return sendPayload(payload, options);
+    const response = await sendPayload(withAudio, options);
+    if (![400, 404, 415, 422].includes(response.status)) return response;
+    const fallback = await sendPayload(payload, options);
+    // 纯文字能成功，才说明问题出在音频上
+    if (fallback.ok) window.alert("当前聊天模型不能听语音，这次已改发文字。请切换到支持音频输入的模型。");
+    return fallback;
+}
+
+function sendPayload(
     payload: LlmRequestPayload,
     options: FetchLlmPayloadOptions = {},
 ): Promise<Response> {

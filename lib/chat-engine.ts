@@ -1,5 +1,10 @@
 // lib/chat-engine.ts
 
+import { placesPrompt } from "./chat-places";
+import { appendRetryNote } from "./retry-note";
+import { getScreenShare, screenShareNote } from "./screen-share";
+import { expandSocialLinks } from "./chat-link";
+import { applySulk, sulkDelay } from "./sulk";
 import { createSseJsonParser } from "./sse-json";
 import { maybeAppendShortcutCapability } from "./offline-shortcut-capability";
 import { loadCharacters } from "./character-storage";
@@ -36,6 +41,10 @@ import {
 } from "./settings-storage";
 import { assemblePromptPayload, applyOutputRegex, type LLMMessage, type LLMContentPart } from "./llm-prompt-assembler";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
+import { prepareAvatarPick } from "./chat-avatar-pick";
+import { describeUserImages, resolveVisionConfig } from "./chat-vision";
+import { appendChatBackgroundContext } from "./chat-background-vision";
+import { BLOCK_HINT, getBlockState } from "./chat-block";
 import { getStatusRegionConfig, resolveStatusRegionSection, resolveStatusRegionExampleLine, resolveStatusRegionComposition, resolveStatusRegionFullExample } from "./chat-status-region";
 import {
     buildProviderDebugMessages,
@@ -66,6 +75,9 @@ import { formatToolsForPrompt, formatToolSchema } from "./tool-prompt";
 import { parseToolCalls, parseToolFetches, executeToolCalls, formatToolResults } from "./tool-executor";
 import type { ToolCall, ToolResult } from "./tool-executor";
 import { getCustomStickerNames, getCustomStickerExample } from "./custom-sticker-storage";
+import { albumPrompt } from "./character-album";
+import { chatShotPrompt } from "./chat-shot-prompt";
+import { listeningPrompt } from "./listen-together";
 import { formatCustomAppChatDirectivesForPrompt } from "./custom-app-chat-directives";
 import { loadAllTracks } from "./music-storage";
 import { getActiveAppTags } from "./content-tag-utils";
@@ -362,6 +374,7 @@ type ChatPromptBuildOptions = {
     activateAllWorldBooks?: boolean;
     toolsAllowed?: boolean;
     forceEnableTools?: boolean;
+    toolGuard?: import("./tool-executor").ToolExecutionContext["guard"];
 };
 
 function matchesPromptProfileRef(prompt: { identifier: string; name?: string }, refs: Set<string>): boolean {
@@ -1881,6 +1894,9 @@ export async function buildChatPromptMessages(
     const promptTimestampOptions = getPromptTimestampOptionsForTimeContext(promptTimeContext);
     const memConfig = loadMemoryConfig();
     const isOfflineMode = options?.appTags?.includes("offline") === true;
+    if (resolvedAppId === "chat" && !isOfflineMode && getBlockState(session.id).blocked) {
+        throw new ChatEngineError("已拉黑，无法在聊天里发消息，请用短信联系。");
+    }
     const effectiveAppTags = mergeAppTags(options?.appTags, promptProfile?.appTags, resolvedAppId);
     const toolsAllowed = options?.toolsAllowed !== false && !isOfflineMode;
     const enabledTools = toolsAllowed ? getEnabledTools(resolvedAppId) : [];
@@ -1898,6 +1914,15 @@ export async function buildChatPromptMessages(
         truncatedHistory.map(msg => ({ ...msg })),
         session.visionImagePromptLimit,
     );
+
+    const visionConfig = resolveVisionConfig();
+    const linkVision = visionConfig ?? (config.enableImageRecognition ? config : null);
+    await expandSocialLinks(promptHistory, linkVision ? messages => sendLLMRequest(linkVision, null, messages, []) : null,
+        visionConfig ? [config, visionConfig] : [config]);
+    if (visionConfig) {
+        await describeUserImages(promptHistory, resolveCompressedImageDataUrl,
+            messages => sendLLMRequest(visionConfig, null, messages, []));
+    }
 
     if (config.enableImageRecognition) {
         for (const msg of promptHistory) {
@@ -1993,6 +2018,18 @@ export async function buildChatPromptMessages(
             content: "本次自定义 APP AI 任务只输出严格 JSON。不要输出 Markdown 代码块、解释文字或聊天富媒体指令。",
         });
     }
+    if (!session.isGroup && (options?.appId ?? "chat") === "chat") applySulk(character.id, promptHistory, llmMessages);
+    const album = promptProfile?.output ? "" : albumPrompt(character.id);
+    if (album) llmMessages.push({ role: "system", content: album });
+    const listening = promptProfile?.output ? "" : listeningPrompt(character.id);
+    if (listening) llmMessages.push({ role: "system", content: listening });
+    if (!promptProfile?.output && !session.isGroup && (options?.appId ?? "chat") === "chat") {
+        llmMessages.push({ role: "system", content: chatShotPrompt(character.id) });
+    }
+    if (!promptProfile?.output && !session.isGroup) {
+        const places = await placesPrompt(session.id, loadChatAppSettings().timeAware);
+        if (places) llmMessages.push({ role: "system", content: places });
+    }
     appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled };
@@ -2047,7 +2084,7 @@ export type OfflineChatCompletionResult = ParsedOfflineResponse & {
 export async function generateOfflineChatCompletion(
     session: ChatSession,
     history: ChatMessage[],
-    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void },
+    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void; retryNote?: string },
 ): Promise<OfflineChatCompletionResult> {
     const { llmMessages, character, config, preset, regexes, userIdentity } = await buildChatPromptMessages(
         session,
@@ -2057,6 +2094,7 @@ export async function generateOfflineChatCompletion(
             excludeOfflineSessionId: session.id,
         },
     );
+    appendRetryNote(llmMessages, options?.retryNote);
     const summaryTag = preset?.story_summary_tag?.trim() || "summary";
     const thinkingTag = preset?.thinking_tag?.trim() || "thinking";
     const offlineTagEnabled = preset?.offline_thinking_enabled === true;
@@ -2293,6 +2331,7 @@ async function generateNativeChatCompletion(
                     ? result.toolCalls[0]
                     : undefined;
                 realResults = await executeToolCalls(textCalls, {
+                    guard: options?.toolGuard,
                     appId: options?.appId ?? "chat",
                     sessionId: session.id,
                     characterId: session.contactId,
@@ -2525,7 +2564,7 @@ async function registerShortcutContinuation(
 export async function generateChatCompletion(
     session: ChatSession,
     history: ChatMessage[],
-    options?: ChatPromptBuildOptions & { signal?: AbortSignal },
+    options?: ChatPromptBuildOptions & { signal?: AbortSignal; retryNote?: string },
     callbacks?: ChatCompletionCallbacks,
 ): Promise<ChatCompletionResult> {
     // 发送兜底（离线推送）：生成期间在服务端挂一张带心跳租约的保险单，
@@ -2556,12 +2595,19 @@ export async function generateChatCompletion(
 async function generateChatCompletionCore(
     session: ChatSession,
     history: ChatMessage[],
-    options: (ChatPromptBuildOptions & { signal?: AbortSignal }) | undefined,
+    options: (ChatPromptBuildOptions & { signal?: AbortSignal; retryNote?: string }) | undefined,
     callbacks: ChatCompletionCallbacks | undefined,
     bailoutRef: ReplyBailoutRef,
 ): Promise<ChatCompletionResult> {
     const { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled } = await buildChatPromptMessages(session, history, options);
+    // 用 user 身份放在末尾：有些接口会把末尾的 system 挪走，导致回空或忽略
+    appendRetryNote(llmMessages, options?.retryNote, "user");
+    if (getScreenShare() === session.id) appendRetryNote(llmMessages, screenShareNote(), "user");
+    if (!session.isGroup && (options?.appId ?? "chat") === "chat") await sulkDelay(character.id, options?.signal);
     const requestAppTags = mergeAppTags(options?.appTags, options?.promptProfile?.appTags, options?.appId ?? "chat");
+    const avatarPickHint = !session.isGroup && (options?.appId ?? "chat") === "chat" && (config.enableImageRecognition || resolveVisionConfig())
+        ? prepareAvatarPick(session.contactId, history)
+        : null;
 
     // 追问有自己的排期时兜底（followup:key），这里只为普通回复生成挂单。
     // 不 await：挂单失败或慢都不拖累本地生成；生成先结束则通过 closed 标记补撤销。
@@ -2606,6 +2652,32 @@ async function generateChatCompletionCore(
             else bailoutRef.current = handle;
         }).catch(() => undefined);
     }
+
+    // 同样放在兜底快照之后，避免背景图撑大上传体积
+    if ((options?.appId ?? "chat") === "chat") {
+        const visionConfig = resolveVisionConfig();
+        await appendChatBackgroundContext(llmMessages, {
+            session,
+            appTags: requestAppTags,
+            enableVision: Boolean(config.enableImageRecognition),
+            prepareImage: async ref => {
+                const msg = { mediaType: "image", mediaUrl: ref } as ChatMessage;
+                await prepareVisionPromptImageMessage(msg);
+                return msg.mediaUrl || null;
+            },
+            describe: visionConfig
+                ? messages => sendLLMRequest(visionConfig, null, messages, [])
+                : undefined,
+        });
+    }
+
+    // 只在前台单聊里允许角色拉黑（由聊天室解析标记）
+    if (!session.isGroup && !options?.appTags && (options?.appId ?? "chat") === "chat") {
+        llmMessages.push({ role: "system", content: BLOCK_HINT });
+    }
+
+    // 放在离线兜底快照之后：服务端接管生成时换不了本地头像
+    if (avatarPickHint) llmMessages.push({ role: "system", content: avatarPickHint });
 
     if (toolsEnabled && nativeToolProtocolForConfig(config) && getEnabledTools(options?.appId ?? "chat").length > 0) {
         return generateNativeChatCompletion({
@@ -2772,6 +2844,7 @@ async function generateChatCompletionCore(
             try {
                 const onlyToolCall = toolCalls.length === 1 ? toolCalls[0] : undefined;
                 results = await executeToolCalls(toolCalls, {
+                    guard: options?.toolGuard,
                     appId: options?.appId ?? "chat",
                     sessionId: session.id,
                     characterId: session.contactId,
@@ -3044,6 +3117,7 @@ export async function previewPromptRequestSnapshot(
     }
 
     const { llmMessages, character, config, preset, userIdentity, toolsEnabled } = await buildChatPromptMessages(session, effectiveHistory, options);
+    if (!session.isGroup && (options?.appId ?? "chat") === "chat") await sulkDelay(character.id, options?.signal);
     const requestMessages = toLlmRequestMessages(llmMessages);
     const enabledTools = toolsEnabled ? getEnabledTools(options?.appId ?? "chat") : [];
     const meta = { characterName: character.name, userName: userIdentity?.name };

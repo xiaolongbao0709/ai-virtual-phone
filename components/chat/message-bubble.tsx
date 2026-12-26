@@ -1,6 +1,13 @@
 "use client";
 
+import { findAlbumItem } from "@/lib/character-album";
+import { ChatRecordCard } from "./chat-record";
+import { ChatShotCard } from "./chat-shot";
+import { RouteBubble } from "./route-card";
+import { LivePhoto } from "./live-photo";
 import { useState, useEffect, useCallback, useRef, useMemo, memo } from "react";
+import { kvGet } from "@/lib/kv-db";
+import { findVoiceFavorite } from "@/lib/voice-favorites";
 import { findCustomStickerByName, resolveCustomStickerUrl } from "@/lib/custom-sticker-storage";
 import { isMediaStoreRef, loadMediaObjectUrl } from "@/lib/media-cache-storage";
 import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
@@ -103,7 +110,9 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         case "app_card":
             return <AppCardBubble msg={msg} characterId={characterId} characterName={msg.senderName || charName} />;
         case "image":
-            return <ImageBubble msg={msg} onUpdate={onUpdate} characterId={characterId} />;
+            return <LivePhoto videoRef={msg.mediaData?.liveVideoRef}><ImageBubble msg={msg} onUpdate={onUpdate} characterId={characterId} /></LivePhoto>;
+        case "route_card":
+            return msg.mediaData?.route ? <RouteBubble route={msg.mediaData.route} /> : null;
         case "location":
             return <LocationBubble msg={msg} />;
         case "poke":
@@ -112,6 +121,10 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
             return <StickerBubble msg={msg} characterId={characterId} />;
         case "dice":
             return <DiceBubble msg={msg} />;
+        case "chat_record":
+            return <ChatRecordCard message={msg} />;
+        case "chat_screenshot":
+            return <ChatShotCard message={msg} userName={userName} renderMessage={(m, id, viewer) => <MessageBubble msg={m} characterId={id} charName={charName} userName={viewer || userName} />} />;
         case "quote":
             return <QuoteBubble msg={msg} displayContent={displayContent} defaultTranslationExpanded={defaultTranslationExpanded} />;
         case "music_share":
@@ -1419,30 +1432,53 @@ function ImageBubble({
 // ── Location ─────────────────────────────
 
 function LocationBubble({ msg }: { msg: ChatMessage }) {
-    const d = msg.mediaData;
+    const name = msg.mediaData?.label || "位置";
+    const address = msg.mediaData?.address;
+    const [open, setOpen] = useState(false);
+    const [copied, setCopied] = useState("");
+    const query = encodeURIComponent(address ? `${name} ${address}` : name);
+    let google = false;
+    if (open) { try { google = JSON.parse(kvGet("amap-config") || "{}").provider === "google"; } catch { /* 默认高德 */ } }
+    const url = google ? `https://www.google.com/maps/search/?api=1&query=${query}` : `https://uri.amap.com/search?keyword=${query}`;
+    const action: React.CSSProperties = { padding: 11, borderRadius: 999, textAlign: "center", background: "#8882" };
     return (
-        <div
-            className="chat-location-card w-[220px] rounded-xl overflow-hidden"
-        >
+        <>
             <div
-                className="chat-location-map w-full h-[100px] flex items-center justify-center relative ui-map-gradient"
+                className="chat-location-card w-[220px] rounded-xl overflow-hidden cursor-pointer"
+                data-address={address ? "" : undefined}
+                role="button"
+                aria-label={`查看位置：${name}`}
+                onClick={e => { e.stopPropagation(); setCopied(""); setOpen(true); }}
             >
-                {/* Grid pattern for map feel */}
-                <div
-                    className="absolute inset-0 opacity-15 ui-map-grid"
-                />
-                <div className="ts-36 relative z-[1]">📍</div>
+                <div className="chat-location-map w-full h-[100px] flex items-center justify-center relative ui-map-gradient">
+                    {/* Grid pattern for map feel */}
+                    <div className="absolute inset-0 opacity-15 ui-map-grid" />
+                    <div className="ts-36 relative z-[1]">📍</div>
+                </div>
+                <div className="chat-location-label px-3 py-2.5 bg-[var(--c-input)] flex items-center gap-2">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--c-success)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                        <circle cx="12" cy="10" r="3" />
+                    </svg>
+                    <span className="ts-13 text-[var(--c-text)] font-medium" style={{ minWidth: 0 }}>
+                        {name}
+                        {address && <small style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", opacity: 0.55, fontSize: "0.75em", fontWeight: 400 }}>{address}</small>}
+                    </span>
+                </div>
             </div>
-            <div className="chat-location-label px-3 py-2.5 bg-[var(--c-input)] flex items-center gap-2">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--c-success)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                    <circle cx="12" cy="10" r="3" />
-                </svg>
-                <span className="ts-13 text-[var(--c-text)] font-medium">
-                    {d?.label || "位置"}
-                </span>
-            </div>
-        </div>
+            {open && createPortal(
+                <div onClick={e => { e.stopPropagation(); setOpen(false); }} style={{ position: "fixed", inset: 0, zIndex: 9999, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "#0008", padding: "16px 12px calc(env(safe-area-inset-bottom, 0px) + 16px)" }}>
+                    <div onClick={e => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, display: "flex", flexDirection: "column", gap: 10, padding: 18, borderRadius: 26, background: "var(--c-bg, #fff)", color: "var(--c-text, #222)" }}>
+                        <b style={{ fontSize: 20 }}>{name}</b>
+                        {address && <div style={{ opacity: 0.6 }}>{address}</div>}
+                        <a href={url} target="_blank" rel="noopener noreferrer" style={{ ...action, background: "#007aff", color: "#fff" }}>在地图应用中打开</a>
+                        <button type="button" style={action} onClick={() => void navigator.clipboard?.writeText(address ? `${name} ${address}` : name).then(() => setCopied("已复制"), () => setCopied("复制失败"))}>{copied || "复制地址"}</button>
+                        <button type="button" style={action} onClick={() => setOpen(false)}>关闭</button>
+                    </div>
+                </div>,
+                document.body,
+            )}
+        </>
     );
 }
 
@@ -1912,7 +1948,8 @@ function MediaFileBubble({
     onUpdate?: (updated: ChatMessage) => void;
     characterId?: string;
 }) {
-    const rawUrl = msg.mediaUrl || "";
+    // 旧版本保存的相册消息没有带上 mediaUrl，这里按文件名从相册找回
+    const rawUrl = msg.mediaUrl || (msg.mediaData?.mediaCleanedAt ? "" : findAlbumItem(msg.mediaData?.fileName || "")?.url) || "";
     const fileType = msg.mediaData?.fileType || "file";
     const title = msg.mediaData?.fileName || msg.content || "";
     const [resolvedUrl, setResolvedUrl] = useState<string>(isMediaStoreRef(rawUrl) ? "" : rawUrl);
@@ -2193,7 +2230,7 @@ function MusicShareBubble({ msg, onPlay }: { msg: ChatMessage; onPlay?: (title: 
             </div>
             <div className="chat-music-share-footer">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
-                <span>音乐</span>
+                <span>{msg.mediaData?.musicTogether ? "一起听 · 点击播放" : "音乐"}</span>
             </div>
         </div>
     );
@@ -2262,10 +2299,17 @@ function XiaohongshuShareBubble({ msg }: { msg: ChatMessage }) {
 // 计费还留下点不动的死气泡（用户实报），点击触发 + 全局去重从根上断掉。
 const _voiceSynthInFlight = new Map<string, Promise<string>>();
 
-function synthesizeVoiceForMessage(msgId: string, characterId: string, speechText: string): Promise<string> {
+export function synthesizeVoiceForMessage(msgId: string, characterId: string, speechText: string): Promise<string> {
     const existing = _voiceSynthInFlight.get(msgId);
     if (existing) return existing;
     const task = (async () => {
+        // 收藏过同一角色的同一句话，直接用收藏的音频，不再计费
+        const saved = findVoiceFavorite(characterId, speechText);
+        if (saved) {
+            const { persistMessageVoiceAudio } = await import("@/lib/chat-storage");
+            await persistMessageVoiceAudio(msgId, saved.audio, speechText);
+            return saved.audio;
+        }
         const { resolveVoiceConfig, synthesizeSpeech } = await import("@/lib/tts-service");
         const vc = resolveVoiceConfig(characterId);
         if (!vc) throw new Error("未绑定语音配置");
@@ -2362,10 +2406,12 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
         const dist = Math.abs(i - center);
         return Math.max(6, Math.round(15 - dist * 2.2));
     });
+    // 补足长波形用的竖条，只有玻璃主题显示
+    const extraHeights = [13, 15, 12, 9, 7, 9, 12, 15, 17, 14, 11, 8, 10, 12, 10, 8, 6, 5].slice(0, 22 - barCount);
 
     return (
         <div className="voice-msg-bubble" onClick={handlePlay}
-            style={{ minWidth: `${Math.min(60 + duration * 8, 220)}px` }}
+            style={{ "--voice-min-width": `${Math.min(60 + duration * 8, 220)}px` } as React.CSSProperties}
         >
             <div className="voice-msg-icon-shell">
                 <div className="voice-msg-icon">
@@ -2384,6 +2430,13 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
                         key={i}
                         className="voice-msg-bar"
                         style={{ height: `${height}px`, animationDelay: `${i * 0.08}s` }}
+                    />
+                ))}
+                {extraHeights.map((height, i) => (
+                    <div
+                        key={`extra-${i}`}
+                        className="voice-msg-bar voice-msg-bar-extra"
+                        style={{ height: `${height}px`, animationDelay: `${(barCount + i) * 0.08}s` }}
                     />
                 ))}
             </div>

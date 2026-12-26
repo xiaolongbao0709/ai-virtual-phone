@@ -28,6 +28,7 @@ import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
 import { renderUserNameMacro } from "./user-macro";
 import { loadChatOfflineProjectionEntries } from "./chat-offline-storage";
 import { loadCheckPhoneProjectionEntries } from "./checkphone-storage";
+import { loadSmsMessages } from "./sms-context";
 import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 import { loadCustomAppTimelineEntries } from "./custom-app-storage";
 import {
@@ -44,6 +45,10 @@ import {
 } from "./prompt-time";
 
 function formatPhotoDirectiveForPrompt(msg: ChatMessage): string {
+    if (msg.role === "user" && msg.mediaData?.visionDesc) {
+        const note = msg.mediaData.label?.trim();
+        return `[发来一张照片${note ? `（${note}）` : ""}：${msg.mediaData.visionDesc}]`;
+    }
     const description = msg.mediaData?.label?.trim() || "图片";
     const mode = msg.mediaData?.useReferenceImage === true ? "使用参考图" : "不使用参考图";
     return `[照片:${mode}:${description}]`;
@@ -51,7 +56,7 @@ function formatPhotoDirectiveForPrompt(msg: ChatMessage): string {
 
 export type NativeTimelineEntry = {
     id: string;
-    sourceApp: "chat" | "moments" | "story" | "vn" | "map" | "game" | "diary" | "xiaohongshu" | "interview_magazine" | "cocreate" | "checkphone" | "custom_app";
+    sourceApp: "chat" | "moments" | "story" | "vn" | "map" | "game" | "diary" | "xiaohongshu" | "interview_magazine" | "cocreate" | "checkphone" | "custom_app" | "sms";
     sourceDetail?: "direct" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "xiaohongshu" | "black_market_theater" | "interview_issue" | "interview_shared_issue" | "cocreate_project" | "checkphone" | "custom_app_event"; // chat sub-type: 1:1 vs group chat vs system note
     authorType?: "user" | "character" | "npc"; // who authored this entry
     postAuthorType?: "user" | "character"; // for moments: who owns the parent post
@@ -167,6 +172,8 @@ export function loadNativeTimeline(
         excludeOfflineSessionId?: string;
         timeAware?: boolean;
         promptTimestampOptions?: PromptTimestampOptions;
+        /** 只给记忆库展示用：聊天提示词和长期总结另有短信通道，带上会重复 */
+        includeSms?: boolean;
     }
 ): NativeTimelineEntry[] {
     const entries: NativeTimelineEntry[] = [];
@@ -256,7 +263,7 @@ export function loadNativeTimeline(
                     body: msg.mediaData?.xiaohongshuBody,
                     description: msg.mediaData?.xiaohongshuDescription,
                 });
-                else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}]`;
+                else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}${msg.mediaData?.address ? `，${msg.mediaData.address}` : ""}]`;
             }
 
             if (!content.trim()) continue;
@@ -359,7 +366,7 @@ export function loadNativeTimeline(
                     content = body ? `[${appName}卡片:${title}]${body}` : `[${appName}卡片:${title}]`;
                 }
                 else if (msg.mediaType === "voice_call" || msg.mediaType === "video_call") content = `[我发起了${msg.mediaType === "voice_call" ? "语音" : "视频"}通话]`;
-                else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}]`;
+                else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}${msg.mediaData?.address ? `，${msg.mediaData.address}` : ""}]`;
                 else if (msg.mediaType === "music_share") content = `[音乐分享:${msg.mediaData?.musicTitle || ""}]`;
                 else if (msg.mediaType === "xiaohongshu_note_share") content = formatXiaohongshuShareForPrompt({
                     author: msg.mediaData?.xiaohongshuAuthor,
@@ -784,6 +791,21 @@ export function loadNativeTimeline(
                 timestampOptions,
             }),
         });
+    }
+
+    // ── SMS ──
+    if (options?.includeSms) {
+        for (const msg of loadSmsMessages(characterId)) {
+            const timestamp = new Date(msg.at).toISOString();
+            if (options.afterTimestamp && timestamp <= options.afterTimestamp) continue;
+            entries.push({
+                id: `sms_${msg.id}`,
+                sourceApp: "sms",
+                authorType: msg.me ? "user" : "character",
+                timestamp,
+                content: `${formatPromptEventLabel("短信", timestamp, timeAware, timestampOptions)} ${msg.me ? userName : charName}: ${msg.text}${msg.imageDesc ? `（图片内容：${msg.imageDesc}）` : ""}`,
+            });
+        }
     }
 
     // Sort by timestamp ascending

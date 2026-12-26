@@ -1,6 +1,7 @@
 // components/music/music-app.tsx — Music App main page (immersive, no PageShell)
 "use client";
 
+import { ListenHub } from "./listen-hub";
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import {
     loadAllTracks, saveTrack, deleteTrack,
@@ -40,6 +41,7 @@ export default function MusicApp({ onClose }: Props) {
     const [tab, setTab] = useState<TabId>("local");
     const [hasNetease, setHasNetease] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
+    const [showListenHub, setShowListenHub] = useState(false);
     const [showCssEditor, setShowCssEditor] = useState(false);
     const [customCss, setCustomCss] = useState("");
     const [activePlaylist, setActivePlaylist] = useState<NeteasePlaylist | null>(null);
@@ -198,6 +200,7 @@ export default function MusicApp({ onClose }: Props) {
     const handlePlayNetease = useCallback(async (result: NeteaseSearchResult) => {
         const trackId = `netease_${result.id}`;
         beginMusicLoadingToast(trackId);
+        const still = player.holdIntent();
         const info = await getNeteasePlayInfo(result.id);
         if (!info.url) {
             showMusicToast(info.reason || "加载失败，请稍后重试", 2600);
@@ -206,6 +209,7 @@ export default function MusicApp({ onClose }: Props) {
         const detail = await getNeteaseSongDetail(result.id);
         const lyrics = await getNeteaseLyrics(result.id);
         const track = toMusicTrack(result, { lyrics, coverUrl: detail?.coverUrl, name: detail?.name, artists: detail?.artists });
+        if (!still()) return;
         // Prepend to existing queue
         if (!player.queue.some(t => t.id === track.id)) {
             player.setQueue([track, ...player.queue]);
@@ -221,6 +225,7 @@ export default function MusicApp({ onClose }: Props) {
         player.setQueue(queue);
 
         beginMusicLoadingToast(`netease_${results[0].id}`);
+        const still = player.holdIntent();
         let playable: { song: NeteaseSearchResult; url: string; index: number; trial: boolean } | null = null;
         let firstReason = "";
         for (let i = 0; i < results.length; i++) {
@@ -242,6 +247,7 @@ export default function MusicApp({ onClose }: Props) {
         const detail = await getNeteaseSongDetail(playable.song.id);
         const lyrics = await getNeteaseLyrics(playable.song.id);
         const track = toMusicTrack(playable.song, { lyrics, coverUrl: detail?.coverUrl, name: detail?.name, artists: detail?.artists });
+        if (!still()) return;
         player.playUrl(playable.url, track);
         if (playable.index > 0) showMusicToast(`已跳过 ${playable.index} 首不可播放歌曲`);
         else if (playable.trial) showMusicToast("VIP 歌曲，当前播放 30 秒试听", 2600);
@@ -310,6 +316,7 @@ export default function MusicApp({ onClose }: Props) {
                     {dailyView ? "每日推荐" : activePlaylist && tab === "recommend" ? "歌单详情" : tab === "recommend" ? "" : tab === "search" ? "搜索" : tab === "mine" ? "我的" : "本地音乐"}
                 </div>
                 <div className="music-header-right">
+                    <button className="music-header-action" onClick={() => setShowListenHub(true)} title="一起听" aria-label="一起听">♫</button>
                     <button className="music-header-action" onClick={() => setShowSettings(true)} title="设置">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
                             <circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
@@ -483,6 +490,8 @@ export default function MusicApp({ onClose }: Props) {
                 </button>
             </div>
             </div>
+
+            {showListenHub && <ListenHub onClose={() => setShowListenHub(false)} />}
 
             {/* Settings Modal */}
             {showSettings && (
@@ -1665,6 +1674,12 @@ function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: ()
             </div>
 
             <div className="music-settings-body">
+                <div className="music-settings-section">
+                    <label className="music-settings-label">
+                        <input type="checkbox" defaultChecked={localStorage.getItem("music-float-off") !== "1"}
+                            onChange={(e) => localStorage.setItem("music-float-off", e.target.checked ? "0" : "1")} /> 显示桌面悬浮播放器
+                    </label>
+                </div>
                 <div className="music-settings-section">
                     <div className="music-settings-label">网易云 API 地址</div>
                     <div className="music-settings-hint">默认使用公共服务，也可以改成自己的 NeteaseCloudMusicApi 地址</div>

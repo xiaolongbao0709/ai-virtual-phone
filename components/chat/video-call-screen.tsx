@@ -13,6 +13,10 @@ import { createSTTSession, type STTSession } from "@/lib/stt-service";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
+import { TranscriptEditor } from "./transcript-editor";
+import { CallMiniWindow } from "./call-mini-window";
+import { CallAmbience } from "./call-ambience";
+import { CallSprite } from "./call-sprite";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
 import { BilingualTextBlock } from "./message-bubble";
 import { splitBilingualText } from "@/lib/bilingual-text";
@@ -244,10 +248,72 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         }
     }, [cameraEnabled, cameraFacingMode, startCameraStream]);
 
+    // 代替摄像头画面的固定图片（摄像头关闭时发给角色）
+    const [cameraImage, setCameraImage] = useState(() => typeof window === "undefined" ? "" : localStorage.getItem("call-camera-image") || "");
+    const pickCameraImage = async (file?: File) => {
+        if (!file) return;
+        try {
+            const bitmap = await createImageBitmap(file);
+            const scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(bitmap.width * scale);
+            canvas.height = Math.round(bitmap.height * scale);
+            canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            const url = canvas.toDataURL("image/jpeg", 0.7);
+            localStorage.setItem("call-camera-image", url);
+            setCameraImage(url);
+        } catch {
+            alert("这张图片无法读取或保存，请换一张");
+        }
+    };
+
+    // 连续抽帧：两次发言之间按频率存画面，发送时拼成一张带序号的图
+    const [frameEvery, setFrameEvery] = useState(() => typeof window === "undefined" ? 0 : Number(localStorage.getItem("call-frame-every")) || 0);
+    const framesRef = useRef<HTMLCanvasElement[]>([]);
+    useEffect(() => {
+        framesRef.current = [];
+        if (!frameEvery) return;
+        const timer = window.setInterval(() => {
+            const video = videoElRef.current;
+            if (!cameraEnabledRef.current) { framesRef.current = []; return; }
+            if (!video?.videoWidth) return;
+            const frame = document.createElement("canvas");
+            frame.width = 320;
+            frame.height = Math.round(video.videoHeight / video.videoWidth * 320);
+            frame.getContext("2d")?.drawImage(video, 0, 0, frame.width, frame.height);
+            framesRef.current = [...framesRef.current, frame].slice(-9); // 只留最近 9 帧
+        }, frameEvery * 1000);
+        return () => window.clearInterval(timer);
+    }, [frameEvery]);
+
     const captureCameraFrame = useCallback((): string | null => {
         const video = videoElRef.current;
-        if (!cameraEnabledRef.current || !video || !video.videoWidth || !video.videoHeight) return null;
+        if (!cameraEnabledRef.current) return localStorage.getItem("call-camera-image");
+        if (!video || !video.videoWidth || !video.videoHeight) return null;
         try {
+            const frames = framesRef.current;
+            framesRef.current = [];
+            if (frames.length > 1) {
+                const { width: w, height: h } = frames[0];
+                const sheet = document.createElement("canvas");
+                sheet.width = w * 3;
+                sheet.height = h * Math.ceil(frames.length / 3) + 28;
+                const g = sheet.getContext("2d");
+                if (g) {
+                    g.fillStyle = "#000";
+                    g.fillRect(0, 0, sheet.width, sheet.height);
+                    g.font = "20px sans-serif";
+                    g.fillStyle = "#fff";
+                    g.fillText("同一摄像头的连续画面，按序号从早到晚", 8, 21);
+                    frames.forEach((frame, i) => {
+                        const x = (i % 3) * w, y = Math.floor(i / 3) * h + 28;
+                        g.drawImage(frame, x, y, w, h);
+                        g.fillStyle = "#fff";
+                        g.fillText(String(i + 1), x + 8, y + 24);
+                    });
+                    return sheet.toDataURL("image/jpeg", 0.7);
+                }
+            }
             const canvas = document.createElement("canvas");
             const targetWidth = 640;
             const targetHeight = Math.round((video.videoHeight / video.videoWidth) * targetWidth);
@@ -401,7 +467,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                 pushChatMessage({
                     sessionId: session.id, role: "assistant", content: part.content,
                     mediaType: part.mediaType,
-                    mediaData: part.mediaData,
+                    mediaData: part.mediaData, mediaUrl: part.mediaUrl,
                     statusPanel: idx === 0 && statusPanel ? statusPanel : undefined,
                     statusRegionMode: idx === 0 && statusPanel ? statusRegionMode : undefined,
                     innerMonologue: idx === 0 && innerMonologue ? innerMonologue : undefined,
@@ -579,6 +645,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
     const holdInput = useHoldToTalk({
         characterId: session.contactId,
         canStart: () => stateRef.current === "IDLE",
+        enabled: () => inputMode === "voice",
         onRecordingStart: () => {
             setInterimText("");
             if (stateRef.current === "IDLE") setCallState("USER_SPEAKING");
@@ -628,23 +695,24 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
 
     if (minimized) {
         return (
-            <button
-                type="button"
-                className="call-mini-window"
-                style={{ backgroundImage: `url(${bgImageResolved || character.avatar || ""})` }}
-                onClick={onRestore}
-                aria-label={`返回与${character.name}的视频通话`}
-                title="点击返回通话"
-            >
-                <span className="call-mini-window-overlay" />
-                <span className="call-mini-window-name">{character.name}</span>
-            </button>
+            <>
+                <CallMiniWindow
+                    image={bgImageResolved || character.avatar || ""}
+                    name={character.name}
+                    label={`返回与${character.name}的视频通话`}
+                    message={[...subtitles].reverse().find(entry => entry.role === "assistant")}
+                    onRestore={onRestore}
+                />
+                <TranscriptEditor hold={holdInput} />
+            </>
         );
     }
 
     return (
         <div className="absolute inset-0 z-[100] flex flex-col bg-black text-white overflow-hidden call-keyboard-shift" style={keyboardOffsetStyle}>
             <CallVolumeControl />
+            <CallAmbience />
+            <TranscriptEditor hold={holdInput} />
 
             {onMinimize && callState !== "ENDED" && (
                 <button
@@ -711,6 +779,8 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                 )}
             </div>
 
+            {!pipSwapped && <CallSprite characterId={session.contactId} line={[...subtitles].reverse().find(entry => entry.role === "assistant")?.text} />}
+
             {/* PIP corner (self by default, character when swapped) — click to swap */}
             <button
                 type="button"
@@ -733,8 +803,8 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                         ref={(el) => { if (el && el !== videoElRef.current) { videoElRef.current = el; if (cameraStreamRef.current) { el.srcObject = cameraStreamRef.current; el.play().catch(() => {}); } } }}
                         className="w-full h-full object-cover"
                     />
-                ) : userAvatarRef.current ? (
-                    <img src={userAvatarRef.current} alt={userNameRef.current} className="w-full h-full object-cover" />
+                ) : cameraImage || userAvatarRef.current ? (
+                    <img src={cameraImage || userAvatarRef.current || ""} alt={userNameRef.current} className="w-full h-full object-cover" />
                 ) : (
                     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
@@ -742,6 +812,22 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                     </svg>
                 )}
             </button>
+
+            <div className="absolute right-3 top-1/2 z-[120] flex flex-col items-end gap-2 text-sm">
+                <select value={frameEvery} className="rounded-full bg-black/60 px-3 py-2 text-white"
+                    onChange={(e) => { const v = Number(e.target.value); setFrameEvery(v); localStorage.setItem("call-frame-every", String(v)); }}>
+                    <option value={0} className="text-black">抽帧：单张</option>
+                    {[0.5, 1, 2, 5].map(v => <option key={v} value={v} className="text-black">每 {v} 秒</option>)}
+                </select>
+                <label className="rounded-full bg-black/60 px-3 py-2">
+                    摄像头图片
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { void pickCameraImage(e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+                {cameraImage && (
+                    <button type="button" className="rounded-full bg-black/60 px-3 py-2"
+                        onClick={() => { localStorage.removeItem("call-camera-image"); setCameraImage(""); }}>移除图片</button>
+                )}
+            </div>
 
             {/* Top info bar */}
             <div className="relative z-10 gcall-topbar gcall-topbar-video">
@@ -833,9 +919,9 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             {/* 按住说话提示/错误行 */}
             {holdToTalk && inputMode === "voice" && callState !== "CONNECTING" && callState !== "ENDED" && (
                 <div className="text-center ts-12 opacity-80 px-5 relative z-[1]">
-                    {holdInput.recState === "recording" ? "松开发送"
+                    {holdInput.recState === "recording" ? "在听，说完自动发送"
                         : holdInput.recState === "transcribing" ? "识别中…"
-                        : holdInput.error || "按住麦克风说话"}
+                        : holdInput.error || "点一下麦克风开始免提"}
                 </div>
             )}
 
@@ -947,12 +1033,12 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                             }
                             aria-label={
                                 holdToTalk
-                                    ? (inputMode === "text" ? "切换到语音输入" : "按住说话")
+                                    ? (inputMode === "text" ? "切换到语音输入" : "开启或关闭免提")
                                     : androidTextInputOnly ? "文字输入" : inputMode === "voice" ? "切换到文字输入" : "切换到语音输入"
                             }
                             title={
                                 holdToTalk
-                                    ? (inputMode === "text" ? "切换到语音输入" : "按住说话")
+                                    ? (inputMode === "text" ? "切换到语音输入" : "开启或关闭免提")
                                     : androidTextInputOnly ? "安卓浏览器使用文字输入" : inputMode === "voice" ? "切换到文字输入" : "切换到语音输入"
                             }
                             {...(holdToTalk && inputMode === "voice"

@@ -17,6 +17,7 @@ import {
     createResponseBatchId,
     getLatestCharacterStateValues,
 } from "./chat-storage";
+import { getBlockState } from "./chat-block";
 import type { ChatMessage, StateValue } from "./chat-storage";
 import { generateChatCompletion, flattenCompletionResult } from "./chat-engine";
 import { armFollowUpBailout, armIdleReconnectBailout, cancelBailoutKey, cancelBailoutPrefix, cancelFollowUpBailout, startBailoutHeartbeat } from "./push-bailout-client";
@@ -48,6 +49,7 @@ import {
     removeTimedWakeSchedule,
     type TimedWakeSchedule,
 } from "./timed-wake-storage";
+import { pollWeatherCare } from "./weather-care";
 import {
     getMenstrualPeriodCareEvent,
     hasMenstrualPeriodCareTriggered,
@@ -208,6 +210,7 @@ export async function requestBackgroundChatReply(sessionId: string): Promise<{ o
     if (backgroundReplyFiringSet.has(sessionId)) return { ok: false, skipped: "already_running" };
     const session = loadChatSessions().find(s => s.id === sessionId);
     if (!session) return { ok: false, skipped: "missing_session" };
+    if (getBlockState(session.id).blocked) return { ok: false, skipped: "blocked" };
 
     backgroundReplyFiringSet.add(sessionId);
     try {
@@ -283,7 +286,7 @@ type BackgroundCompletionRound = {
     reasoningText?: string;
 };
 
-async function generateBackgroundCompletionRounds(
+export async function generateBackgroundCompletionRounds(
     session: Parameters<typeof generateChatCompletion>[0],
     messages: Parameters<typeof generateChatCompletion>[1],
     options: Parameters<typeof generateChatCompletion>[2],
@@ -312,7 +315,7 @@ async function generateBackgroundCompletionRounds(
     return rounds;
 }
 
-async function saveBackgroundCompletionRounds(
+export async function saveBackgroundCompletionRounds(
     rounds: BackgroundCompletionRound[],
     sessionId: string,
     currentCount: number,
@@ -367,6 +370,7 @@ function pollSchedules() {
         pollTimedWakeSchedules(now);
         pollMenstrualPeriodCare(now);
         pollIdleReconnect(now);
+        void pollWeatherCare(now).catch(e => console.error("[WeatherCare]", e));
     } catch (e) {
         console.error("[FollowUp] pollSchedules error:", e);
     }
@@ -432,7 +436,7 @@ async function fireFollowUp(sched: { sessionId: string; count: number; delaySec?
     try {
         const sessions = loadChatSessions();
         const session = sessions.find(s => s.id === sched.sessionId);
-        if (!session) return;
+        if (!session || getBlockState(session.id).blocked) return;
 
         const latestMessages = loadChatMessages(session.id);
 
@@ -575,7 +579,7 @@ async function fireIdleReconnect(rule: IdleReconnectRule, lastUserAt: number) {
     idleReconnectFiringSet.add(rule.id);
     try {
         const session = loadChatSessions().find(s => s.id === rule.sessionId);
-        if (!session || session.isGroup || session.contactId !== rule.characterId) return;
+        if (!session || session.isGroup || session.contactId !== rule.characterId || getBlockState(session.id).blocked) return;
 
         // 本地接手当前这次生成，先撤销服务端同规则排队任务；生成成功后才记连发次数。
         void cancelBailoutPrefix(`idle:${rule.id}:`);
@@ -636,7 +640,7 @@ async function fireTimedWake(sched: TimedWakeSchedule) {
     try {
         const sessions = loadChatSessions();
         const session = sessions.find(s => s.id === sched.sessionId);
-        if (!session || session.contactId !== sched.characterId) return;
+        if (!session || session.contactId !== sched.characterId || getBlockState(session.id).blocked) return;
 
         const latestMessages = loadChatMessages(session.id);
         const elapsedMinutes = resolveTimedWakeElapsedMinutes(sched, latestMessages, Date.now());
@@ -703,7 +707,7 @@ async function fireMenstrualPeriodCare(input: {
     try {
         const sessions = loadChatSessions();
         const session = sessions.find(s => s.id === input.sessionId);
-        if (!session || session.isGroup || session.contactId !== input.characterId) return;
+        if (!session || session.isGroup || session.contactId !== input.characterId || getBlockState(session.id).blocked) return;
         if (hasMenstrualPeriodCareTriggered(input.characterId, input.event.cycleKey)) return;
 
         const latestMessages = loadChatMessages(session.id);
@@ -849,7 +853,7 @@ function buildGeneratedFollowUpImageMessage(
     const base = {
         content: part.content,
         mediaType: part.mediaType,
-        mediaData: part.mediaData,
+        mediaData: part.mediaData, mediaUrl: part.mediaUrl,
     };
     if (part.mediaType !== "image") return base;
 

@@ -972,6 +972,7 @@ export function removeApiConfigReferences(apiConfigId: string): void {
         "memorySummaryApiConfigId",
         "embeddingApiConfigId",
         "mascotApiConfigId",
+        "visionApiConfigId",
         "qaApiConfigId",
         "reasoningTranslateApiConfigId",
     ] as const;

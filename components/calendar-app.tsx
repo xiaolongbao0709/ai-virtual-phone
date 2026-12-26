@@ -42,6 +42,12 @@ import {
   saveMenstrualConfig,
   startCurrentPeriod,
   validateMenstrualSettings,
+  getAverageCycle,
+  loadMenstrualLogs,
+  saveMenstrualLog,
+  FLOW_OPTIONS,
+  PAIN_OPTIONS,
+  MOOD_OPTIONS,
   type MenstrualRecord,
 } from "@/lib/menstrual-storage";
 import { CalendarMonthPage } from "./calendar/month-page";
@@ -144,6 +150,8 @@ export function PhoneCalendarApp({
   const [showThemePanel, setShowThemePanel] = useState(false);
   const [showDaysPanel, setShowDaysPanel] = useState(false);
   const [showMenstrualSettings, setShowMenstrualSettings] = useState(false);
+  const [menstrualLogs, setMenstrualLogs] = useState(() => loadMenstrualLogs());
+  const [showDayLog, setShowDayLog] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [showGenerateConfirm, setShowGenerateConfirm] = useState(false);
   const [showAutoConfirm, setShowAutoConfirm] = useState(false);
@@ -382,6 +390,7 @@ export function PhoneCalendarApp({
   const refreshMenstrual = () => {
     setMenstrualConfig(loadMenstrualConfig());
     setMenstrualRecords(loadMenstrualRecords());
+    setMenstrualLogs(loadMenstrualLogs());
   };
 
   const openMenstrualSettings = () => {
@@ -450,8 +459,13 @@ export function PhoneCalendarApp({
         ? null
         : "点「经期来了」开始记录与预测";
 
+  const dayLog = menstrualLogs[selectedDate] ?? {};
+  const isFutureDate = selectedDate > todayIso;
+  const averageCycle = getAverageCycle(menstrualRecords, menstrualConfig.currentPeriodStartDate);
+
   // 详情页经期打卡行（仅用户视图）
   const cyclePanel = selectedOwner?.ownerType === "user" ? (
+    <>
     <div className="calendar-cycle-line">
       <i className="calendar-cycle-dot" data-type={cycleStateForSelected?.type ?? "period"} aria-hidden="true" />
       <span className="calendar-cycle-line-text">{cycleSummaryLine ?? "周期记录"}</span>
@@ -491,7 +505,26 @@ export function PhoneCalendarApp({
           onNotice?.("已记录经期走了");
         }}>经期走了</button>
       )}
+      <button type="button" className="calendar-mini-btn" data-variant="ghost" disabled={isFutureDate} aria-expanded={showDayLog} onClick={() => setShowDayLog(!showDayLog)}>
+        {Object.keys(dayLog).length ? "已记录" : "记一笔"}
+      </button>
     </div>
+    {showDayLog && !isFutureDate && (
+      <div className="flex shrink-0 flex-col gap-2 px-3.5 py-2">
+        {([["flow", "流量", FLOW_OPTIONS], ["pain", "痛经", PAIN_OPTIONS], ["mood", "心情", MOOD_OPTIONS]] as const).map(([field, label, options]) => (
+          <div key={field} className="flex flex-wrap items-center gap-1.5">
+            <span className="menu-desc">{label}</span>
+            {options.map(option => (
+              <button key={option} type="button" className="calendar-mini-btn" data-variant={dayLog[field] === option ? "primary" : "ghost"} aria-pressed={dayLog[field] === option}
+                onClick={() => setMenstrualLogs(saveMenstrualLog(selectedDate, { [field]: dayLog[field] === option ? undefined : option }))}>{option}</button>
+            ))}
+          </div>
+        ))}
+        <Input key={selectedDate} placeholder="备注（写完点别处保存）" defaultValue={dayLog.note ?? ""}
+          onBlur={e => setMenstrualLogs(saveMenstrualLog(selectedDate, { note: e.target.value.trim() || undefined }))} />
+      </div>
+    )}
+    </>
   ) : null;
 
   const ownerStrip = (
@@ -737,6 +770,14 @@ export function PhoneCalendarApp({
             </div>
 
             <div className="modal-body hide-scrollbar flex flex-col gap-3 pb-10" data-ui="modal-body">
+              {averageCycle ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="menu-desc ml-1">最近 {averageCycle.count} 个周期平均 {averageCycle.days} 天</span>
+                  <button type="button" className="calendar-mini-btn" data-variant="ghost" onClick={() => setMenstrualDraft(prev => ({ ...prev, cycleLength: String(averageCycle.days) }))}>填入</button>
+                </div>
+              ) : (
+                <span className="menu-desc ml-1">记录两次经期开始日后，这里会显示平均周期</span>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
                   <label className="menu-desc ml-1">周期长度</label>

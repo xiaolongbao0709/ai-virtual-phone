@@ -7,6 +7,9 @@ import {
     getSongCommentPage, getFloorComments, postSongComment,
     type NeteaseComment, type NeteaseCommentResType,
 } from "@/lib/music-service";
+import { loadCharacters } from "@/lib/character-storage";
+import { generateSongComment } from "@/lib/character-song-comment";
+import { useMusicPlayerOptional } from "@/lib/music-context";
 
 const PAGE_SIZE = 20;
 
@@ -119,6 +122,23 @@ export default function MusicCommentsPage({ songId, title, artist, coverUrl, res
         }
     }, [draft, sending, songId, resType, showToast]);
 
+    const track = useMusicPlayerOptional()?.currentTrack;
+    const [characters] = useState(() => loadCharacters());
+    const [characterId, setCharacterId] = useState("");
+    const [writing, setWriting] = useState(false);
+    const handleWrite = async () => {
+        const character = characters.find(c => c.id === (characterId || characters[0]?.id));
+        if (!character || writing) return;
+        setWriting(true);
+        try {
+            const lyrics = track?.title === title ? track.lyrics : "";
+            setDraft(await generateSongComment(character, title, artist, lyrics));
+        } catch (e) {
+            showToast(e instanceof Error ? e.message : "生成失败");
+        }
+        setWriting(false);
+    };
+
     const list = sort === "hot" && hotComments.length > 0 ? hotComments : comments;
 
     return (
@@ -175,6 +195,18 @@ export default function MusicCommentsPage({ songId, title, artist, coverUrl, res
                     </>
                 )}
             </div>
+
+            {/* 角色代写：生成后填进输入框，点发送才会用你的账号发出 */}
+            {resType === 0 && characters.length > 0 && (
+                <div className="mcmt-input-bar">
+                    <select className="mcmt-input" aria-label="选择角色" value={characterId} onChange={e => setCharacterId(e.target.value)}>
+                        {characters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                    <button className="mcmt-send" onClick={handleWrite} disabled={writing}>
+                        {writing ? "写作中…" : "让TA评论"}
+                    </button>
+                </div>
+            )}
 
             {/* Input bar */}
             <div className="mcmt-input-bar">

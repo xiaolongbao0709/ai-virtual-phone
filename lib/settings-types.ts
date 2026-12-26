@@ -165,6 +165,8 @@ export type VoiceApiConfig = {
     region?: string;
     model?: string;
     sttModel?: string;
+    /** GPT-SoVITS 参考音频对应的文本 */
+    promptText?: string;
     defaultVoice: string;
     languageBoost?: string;
     /** Minimax voice_setting.speed. Missing values keep the legacy 1.0x behavior. */
@@ -314,6 +316,8 @@ export type BindingConfig = {
     embeddingApiConfigId?: string;
     /** Auxiliary API: used by the mascot assistant (global, not per-character) */
     mascotApiConfigId?: string;
+    /** Auxiliary API: 单独的识图模型 */
+    visionApiConfigId?: string;
     /** Auxiliary API: used by the QA workshop agent (global, not per-character) */
     qaApiConfigId?: string;
     /** Auxiliary API: used to translate reasoning/chain-of-thought text (global, not per-character) */

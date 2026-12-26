@@ -174,9 +174,15 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
                     mediaData: {
                         musicTitle: sharePayload.title,
                         musicArtist: sharePayload.artist,
+                        musicTogether: sharePayload.together,
                         label: `${sharePayload.title} - ${sharePayload.artist}`,
                     },
                 });
+                // 单聊：发出一起听卡片的同时打开一起听
+                if (sharePayload.together && !sess.isGroup) {
+                    localStorage.setItem(`listen-together:${sess.contactId}`, "1");
+                    window.dispatchEvent(new CustomEvent("listen-together-on", { detail: sess.contactId }));
+                }
             } else {
                 const content = formatXiaohongshuShareForPrompt({
                     author: sharePayload.authorName,

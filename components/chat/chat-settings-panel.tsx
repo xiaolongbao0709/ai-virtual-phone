@@ -1,5 +1,13 @@
 "use client";
 
+import { MapPin } from "lucide-react";
+import { ChatPlacesSettings } from "./chat-places-settings";
+import { exportChat, importChat } from "@/lib/chat-transfer";
+import "./chat-settings-ios.css";
+import { getChatPrefs, setChatPrefs } from "@/lib/chat-prefs";
+import { RelationSettings } from "./relation-settings";
+import { releaseChatBackground, saveChatBackground } from "@/lib/chat-background";
+import { BUBBLE_PRESETS, resolvePalette } from "@/lib/chat-bubble-theme";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
     CHAT_INITIAL_VISIBLE_MESSAGE_COUNT,
@@ -39,6 +47,8 @@ import { loadCharacters } from "@/lib/character-storage";
 import { isAgentComputerConfigured } from "@/lib/agent-computer";
 import { CharacterComputerPage } from "./character-computer-page";
 import { resolveUserIdentity, loadBindingConfig, loadPresets, resolveBinding } from "@/lib/settings-storage";
+import { getBlockState, setBlock } from "@/lib/chat-block";
+import { cancelFollowUp } from "@/lib/follow-up-service";
 import { getStatusRegionConfig, saveStatusRegionConfig, presetSupportsStatusRegion, isCustomStatusRegionActive, STATUS_REGION_SCHEME_TARGET, STATUS_REGION_UPDATED_EVENT, type StatusRegionConfig } from "@/lib/chat-status-region";
 import { downloadFile } from "@/lib/download-utils";
 import { getSchemes, saveScheme, deleteScheme, type CSSScheme } from "@/lib/css-scheme-storage";
@@ -402,6 +412,14 @@ export function ChatSettingsPanel({
     const [bilingualPromptDraft, setBilingualPromptDraft] = useState(session.bilingualTranslationPrompt || defaultBilingualPrompt);
     const [offlineBilingualTranslationPrompt, setOfflineBilingualTranslationPrompt] = useState(session.offlineBilingualTranslationPrompt || defaultOfflineBilingualPrompt);
     const [offlineBilingualPromptDraft, setOfflineBilingualPromptDraft] = useState(session.offlineBilingualTranslationPrompt || defaultOfflineBilingualPrompt);
+    const [prefs, setPrefs] = useState(() => getChatPrefs(session.id));
+    const [showColors, setShowColors] = useState(false);
+    // 取色器只接受十六进制；跟随主题时是 CSS 变量，退回经典色
+    const pickerColor = (side: "me" | "them") => {
+        const value = resolvePalette(prefs)[side];
+        return value.startsWith("#") ? value : side === "me" ? "#38acfc" : "#e9e9eb";
+    };
+    const savePrefs = (patch: Parameters<typeof setChatPrefs>[1]) => setPrefs(setChatPrefs(session.id, patch));
     const [customCSS, setCustomCSS] = useState(() => {
         // Read latest CSS from storage (in case 小卷 updated it)
         const sessions = loadChatSessions();
@@ -678,6 +696,25 @@ export function ChatSettingsPanel({
         setEditingBilingualPrompt(false);
     };
 
+    // 聊天背景变动时，在聊天记录里插入一条系统提示
+    const pushBackgroundNotice = (action: string) => {
+        pushChatMessage({
+            sessionId: session.id,
+            role: "system",
+            content: `${userName}${action}`,
+        });
+    };
+
+    const [blockedByMe, setBlockedByMe] = useState(() => getBlockState(session.id).byUser);
+    const toggleBlock = () => {
+        const next = !blockedByMe;
+        if (next) cancelFollowUp(session.id);
+        setBlock(session.id, "user", next, next ? `${userName}拉黑了对方` : `${userName}解除了拉黑`);
+        session.isBlacklisted = next;
+        setBlockedByMe(next);
+    };
+
+    const [bgSaving, setBgSaving] = useState(false);
     const handleImageUpload = async (
         e: React.ChangeEvent<HTMLInputElement>,
         setter: React.Dispatch<React.SetStateAction<string>>,
@@ -685,6 +722,24 @@ export function ChatSettingsPanel({
     ) => {
         const file = e.target.files?.[0];
         if (!file) return;
+
+        if (key === "backgroundImage") {
+            setBgSaving(true);
+            const old = [session.backgroundImage, session.backgroundOriginal];
+            try {
+                const next = await saveChatBackground(file);
+                setter(next.backgroundImage);
+                updateSession(next);
+                pushBackgroundNotice("更换了聊天背景");
+                await releaseChatBackground(...old);
+            } catch (error) {
+                console.error("Failed to save background", error);
+                alert("图片保存失败，可能是存储空间不足");
+            } finally {
+                setBgSaving(false);
+            }
+            return;
+        }
 
         try {
             const { saveChatImageToIndexedDB } = await import("@/lib/chat-asset-storage");
@@ -822,38 +877,33 @@ export function ChatSettingsPanel({
         );
     };
 
+    // 打开设置页时让系统状态栏跟页面同色，关闭后还原
+    useEffect(() => {
+        const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+        const panel = document.querySelector<HTMLElement>(".cs-panel");
+        const ctx = document.createElement("canvas").getContext("2d");
+        if (!meta || !panel || !ctx) return;
+        const before = meta.content;
+        ctx.fillStyle = getComputedStyle(panel).backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+        meta.content = `rgb(${r}, ${g}, ${b})`;
+        return () => { meta.content = before; };
+    }, []);
+
     const searchMode = submittedSearchQuery.trim().length > 0;
     const displayedSearchMessages = searchMode ? searchResults : searchHistoryMessages;
 
     return (
-        <PageShell title="聊天信息" onBack={onClose} className="absolute inset-0 z-[100]">
+        <PageShell title="" onBack={onClose} className="absolute inset-0 z-[100] cs-panel">
             <div className="page-menu chat-info-menu">
                 {/* Basic Info & Search */}
-                <div className="menu-group">
-                    <button className="menu-item" onClick={() => setEditingAlias(true)}>
-                        <ChatInfoIcon icon={MessageSquare} color={CONTENT_APP_ACCENTS.chat} />
-                        <div className="menu-label-group"><span className="menu-label">{session.isGroup ? "群聊名称" : "设置备注"}</span></div>
-                        <div className="menu-right">
-                            <span className="menu-desc mr-1">{session.isGroup ? (groupName || "未设置") : (alias || "无备注")}</span>
-                            <ChevronRight size={16} />
-                        </div>
-                    </button>
-                    <button className="menu-item" onClick={openSearchPanel}>
-                        <ChatInfoIcon icon={Search} color={BINDING_ACCENTS.api} />
-                        <div className="menu-label-group"><span className="menu-label">查找聊天记录</span></div>
-                        <div className="menu-right"><ChevronRight size={16} /></div>
-                    </button>
-                    {!session.isGroup && isAgentComputerConfigured() && (
-                        <button className="menu-item" onClick={() => setShowComputer(true)}>
-                            <ChatInfoIcon icon={Laptop} color={BINDING_ACCENTS.memory} />
-                            <div className="menu-label-group">
-                                <span className="menu-label">TA 的电脑</span>
-                                <span className="menu-desc">看看 TA 在自己电脑上存了什么</span>
-                            </div>
-                            <div className="menu-right"><ChevronRight size={16} /></div>
-                        </button>
-                    )}
+                <div className="cs-profile" role="button" tabIndex={0} onClick={() => setEditingAlias(true)}>
+                    {!session.isGroup && loadCharacters().find(c => c.id === session.contactId)?.avatar
+                        ? <img src={loadCharacters().find(c => c.id === session.contactId)!.avatar!} alt="" /> : <i>{session.isGroup ? "群" : "友"}</i>}
+                    <strong>{session.isGroup ? (groupName || "群聊") : (alias || loadCharacters().find(c => c.id === session.contactId)?.name || "聊天")}</strong>
                 </div>
+
 
                 {/* Group member management */}
                 {session.isGroup && (
@@ -934,8 +984,29 @@ export function ChatSettingsPanel({
                 {/* 状态栏（状态区）：原生开关 + 自定义契约/渲染。
                     群聊同样支持：群回复按 [角色名]: 切段后每段各自解析，
                     一份契约 + 一份渲染，群里每个角色各出一条状态栏。 */}
-                {(
-                    <div className="menu-group">
+
+                {/* Toggles */}
+
+                {/* Backgrounds & UI */}
+
+                {/* Advanced */}
+
+                                {!session.isGroup && <RelationSettings characterId={session.contactId} />}
+
+                <p className="cs-label">功能设置</p>
+                <div className="menu-group">
+                    <div className="menu-item">
+                        <ChatInfoIcon icon={Pin} color={BINDING_ACCENTS.preset} />
+                        <div className="menu-label-group"><span className="menu-label">置顶聊天</span></div>
+                        <div className="menu-right">
+                            <Toggle checked={isPinned} onChange={c => { setIsPinned(c); updateSession({ isPinned: c }); }} />
+                        </div>
+                    </div>
+                    <button className="menu-item" onClick={openSearchPanel}>
+                        <ChatInfoIcon icon={Search} color={BINDING_ACCENTS.api} />
+                        <div className="menu-label-group"><span className="menu-label">查找聊天记录</span></div>
+                        <div className="menu-right"><ChevronRight size={16} /></div>
+                    </button>
                         <div className="menu-item">
                             <ChatInfoIcon icon={Code} color={BINDING_ACCENTS.preset} />
                             <div className="menu-label-group">
@@ -982,51 +1053,24 @@ export function ChatSettingsPanel({
                                 </div>
                             </div>
                         )}
+                    <div className="menu-item">
+                        <div className="menu-label-group"><span className="menu-label">自动回复</span><span className="menu-desc">发送消息后TA自动回复，无需收起键盘才触发，仅对本聊天生效</span></div>
+                        <div className="menu-right"><Toggle checked={!!prefs.autoReply} onChange={v => savePrefs({ autoReply: v })} /></div>
                     </div>
-                )}
-
-                {/* Toggles */}
+                    {!session.isGroup && isAgentComputerConfigured() && (
+                        <button className="menu-item" onClick={() => setShowComputer(true)}>
+                            <ChatInfoIcon icon={Laptop} color={BINDING_ACCENTS.memory} />
+                            <div className="menu-label-group">
+                                <span className="menu-label">TA 的电脑</span>
+                                <span className="menu-desc">看看 TA 在自己电脑上存了什么</span>
+                            </div>
+                            <div className="menu-right"><ChevronRight size={16} /></div>
+                        </button>
+                    )}
+                    <KeyboardAutoSendDebounceItem sessionId={session.id} />
+                </div>
+                <p className="cs-label">AI 设置</p>
                 <div className="menu-group">
-                    <div className="menu-item">
-                        <ChatInfoIcon icon={Pin} color={BINDING_ACCENTS.preset} />
-                        <div className="menu-label-group"><span className="menu-label">置顶聊天</span></div>
-                        <div className="menu-right">
-                            <Toggle checked={isPinned} onChange={c => { setIsPinned(c); updateSession({ isPinned: c }); }} />
-                        </div>
-                    </div>
-                    <div className="menu-item">
-                        <ChatInfoIcon icon={ImageIcon} color={BINDING_ACCENTS.api} />
-                        <div className="menu-label-group">
-                            <span className="menu-label">传入最近图片数</span>
-                            <span className="menu-desc">进入模型视觉上下文的最近图片数量，0 表示不传图片内容</span>
-                        </div>
-                        <div className="menu-right gap-2">
-                            <button
-                                type="button"
-                                className="ui-btn ui-btn-ghost h-8 w-8 p-0"
-                                onClick={() => updateVisionImagePromptLimit(visionImagePromptLimit - 1)}
-                                disabled={visionImagePromptLimit <= 0}
-                            >
-                                -
-                            </button>
-                            <input
-                                type="number"
-                                min={0}
-                                max={MAX_VISION_IMAGE_PROMPT_LIMIT}
-                                value={visionImagePromptLimit}
-                                onChange={e => updateVisionImagePromptLimit(e.target.value)}
-                                className="ui-input h-8 w-14 text-center"
-                            />
-                            <button
-                                type="button"
-                                className="ui-btn ui-btn-ghost h-8 w-8 p-0"
-                                onClick={() => updateVisionImagePromptLimit(visionImagePromptLimit + 1)}
-                                disabled={visionImagePromptLimit >= MAX_VISION_IMAGE_PROMPT_LIMIT}
-                            >
-                                +
-                            </button>
-                        </div>
-                    </div>
                     <>
                         <div className="menu-item">
                             <ChatInfoIcon icon={MessageSquare} color={CONTENT_APP_ACCENTS.chat} />
@@ -1044,8 +1088,10 @@ export function ChatSettingsPanel({
                                 />
                             </div>
                         </div>
-                        {bilingualTranslationEnabled && (
-                            <>
+                    <div className="menu-item">
+                        <div className="menu-label-group"><span className="menu-label">引文翻译</span><span className="menu-desc">角色复述你的话时，自然转为当前使用的语言</span></div>
+                        <div className="menu-right"><Toggle checked={!!prefs.quoteTranslate} onChange={v => savePrefs({ quoteTranslate: v })} /></div>
+                    </div>
                                 <div className="menu-item">
                                     <ChatInfoIcon icon={MessageSquare} color={BINDING_ACCENTS.voice} />
                                     <div className="menu-label-group">
@@ -1074,24 +1120,6 @@ export function ChatSettingsPanel({
                                         <ChevronRight size={16} />
                                     </div>
                                 </button>
-                            </>
-                        )}
-                        <div className="menu-item">
-                            <ChatInfoIcon icon={Smile} color={BINDING_ACCENTS.preset} />
-                            <div className="menu-label-group">
-                                <span className="menu-label">丢弃无效表情包</span>
-                                <span className="menu-desc">角色发送不存在的表情包时自动丢弃该消息</span>
-                            </div>
-                            <div className="menu-right">
-                                <Toggle
-                                    checked={discardInvalidStickers}
-                                    onChange={c => {
-                                        setDiscardInvalidStickers(c);
-                                        updateSession({ discardInvalidStickers: c });
-                                    }}
-                                />
-                            </div>
-                        </div>
                         <div className="menu-item">
                             <ChatInfoIcon icon={Sparkles} color={BINDING_ACCENTS.api} />
                             <div className="menu-label-group">
@@ -1140,30 +1168,100 @@ export function ChatSettingsPanel({
                                 />
                             </div>
                         </div>
-                        <button className="menu-item" onClick={() => setShowScreenEffects(true)}>
-                            <ChatInfoIcon icon={Sparkles} color={BINDING_ACCENTS.preset} />
-                            <div className="menu-label-group">
-                                <span className="menu-label">全屏特效</span>
-                                <span className="menu-desc">消息包含触发词时播放表情雨/礼花，全局生效</span>
-                            </div>
-                            <div className="menu-right">
-                                <ChevronRight size={16} />
-                            </div>
-                        </button>
+                    </>
+
+                    <>
+                    </>
+                    <>
+                    </>
+                    <>
+                    </>
+                    <>
+                    </>
+                    <div className="menu-item">
+                        <ChatInfoIcon icon={ImageIcon} color={BINDING_ACCENTS.api} />
+                        <div className="menu-label-group">
+                            <span className="menu-label">传入最近图片数</span>
+                            <span className="menu-desc">进入模型视觉上下文的最近图片数量，0 表示不传图片内容</span>
+                        </div>
+                        <div className="menu-right gap-2">
+                            <button
+                                type="button"
+                                className="ui-btn ui-btn-ghost h-8 w-8 p-0"
+                                onClick={() => updateVisionImagePromptLimit(visionImagePromptLimit - 1)}
+                                disabled={visionImagePromptLimit <= 0}
+                            >
+                                -
+                            </button>
+                            <input
+                                type="number"
+                                min={0}
+                                max={MAX_VISION_IMAGE_PROMPT_LIMIT}
+                                value={visionImagePromptLimit}
+                                onChange={e => updateVisionImagePromptLimit(e.target.value)}
+                                className="ui-input h-8 w-14 text-center"
+                            />
+                            <button
+                                type="button"
+                                className="ui-btn ui-btn-ghost h-8 w-8 p-0"
+                                onClick={() => updateVisionImagePromptLimit(visionImagePromptLimit + 1)}
+                                disabled={visionImagePromptLimit >= MAX_VISION_IMAGE_PROMPT_LIMIT}
+                            >
+                                +
+                            </button>
+                        </div>
+                    </div>
+                    <>
                     </>
                 </div>
-
-                {/* Backgrounds & UI */}
+                <p className="cs-label">外观与体验</p>
                 <div className="menu-group">
                     <label className="menu-item">
                         <ChatInfoIcon icon={ImageIcon} color={BINDING_ACCENTS.api} />
-                        <div className="menu-label-group"><span className="menu-label">聊天背景</span></div>
+                        <div className="menu-label-group"><span className="menu-label">聊天背景</span><span className="menu-desc">{bgSaving ? "处理中…" : "支持原图上传"}</span></div>
                         <div className="menu-right">
-                            {backgroundImage && <><span className="menu-desc mr-1">已设置</span><button className="menu-desc mr-1 text-[var(--c-danger)]" onClick={e => { e.preventDefault(); setBackgroundImage(""); updateSession({ backgroundImage: "" }); }}>清除</button></>}
+                            {backgroundImage && <><span className="menu-desc mr-1">已设置</span><button className="menu-desc mr-1 text-[var(--c-danger)]" onClick={e => { e.preventDefault(); const old = [session.backgroundImage, session.backgroundOriginal]; setBackgroundImage(""); updateSession({ backgroundImage: "", backgroundOriginal: "" }); pushBackgroundNotice("移除了聊天背景"); void releaseChatBackground(...old); }}>清除</button></>}
                             <ChevronRight size={16} />
                         </div>
-                        <input type="file" accept="image/*" onChange={e => handleImageUpload(e, setBackgroundImage, "backgroundImage")} className="hidden" />
+                        <input type="file" accept="image/*" onChange={async e => { const input = e.currentTarget; await handleImageUpload(e, setBackgroundImage, "backgroundImage"); input.value = ""; }} className="hidden" />
                     </label>
+                    <button className="menu-item" onClick={() => setShowColors(v => !v)}>
+                        <div className="menu-label-group"><span className="menu-label">气泡改色</span></div>
+                        <div className="menu-right"><span className="menu-desc mr-1">颜色与透明度</span><ChevronRight size={16} /></div>
+                    </button>
+                    {showColors && (
+                        <div className="menu-item cs-colors">
+                            <label>我的 <input type="color" value={prefs.meColor || pickerColor("me")} onChange={e => savePrefs({ meColor: e.target.value })} /></label>
+                            <label>对方 <input type="color" value={prefs.themColor || pickerColor("them")} onChange={e => savePrefs({ themColor: e.target.value })} /></label>
+                            <label>透明度 <input type="range" min={30} max={100} value={prefs.opacity ?? 100} onChange={e => savePrefs({ opacity: Number(e.target.value) })} /></label>
+                            <button type="button" onClick={() => savePrefs({ meColor: undefined, themColor: undefined, opacity: undefined })}>还原</button>
+                        </div>
+                    )}
+                    {!session.isGroup && <ChatPlacesSettings key={session.id} sessionId={session.id} icon={<ChatInfoIcon icon={MapPin} color={BINDING_ACCENTS.api} />} />}
+                    <div className="menu-item cs-presets-item">
+                        <div className="menu-label-group"><span className="menu-label">聊天室美化</span><span className="menu-desc">仅应用于当前聊天</span></div>
+                        <div className="cs-presets">
+                            {([["classic", "经典", "#38acfc", "#e9e9eb"], ["glass", "原生玻璃", "#46B7FA", "#E9E9EA"]] as const).map(([id, name, me, them]) => (
+                                <button key={id} type="button" className="cs-preset" aria-pressed={(prefs.skin || "classic") === id} onClick={() => savePrefs({ skin: id })}>
+                                    <span className="cs-preset-them" style={{ background: them, color: "#000", borderRadius: id === "glass" ? 20 : undefined }}>你好</span>
+                                    <span className="cs-preset-me" style={{ background: me, color: "#fff", borderRadius: id === "glass" ? 20 : undefined }}>在呢</span>
+                                    <span className="cs-preset-name">{name}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="menu-item cs-presets-item">
+                        <div className="menu-label-group"><span className="menu-label">美化预设</span><span className="menu-desc">仅应用于当前聊天，选择后会替换自选颜色</span></div>
+                        <div className="cs-presets">
+                            {BUBBLE_PRESETS.map(item => (
+                                <button key={item.id} type="button" className="cs-preset" aria-pressed={(prefs.preset || "classic") === item.id} onClick={() => savePrefs({ preset: item.id, meColor: undefined, themColor: undefined })}>
+                                    <span className="cs-preset-them" style={{ background: item.colors.them, color: item.colors.themText }}>你好</span>
+                                    <span className="cs-preset-me" style={{ background: item.colors.me, color: item.colors.meText }}>在呢</span>
+                                    <span className="cs-preset-name">{item.name}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
                     {session.isGroup ? (
                         <>
                             <div className="menu-item" style={{ cursor: "default" }}>
@@ -1219,11 +1317,36 @@ export function ChatSettingsPanel({
                         </div>
                         <input type="file" accept="image/*" onChange={e => handleImageUpload(e, setVoiceBackground, "voiceBackground")} className="hidden" />
                     </label>
-                </div>
-
-                {/* Advanced */}
-                <div className="menu-group">
-                    <KeyboardAutoSendDebounceItem sessionId={session.id} />
+                    <>
+                    </>
+                    <>
+                    </>
+                        <div className="menu-item">
+                            <ChatInfoIcon icon={Smile} color={BINDING_ACCENTS.preset} />
+                            <div className="menu-label-group">
+                                <span className="menu-label">丢弃无效表情包</span>
+                                <span className="menu-desc">角色发送不存在的表情包时自动丢弃该消息</span>
+                            </div>
+                            <div className="menu-right">
+                                <Toggle
+                                    checked={discardInvalidStickers}
+                                    onChange={c => {
+                                        setDiscardInvalidStickers(c);
+                                        updateSession({ discardInvalidStickers: c });
+                                    }}
+                                />
+                            </div>
+                        </div>
+                        <button className="menu-item" onClick={() => setShowScreenEffects(true)}>
+                            <ChatInfoIcon icon={Sparkles} color={BINDING_ACCENTS.preset} />
+                            <div className="menu-label-group">
+                                <span className="menu-label">全屏特效</span>
+                                <span className="menu-desc">消息包含触发词时播放表情雨/礼花，全局生效</span>
+                            </div>
+                            <div className="menu-right">
+                                <ChevronRight size={16} />
+                            </div>
+                        </button>
                     <button className="menu-item" onClick={() => setEditingCSS(true)}>
                         <ChatInfoIcon icon={Code} color={BINDING_ACCENTS.embedding} />
                         <div className="menu-label-group"><span className="menu-label">自定义 CSS 样式</span></div>
@@ -1233,8 +1356,8 @@ export function ChatSettingsPanel({
                         </div>
                     </button>
                 </div>
-
                 {/* Destructive Actions */}
+                <p className="cs-label">会话管理</p>
                 <div className="menu-group">
                     {!session.isGroup && (
                     <button className="menu-item" onClick={() => setShowConfirmDelete(true)}>
@@ -1249,6 +1372,25 @@ export function ChatSettingsPanel({
                             <span className="menu-desc">切换到文本协议 API 前使用</span>
                         </div>
                     </button>
+                    {!session.isGroup && (
+                        <button className="menu-item" onClick={toggleBlock}>
+                            <ChatInfoIcon icon={Trash2} color="var(--c-danger)" />
+                            <div className="menu-label-group">
+                                <span className="menu-label menu-label-danger">{blockedByMe ? "解除拉黑" : "拉黑好友"}</span>
+                                <span className="menu-desc">拉黑后聊天停用，只能用短信联系</span>
+                            </div>
+                        </button>
+                    )}
+                    <div className="menu-item" style={{ gap: 16 }}>
+                        <button type="button" onClick={() => exportChat(session.id)}>导出聊天记录</button>
+                        <label style={{ cursor: "pointer" }}>导入聊天记录<input type="file" accept=".json,application/json" hidden onChange={async e => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (!file) return;
+                            try { window.alert(`导入了 ${await importChat(session.id, file)} 条，重新进入聊天即可看到`); }
+                            catch (err) { window.alert(err instanceof Error ? err.message : "导入失败"); }
+                        }} /></label>
+                    </div>
                     <button className="menu-item" onClick={() => setShowConfirmClear(true)}>
                         <ChatInfoIcon icon={Trash2} color="var(--c-danger)" />
                         <div className="menu-label-group">

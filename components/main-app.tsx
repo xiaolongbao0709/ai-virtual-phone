@@ -7,7 +7,12 @@ import { AccountGate } from "@/components/auth/account-gate";
 import { CloudBackupScheduler } from "@/components/cloud-backup-scheduler";
 import { RealityBridgeScheduler } from "@/components/reality-bridge-scheduler";
 import { MediaMaintenanceScheduler } from "@/components/media-maintenance-scheduler";
+import { BlockedSmsScheduler } from "@/components/sms-app";
+import { ImageMemoryScheduler } from "@/components/image-memory-scheduler";
 import { DesktopShell } from "./desktop-shell";
+import { HolidayCardHost } from "./holiday-cards";
+import { FocusHost } from "./chat/focus-companion";
+import { DailySongScheduler } from "./music/daily-song-scheduler";
 import { OfflinePushRevampAnnouncement } from "./offline-push-revamp-announcement";
 import { SplashAnimation } from "./splash-animation";
 import { MusicProvider } from "@/lib/music-context";
@@ -318,9 +323,14 @@ export function MainApp() {
               initialThemeAssets={preparedDesktopTheme?.assets}
             />
             <OfflinePushRevampAnnouncement />
+            <HolidayCardHost />
+            <FocusHost />
+            <DailySongScheduler />
             <CloudBackupScheduler />
             <RealityBridgeScheduler />
             <MediaMaintenanceScheduler />
+            <BlockedSmsScheduler />
+            <ImageMemoryScheduler />
           </MusicProvider>
         </main>
       )}

@@ -7,6 +7,45 @@ const MENSTRUAL_PERIOD_CARE_TRIGGERS_KEY = "ai_phone_menstrual_period_care_trigg
 registerKvMigration(MENSTRUAL_CONFIG_KEY);
 registerKvMigration(MENSTRUAL_RECORDS_KEY);
 registerKvMigration(MENSTRUAL_PERIOD_CARE_TRIGGERS_KEY);
+const MENSTRUAL_LOGS_KEY = "ai_phone_menstrual_logs_v1";
+registerKvMigration(MENSTRUAL_LOGS_KEY);
+
+export const FLOW_OPTIONS = ["少", "中", "多"];
+export const PAIN_OPTIONS = ["不痛", "轻微", "明显", "很痛"];
+export const MOOD_OPTIONS = ["平静", "开心", "烦躁", "低落", "疲惫"];
+
+/** 每日记录，按日期存 */
+export type MenstrualDayLog = { flow?: string; pain?: string; mood?: string; note?: string };
+
+export function loadMenstrualLogs(): Record<string, MenstrualDayLog> {
+  if (typeof window === "undefined") return {};
+  try {
+    const parsed = JSON.parse(kvGet(MENSTRUAL_LOGS_KEY) || "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveMenstrualLog(date: string, patch: MenstrualDayLog): Record<string, MenstrualDayLog> {
+  const logs = loadMenstrualLogs();
+  const next = { ...logs[date], ...patch };
+  if (Object.values(next).some(Boolean)) logs[date] = next;
+  else delete logs[date];
+  if (typeof window !== "undefined") kvSet(MENSTRUAL_LOGS_KEY, JSON.stringify(logs));
+  return logs;
+}
+
+/** 用最近几次开始日期的间隔算平均周期；超出 21–60 天的间隔多半是漏记，不计入 */
+export function getAverageCycle(records: MenstrualRecord[], currentStart: string | null): { days: number; count: number } | null {
+  const starts = Array.from(new Set([...records.map(r => r.startDate), ...(currentStart ? [currentStart] : [])])).sort();
+  const gaps = starts.slice(1)
+    .map((date, i) => daysBetween(starts[i], date))
+    .filter(gap => gap >= 21 && gap <= 60)
+    .slice(-6);
+  if (!gaps.length) return null;
+  return { days: Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length), count: gaps.length };
+}
 
 export type MenstrualPeriodCareLeadDays = 1 | 2 | 3;
 
@@ -410,6 +449,18 @@ export function getNextPredictedPeriodStart(
 }
 
 export function getMenstrualPeriodCareEvent(
+  records: MenstrualRecord[],
+  config: MenstrualConfig,
+  targetDate = formatIsoDate(new Date()),
+): MenstrualPeriodCareEvent | null {
+  const event = buildPeriodCareEvent(records, config, targetDate);
+  if (!event) return null;
+  const log = loadMenstrualLogs()[targetDate];
+  const parts = [log?.flow && `流量${log.flow}`, log?.pain && `痛经：${log.pain}`, log?.mood && `心情${log.mood}`].filter(Boolean);
+  return parts.length ? { ...event, context: `${event.context}{{user}}当天记录：${parts.join("，")}。` } : event;
+}
+
+function buildPeriodCareEvent(
   records: MenstrualRecord[],
   config: MenstrualConfig,
   targetDate = formatIsoDate(new Date()),

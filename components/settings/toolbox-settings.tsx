@@ -34,7 +34,10 @@ import {
     TOOLBOX_MANAGEMENT_CAPABILITY_ID,
 } from "@/lib/internal-capability-storage";
 import { discoverMcpTools, startMcpOAuth } from "@/lib/tool-executor";
+import { MCP_PRESETS, type McpPreset } from "@/lib/mcp-presets";
 import { getMaxToolRounds, loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
+import { DOUYIN_CAPABILITY_ID } from "@/lib/douyin-tool";
+import { DouyinToolboxPanel } from "@/components/settings/douyin-toolbox-panel";
 import { SettingsContext } from "@/components/phone-settings-app";
 import { Toggle, Input, Textarea, Select } from "@/components/ui/form";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
@@ -261,7 +264,7 @@ export function ToolboxSettings() {
     }
 
     function defaultInternalMode(id: string): InternalCapabilityConfig["mode"] {
-        return id === NOTE_WALL_CAPABILITY_ID || id === MUSIC_CONTROL_CAPABILITY_ID || id === CALENDAR_MANAGEMENT_CAPABILITY_ID || id === LOCAL_DATA_LIBRARY_CAPABILITY_ID || id === TOOLBOX_MANAGEMENT_CAPABILITY_ID ? "auto" : "confirm";
+        return id === "character_album" || id === NOTE_WALL_CAPABILITY_ID || id === MUSIC_CONTROL_CAPABILITY_ID || id === CALENDAR_MANAGEMENT_CAPABILITY_ID || id === LOCAL_DATA_LIBRARY_CAPABILITY_ID || id === TOOLBOX_MANAGEMENT_CAPABILITY_ID ? "auto" : "confirm";
     }
 
     function isAutoOnlyInternalCapability(id: string): boolean {
@@ -269,6 +272,9 @@ export function ToolboxSettings() {
     }
 
     function getAutoOnlyCapabilityDetail(id: string): string {
+        if (id === "character_album") {
+            return "角色相册开启后，角色可以通过工具发送自己相册分组里的图片、视频和音频。在相册 APP 的“角色相册分组”里添加内容。";
+        }
         if (id === MUSIC_CONTROL_CAPABILITY_ID) {
             return "网易云音乐开启后，角色可以通过工具读取你的本地歌单、网易云歌单、歌单歌曲和当前播放列表，并执行加入播放列表、查看当前歌曲、切换歌曲等播放操作。";
         }
@@ -337,6 +343,9 @@ export function ToolboxSettings() {
 
     function addMcpServer() {
         setDraftMcp(createMcpServer("新MCP服务器", ""));
+    }
+    function addMcpPreset({ name, description, url, directFetch }: McpPreset) {
+        setDraftMcp({ ...createMcpServer(name, url), description, directFetch });
     }
     function confirmDraftMcp() {
         if (!draftMcp) return;
@@ -1237,6 +1246,24 @@ export function ToolboxSettings() {
                 </div>
             )}
 
+            <details className="ui-group-card mt-2">
+                <summary className="menu-label cursor-pointer">内置 MCP（{MCP_PRESETS.length}）</summary>
+                {MCP_PRESETS.map(p => {
+                    const added = mcpServers.some(s => s.name === p.name);
+                    return (
+                        <div key={p.name} className="flex items-center justify-between gap-3 py-2">
+                            <div className="min-w-0 flex flex-col gap-1">
+                                <span className="menu-label">{p.name}</span>
+                                <span className="menu-desc !mt-0">{p.description}。{p.hint}</span>
+                            </div>
+                            <button type="button" className="ui-link-btn shrink-0" disabled={added} onClick={() => addMcpPreset(p)}>
+                                {added ? "已添加" : "添加"}
+                            </button>
+                        </div>
+                    );
+                })}
+            </details>
+
             {/* ── REST package edit modal ── */}
             {editRestPackage && (() => {
                 const setP = (updates: Partial<RestToolPackageConfig>) => {
@@ -1672,6 +1699,16 @@ export function ToolboxSettings() {
             {editInternalId && (() => {
                 const capability = internalCapabilities.find(item => item.id === editInternalId);
                 if (!capability) return null;
+                if (capability.id === DOUYIN_CAPABILITY_ID) {
+                    return (
+                        <ContentDialog title={capability.name} confirmLabel="完成" onConfirm={() => setEditInternalId(null)} onCancel={() => setEditInternalId(null)}>
+                            <DouyinToolboxPanel
+                                enabled={capability.enabled && capability.mode !== "off"}
+                                onToggle={on => updateInternalCapability(capability.id, { enabled: on, mode: on ? "auto" : "off" })}
+                            />
+                        </ContentDialog>
+                    );
+                }
                 if (isAutoOnlyInternalCapability(capability.id)) {
                     return (
                         <ContentDialog

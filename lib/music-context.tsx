@@ -39,6 +39,7 @@ export type MusicActions = {
     setVolume: (vol: number) => void;
     stop: () => void;
     dismissFloat: () => void;
+    holdIntent: () => () => boolean;
     openFullPlayer: () => void;
     closeFullPlayer: () => void;
 };
@@ -95,6 +96,12 @@ function persistQueue(q: MusicTrack[]): void {
 export function MusicProvider({ children }: { children: ReactNode }) {
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const blobUrlRef = useRef<string | null>(null);
+    const intentRef = useRef(0); // 暂停、关闭或点了别的歌就加一，旧的加载作废
+    /** 异步取歌前调用；返回的函数为 false 时，不要再开始播放 */
+    const holdIntent = useCallback(() => {
+        const id = ++intentRef.current;
+        return () => id === intentRef.current;
+    }, []);
 
     const [currentTrack, setCurrentTrack] = useState<MusicTrack | null>(null);
     const [isPlaying, setIsPlaying] = useState(false);
@@ -191,19 +198,21 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         const audio = audioRef.current;
         if (!audio) return;
 
-        cleanupBlobUrl();
+        const still = holdIntent();
         audio.pause();
 
         // Netease tracks: fetch play URL from API
         if (track.id.startsWith("netease_")) {
             const nid = parseInt(track.id.replace("netease_", ""), 10);
             const playUrl = await getNeteasePlayUrl(nid);
-            if (!playUrl) return;
+            if (!playUrl || !still()) return;
+            cleanupBlobUrl();
             audio.src = playUrl;
         } else {
             // Local tracks: load blob from IndexedDB
             const blob = await getAudioBlob(track.id);
-            if (!blob) return;
+            if (!blob || !still()) return;
+            cleanupBlobUrl();
             const url = URL.createObjectURL(blob);
             blobUrlRef.current = url;
             audio.src = url;
@@ -220,7 +229,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         } catch {
             // Autoplay blocked — user interaction needed
         }
-    }, [cleanupBlobUrl]);
+    }, [cleanupBlobUrl, holdIntent]);
 
     const playTrack = useCallback((track: MusicTrack) => {
         setFloatDismissed(false);
@@ -231,6 +240,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const playUrl = useCallback((url: string, track: MusicTrack) => {
         const audio = audioRef.current;
         if (!audio) return;
+        intentRef.current++;
         setFloatDismissed(false);
         cleanupBlobUrl();
         audio.pause();
@@ -241,6 +251,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     }, [cleanupBlobUrl]);
 
     const pause = useCallback(() => {
+        intentRef.current++;
         audioRef.current?.pause();
     }, []);
 
@@ -252,7 +263,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         const audio = audioRef.current;
         if (!audio) return;
         if (audio.paused) audio.play().catch(() => {});
-        else audio.pause();
+        else { intentRef.current++; audio.pause(); }
     }, []);
 
     const next = useCallback(() => {
@@ -303,9 +314,12 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
     const stop = useCallback(() => {
         const audio = audioRef.current;
+        intentRef.current++;
         if (audio) {
             audio.pause();
-            audio.currentTime = 0;
+            // 卸掉音源，耳机线控和锁屏按钮也无法把它叫回来
+            audio.removeAttribute("src");
+            audio.load();
         }
         cleanupBlobUrl();
         setCurrentTrack(null);
@@ -324,14 +338,15 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     }, []);
 
     const dismissFloat = useCallback(() => {
-        audioRef.current?.pause();
+        stop();
         setFloatDismissed(true);
-    }, []);
+    }, [stop]);
 
     const openFullPlayer = useCallback(() => { setFloatDismissed(false); setShowFullPlayer(true); }, []);
     const closeFullPlayer = useCallback(() => setShowFullPlayer(false), []);
 
     const playResolvedTrack = useCallback(async (track: MusicTrack): Promise<{ ok: boolean; message: string; track?: MusicTrack }> => {
+        const still = holdIntent();
         setFloatDismissed(false);
         setQueueRaw(prev => prev.some(item => item.id === track.id) ? prev : [track, ...prev]);
 
@@ -351,16 +366,19 @@ export function MusicProvider({ children }: { children: ReactNode }) {
                 coverUrl: detail?.coverUrl || track.coverUrl,
                 lyrics: lyrics || track.lyrics,
             };
+            if (!still()) return { ok: false, message: "播放已取消" };
             playUrl(url, resolvedTrack);
             return { ok: true, message: `正在播放「${resolvedTrack.title}」`, track: resolvedTrack };
         }
 
         playTrack(track);
         return { ok: true, message: `正在播放「${track.title}」`, track };
-    }, [playTrack, playUrl]);
+    }, [playTrack, playUrl, holdIntent]);
 
     const playByQuery = useCallback(async (query: string, artist?: string): Promise<{ ok: boolean; message: string; track?: MusicTrack }> => {
+        const still = holdIntent();
         const found = await findPlayableMatch(query, artist);
+        if (!still()) return { ok: false, message: "播放已取消" };
         if (!found) return { ok: false, message: "没有找到可播放的音乐" };
         const { result, playUrl: onlineUrl } = found;
         if (result.source === "local" && result.localTrack) {
@@ -382,13 +400,14 @@ export function MusicProvider({ children }: { children: ReactNode }) {
                 liked: false,
                 addedAt: new Date().toISOString(),
             };
+            if (!still()) return { ok: false, message: "播放已取消" };
             setFloatDismissed(false);
             setQueueRaw(prev => prev.some(item => item.id === track.id) ? prev : [track, ...prev]);
             playUrl(onlineUrl, track);
             return { ok: true, message: `正在播放「${track.title}」`, track };
         }
         return { ok: false, message: "没有找到可播放的音乐" };
-    }, [playResolvedTrack, playUrl]);
+    }, [playResolvedTrack, playUrl, holdIntent]);
 
     const addToQueue = useCallback(async (
         tracksToAdd: MusicTrack[],
@@ -449,7 +468,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const controlsValue = useMemo<MusicControlsValue>(() => ({
         currentTrack, isPlaying, duration, playMode, queue, volume, showFullPlayer, floatDismissed,
         playTrack, playUrl, pause, resume, togglePlay, next, prev, seek,
-        setPlayMode, setQueue, removeFromQueue, setVolume, stop, dismissFloat, openFullPlayer, closeFullPlayer,
+        setPlayMode, setQueue, removeFromQueue, setVolume, stop, dismissFloat, holdIntent, openFullPlayer, closeFullPlayer,
     }), [
         currentTrack, isPlaying, duration, playMode, queue, volume, showFullPlayer, floatDismissed,
         playTrack, playUrl, pause, resume, togglePlay, next, prev, seek,

@@ -3009,6 +3009,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
+  min-width: var(--voice-min-width);
   padding: 1px 10px 0px 2px; /* reduced vertical padding to keep total bubble height ~45px */
   cursor: pointer;
   user-select: none;
@@ -3053,6 +3054,9 @@
 @keyframes voice-bar-bounce {
   0% { transform: scaleY(0.62); }
   100% { transform: scaleY(1.02); }
+}
+.voice-msg-bar-extra {
+  display: none;
 }
 .voice-msg-dur {
   font-size: calc(9.9px*var(--app-text-scale,1));

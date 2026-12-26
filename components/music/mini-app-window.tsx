@@ -7,6 +7,7 @@ import { useRef, useState, useCallback, useEffect, type ReactNode } from "react"
 const PHONE_W = 390;
 const PHONE_H = 844;
 const TITLEBAR_H = 28;
+const FOOTER_H = 78;
 
 interface MiniAppWindowProps {
     children: ReactNode;
@@ -18,6 +19,9 @@ interface MiniAppWindowProps {
     minWidth?: number;
     minHeight?: number;
     visible?: boolean;
+    className?: string;
+    /** 固定在底部的操作区，高度按 FOOTER_H 计算 */
+    footer?: ReactNode;
 }
 
 export default function MiniAppWindow({
@@ -27,6 +31,8 @@ export default function MiniAppWindow({
     minWidth = 140,
     minHeight = 160,
     visible = true,
+    className = "",
+    footer,
 }: MiniAppWindowProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const [pos, setPos] = useState({ x: 20, y: 60 });
@@ -36,7 +42,7 @@ export default function MiniAppWindow({
 
     // Scale based on width only — height scrolls
     const scale = size.w / PHONE_W;
-    const contentH = size.h - TITLEBAR_H;
+    const contentH = size.h - TITLEBAR_H - (footer ? FOOTER_H : 0);
 
     // Clamp position within the phone screen
     const clamp = useCallback((x: number, y: number, w: number, h: number) => {
@@ -99,7 +105,8 @@ export default function MiniAppWindow({
     return (
         <div
             ref={containerRef}
-            className="mini-app-window"
+            className={`mini-app-window ${className}`}
+            data-screen-share={footer ? "" : undefined}
             style={{ left: pos.x, top: pos.y, width: size.w, height: size.h, display: visible ? undefined : "none" }}
         >
             {/* Title bar — draggable */}
@@ -142,6 +149,8 @@ export default function MiniAppWindow({
                     {children}
                 </div>
             </div>
+
+            {footer}
 
             {/* Resize handle */}
             <div

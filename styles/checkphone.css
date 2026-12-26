@@ -19971,3 +19971,37 @@
 .cp-scroll-guard > * {
   flex-shrink: 0;
 }
+
+/* ── 查手机桌面工具栏：左右各一个玻璃胶囊，按钮之间用细线分隔 ── */
+.cp-floating-controls { padding: 0 16px; }
+.cp-floating-controls .cp-floating-settings,
+.cp-floating-controls .cp-floating-actions { gap: 0; padding: 3px; isolation: isolate; }
+/* 背景放在伪元素上，避免影响设置弹窗自身的毛玻璃 */
+.cp-floating-controls .cp-floating-settings::before,
+.cp-floating-controls .cp-floating-actions::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 999px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,.82), rgba(255,255,255,.58));
+  border: .5px solid rgba(110,110,118,.22);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.95), 0 6px 18px rgba(0,0,0,.1);
+  -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
+}
+.cp-floating-controls .cp-floating-settings > button,
+.cp-floating-controls .cp-floating-actions > button {
+  position: relative; width: 42px; height: 38px; border: 0; border-radius: 999px; background: transparent; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; color: #111; transition: background .15s ease;
+}
+.cp-floating-controls .cp-floating-settings > button + button::before,
+.cp-floating-controls .cp-floating-actions > button + button::before {
+  content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: .5px; background: rgba(60,60,67,.2);
+}
+.cp-floating-controls .cp-floating-settings > button:active,
+.cp-floating-controls .cp-floating-actions > button:active:not(:disabled) { background: rgba(0,0,0,.08); transform: none; }
+.cp-floating-controls .cp-floating-settings > button.is-active { background: rgba(17,17,17,.84); color: #fff; }
+.cp-floating-controls .cp-floating-settings > button.is-active::before { content: none; }
+.cp-fullscreen-inner:not(.is-empty) .cp-floating-controls .cp-float-clear { color: #d70015; }
+.cp-floating-controls button:focus-visible { outline: 2px solid #0a84ff; outline-offset: -2px; }
+.cp-fullscreen-inner.is-empty .cp-floating-controls :is(.cp-floating-settings, .cp-floating-actions)::before {
+  background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.14); box-shadow: none;
+}
+.cp-fullscreen-inner.is-empty .cp-floating-controls button { border: 0; background: transparent; color: rgba(255,255,255,.7); }
+.cp-fullscreen-inner.is-empty .cp-floating-controls button::before { background: rgba(255,255,255,.14); }

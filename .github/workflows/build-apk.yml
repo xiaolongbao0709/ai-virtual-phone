@@ -1,0 +1,82 @@
+name: Build APK
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "你的网址（https:// 开头）"
+        required: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: repo }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - name: Build
+        env:
+          APP_URL: ${{ inputs.url }}
+          KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          LOG="$RUNNER_TEMP/build.log"
+          exec > >(tee "$LOG") 2>&1
+          STEP="检查网址和密钥"
+          report() {
+            code=$?
+            [ $code -eq 0 ] && return
+            sleep 1
+            err=$(grep -m1 -A25 'What went wrong' "$LOG" || tail -n 20 "$LOG")
+            msg=$(echo "$err" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=失败步骤：$STEP::$msg"
+          }
+          trap report EXIT
+          APP_URL=$(echo "$APP_URL" | tr -d '[:space:]')
+          [[ "$APP_URL" == *://* ]] || APP_URL="https://$APP_URL"
+          [[ "$APP_URL" == https://* ]] || { echo "网址必须是 https 的：$APP_URL"; exit 1; }
+          export APP_URL
+          [ -n "$KEYSTORE" ] || { echo "没有读到密钥 DEBUG_KEYSTORE_B64，请到 Settings 里添加"; exit 1; }
+          mkdir -p ~/.android
+          echo "$KEYSTORE" | tr -d '[:space:]' | base64 -d > ~/.android/debug.keystore || { echo "密钥内容不完整，请重新全选复制"; exit 1; }
+          keytool -list -keystore ~/.android/debug.keystore -storepass android >/dev/null || { echo "密钥内容不对，请重新全选复制"; exit 1; }
+          STEP="安装 Capacitor"
+          mkdir shell && cd shell && mkdir www && echo "Float" > www/index.html
+          npm init -y >/dev/null
+          npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
+          node -e 'require("fs").writeFileSync("capacitor.config.json", JSON.stringify({appId:"com.weiguzhi.floatapp",appName:"Float",webDir:"www",server:{url:process.env.APP_URL}}))'
+          STEP="生成安卓工程"
+          npx cap add android
+          # 声明定位权限，否则安装包里的地图拿不到位置
+          sed -i 's#</manifest>#<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/></manifest>#' android/app/src/main/AndroidManifest.xml
+          STEP="换上应用图标"
+          REPO="$GITHUB_WORKSPACE/repo"
+          ICON="$REPO/app-icon.png"
+          [ -f "$ICON" ] || ICON="$REPO/public/icon-192.png"
+          [ -f "$ICON" ] || { echo "找不到图标：app-icon.png 或 public/icon-192.png"; exit 1; }
+          command -v convert >/dev/null || sudo apt-get install -y imagemagick
+          RES=android/app/src/main/res
+          BG=$(convert "$ICON" -background white -flatten -resize '100x100!' -format '%[hex:u.p{50,3}]' info:)
+          for item in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+            IFS=: read -r name size full <<< "$item"
+            dir="$RES/mipmap-$name"
+            mkdir -p "$dir"
+            convert "$ICON" -resize "${size}x${size}" "PNG32:$dir/ic_launcher.png"
+            cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
+            inner=$((full * 2 / 3))
+            convert "$ICON" -resize "${inner}x${inner}" -background none -gravity center -extent "${full}x${full}" "PNG32:$dir/ic_launcher_foreground.png"
+          done
+          mkdir -p "$RES/values" "$RES/mipmap-anydpi-v26"
+          echo "<resources><color name=\"float_icon_bg\">#${BG:0:6}</color></resources>" > "$RES/values/float_icon_bg.xml"
+          XML='<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/float_icon_bg"/><foreground android:drawable="@mipmap/ic_launcher_foreground"/></adaptive-icon>'
+          echo "$XML" > "$RES/mipmap-anydpi-v26/ic_launcher.xml"
+          echo "$XML" > "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+          STEP="写入版本号"
+          VERSION=$(grep -m1 -oE 'version: "[^"]+"' "$REPO/lib/changelog.ts" | cut -d'"' -f2)
+          sed -i -E "s/versionCode [0-9]+/versionCode $GITHUB_RUN_NUMBER/; s/versionName \"[^\"]*\"/versionName \"$VERSION\"/" android/app/build.gradle
+          STEP="编译 APK"
+          cd android && ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v6
+        with:
+          name: float-apk
+          path: shell/android/app/build/outputs/apk/debug/app-debug.apk

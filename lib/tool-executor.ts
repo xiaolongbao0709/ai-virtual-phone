@@ -23,7 +23,11 @@ import {
 } from "./tool-storage";
 import { executeCustomAppToolCall } from "./custom-app-tool-runtime";
 import { characterWorkspace, agentComputerRequest, isAgentComputerConfigured } from "./agent-computer";
-import { AGENT_COMPUTER_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
+import { loadAlbum } from "./character-album";
+import { KEEPSAKE_TOOLS } from "./keepsake-tool-defs";
+import { DOUYIN_CAPABILITY_ID, DOUYIN_TOOL_NAME, runDouyinTool } from "./douyin-tool";
+import { runKeepsakeTool } from "./keepsake-tools";
+import { CHARACTER_ALBUM_CAPABILITY_ID, AGENT_COMPUTER_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
 import { bridgeConnection, loadBridgeDataItems, loadBridgeShortcutActions, readAllBridgeStateSnapshots, readBridgeStateSnapshot } from "./reality-bridge/storage";
 import { createShortcutCommand, deliverShortcutCommand, waitForShortcutCommand } from "./shortcut-command-client";
 import { loadMemoryEntriesByType, saveMemoryEntry } from "./memory-storage";
@@ -91,6 +95,8 @@ export type MemoryWriteRequest = {
 };
 
 export type ToolExecutionContext = {
+    /** 包住每次顶层工具调用：用于执行前确认和留记录 */
+    guard?: (call: ToolCall, run: () => Promise<ToolResult>) => Promise<ToolResult>;
     appId?: string;
     sessionId?: string;
     characterId?: string;
@@ -440,7 +446,14 @@ export function parseToolCalls(text: string): { cleanText: string; toolCalls: To
 
 export async function executeToolCalls(toolCalls: ToolCall[], context?: ToolExecutionContext): Promise<ToolResult[]> {
     throwIfAborted(context?.signal);
-    return Promise.all(toolCalls.map(call => executeSingleToolCall(call, context, { depth: 0 })));
+    const guard = context?.guard;
+    if (!guard) return Promise.all(toolCalls.map(call => executeSingleToolCall(call, context, { depth: 0 })));
+    // 逐个执行，确认框不会叠在一起
+    const results: ToolResult[] = [];
+    for (const call of toolCalls) {
+        results.push(await guard(call, () => executeSingleToolCall(call, context, { depth: 0 })));
+    }
+    return results;
 }
 
 type ToolExecutionHint = {
@@ -788,6 +801,9 @@ async function executeInternalTool(call: ToolCall, context?: ToolExecutionContex
     if (isCalendarToolName(call.name)) return executeCalendarTool(call, context);
     if (isLocalDataToolName(call.name)) return executeLocalDataTool(call);
     if (isToolboxManagementToolName(call.name)) return executeToolboxManagementTool(call);
+    if (call.name === "角色相册") return executeCharacterAlbumTool(call, context);
+    if (call.name === DOUYIN_TOOL_NAME) return executeDouyinTool(call);
+    if (KEEPSAKE_TOOLS.some(t => t.name === call.name)) return executeKeepsakeTool(call, context);
     if (call.name === "发送文件") return executeSendFileTool(call);
     if (call.name === "角色电脑") return executeAgentComputerTool(call, context);
     if (isRealityBridgeToolName(call.name)) return executeRealityBridgeTool(call, context);
@@ -2271,6 +2287,58 @@ async function executeAgentComputerTool(call: ToolCall, context?: ToolExecutionC
 }
 
 // ── Send File Tool ───────────────────────────────
+
+async function executeCharacterAlbumTool(call: ToolCall, context?: ToolExecutionContext): Promise<ToolResult> {
+    const capability = getInternalCapability(CHARACTER_ALBUM_CAPABILITY_ID);
+    if (!capability || !capability.enabled || capability.mode === "off") {
+        return { name: call.name, success: false, error: "角色相册能力未启用", continueConversation: false, persistToHistory: false };
+    }
+    // 只能发当前角色自己分组里的内容
+    const own = (await loadAlbum()).filter(i => i.characterId === context?.characterId);
+    const name = typeof call.args?.name === "string" ? call.args.name.trim() : "";
+    const item = own.find(i => i.name === name);
+    if (!item) {
+        const list = own.map(i => i.name).join("、") || "（相册是空的）";
+        return { name: call.name, success: false, error: `相册里没有「${name}」。可用内容：${list}`, continueConversation: true };
+    }
+    return {
+        name: call.name,
+        success: true,
+        data: `已发送相册内容：${item.name}`,
+        continueConversation: true,
+        persistToHistory: true,
+        mediaAttachments: [{ type: item.type, url: item.url, title: item.name }],
+    };
+}
+
+async function executeKeepsakeTool(call: ToolCall, context?: ToolExecutionContext): Promise<ToolResult> {
+    const id = KEEPSAKE_TOOLS.find(t => t.name === call.name)!.id;
+    const capability = getInternalCapability(id);
+    if (!capability?.enabled || capability.mode === "off" || !context?.characterId) {
+        return { name: call.name, success: false, error: `${call.name}能力未启用`, continueConversation: false, persistToHistory: false };
+    }
+    try {
+        const result = await runKeepsakeTool(call.name, call.args ?? {}, context.characterId);
+        return {
+            name: call.name, success: true, data: result.text, continueConversation: true, persistToHistory: true,
+            ...(result.image ? { mediaAttachments: [{ type: "image" as const, url: result.image, title: "合照" }] } : {}),
+        };
+    } catch (err) {
+        return { name: call.name, success: false, error: err instanceof Error ? err.message : String(err), continueConversation: true };
+    }
+}
+
+async function executeDouyinTool(call: ToolCall): Promise<ToolResult> {
+    const capability = getInternalCapability(DOUYIN_CAPABILITY_ID);
+    if (!capability?.enabled || capability.mode === "off") {
+        return { name: call.name, success: false, error: "抖音评论能力未启用", continueConversation: false, persistToHistory: false };
+    }
+    try {
+        return { name: call.name, success: true, data: await runDouyinTool(call.args ?? {}), continueConversation: true, persistToHistory: true };
+    } catch (err) {
+        return { name: call.name, success: false, error: err instanceof Error ? err.message : String(err), continueConversation: true };
+    }
+}
 
 async function executeSendFileTool(call: ToolCall): Promise<ToolResult> {
     const capability = getInternalCapability(SEND_FILE_CAPABILITY_ID);

@@ -333,6 +333,13 @@ export default function MusicPlayer() {
         }));
     }, [player.currentTrack]);
 
+    const openListenTogether = useCallback(() => {
+        if (!player.currentTrack) return;
+        window.dispatchEvent(new CustomEvent("open-mini-chat", {
+            detail: { share: { type: "music", title: player.currentTrack.title, artist: player.currentTrack.artist, together: true } },
+        }));
+    }, [player.currentTrack]);
+
     const openMiniChat = useCallback(() => {
         window.dispatchEvent(new CustomEvent("open-mini-chat"));
     }, []);
@@ -372,7 +379,9 @@ export default function MusicPlayer() {
         if (target.id.startsWith("netease_")) {
             beginMusicLoadingToast(target.id);
             const nid = parseInt(target.id.replace("netease_", ""), 10);
+            const still = player.holdIntent();
             const info = await getNeteasePlayInfo(nid);
+            if (!still()) return;
             if (!info.url) {
                 showMusicToast(info.reason || "加载失败，请稍后重试", 2600);
                 return;
@@ -648,6 +657,10 @@ export default function MusicPlayer() {
                         <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
                     </svg>
                     <span>分享</span>
+                </button>
+                <button className="mp-social-btn" onClick={openListenTogether}>
+                    <span aria-hidden="true">♫</span>
+                    <span>一起听</span>
                 </button>
             </div>
 

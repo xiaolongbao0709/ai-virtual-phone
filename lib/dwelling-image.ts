@@ -1,5 +1,5 @@
 import type { DwellingRoom } from "./dwelling-storage";
-import { loadDwellingImageEnabled } from "./dwelling-storage";
+import { DWELLING_CARRY_ROOM_ID, loadDwellingImageEnabled } from "./dwelling-storage";
 import { loadImageGenerationSettings } from "./settings-storage";
 import { generateImageFromConfiguredApi } from "./image-generation-service";
 
@@ -29,6 +29,10 @@ const DWELLING_IMAGE_STYLE_SUFFIX =
 
 function buildRoomImagePrompt(room: DwellingRoom): string {
     const labels = (room.furniture || []).map(f => f.label).filter(Boolean);
+    if (room.id === DWELLING_CARRY_ROOM_ID) {
+        const things = (room.furniture || []).flatMap(f => (f.items || []).map(i => i.name)).join("、");
+        return `${room.imagePrompt?.trim() || `随身物品俯拍，${labels.join("、")}摊开摆放`}。画面包含：${labels.join("、")}，以及${things}。静物平铺俯拍摄影，低照度暗调，真实材质细节，画面中没有任何人物和可读文字`;
+    }
     const base = room.imagePrompt?.trim()
         || `${room.name}的室内场景，${labels.join("、")}自然分布在画面中`;
     const mustLine = labels.length

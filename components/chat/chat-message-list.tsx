@@ -5,7 +5,8 @@ import { ChevronLeft } from "lucide-react";
 import { loadChatSessions, loadChatContacts, ChatSession, createOrGetSession, createGroupSession, pushChatMessage, addChatContact, loadChatMessages, getLastVisibleSessionMessage, getChatMessagePreview } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
 import { Character } from "@/lib/character-types";
-import { resolveUserIdentity } from "@/lib/settings-storage";
+import { resolveUserIdentity, loadUserIdentities, saveUserIdentities } from "@/lib/settings-storage";
+import { compressImage } from "@/lib/chat-image-utils";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
 import { clearRequestsForCharacter, dispatchFriendRequestUpdated } from "@/lib/friend-request-storage";
@@ -187,13 +188,21 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                             <ChevronLeft size={24} strokeWidth={1.5} />
                         </button>
                         <div className="flex items-center gap-[10px]">
-                            <div className="w-[36px] h-[36px] rounded-full overflow-hidden bg-[var(--c-input)] flex items-center justify-center shrink-0">
+                            <label title="点击更换头像" className="cursor-pointer w-[36px] h-[36px] rounded-full overflow-hidden bg-[var(--c-input)] flex items-center justify-center shrink-0">
+                                <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = "";
+                                    if (!file || !identity) return;
+                                    const avatarUrl = await compressImage(file, 384, true);
+                                    saveUserIdentities(loadUserIdentities().map(i => i.id === identity.id ? { ...i, avatarUrl } : i));
+                                    setIdentity({ ...identity, avatarUrl });
+                                }} />
                                 {identity?.avatarUrl ? (
                                     <img src={identity.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
                                 ) : (
                                     <ChatFallbackAvatar />
                                 )}
-                            </div>
+                            </label>
                             <div className="flex flex-col whitespace-nowrap">
                                 <span className="ts-16 font-bold text-[var(--c-text-title)] leading-tight">{identity?.name || "用户"}</span>
                                 <div className="flex items-center gap-1 mt-1">

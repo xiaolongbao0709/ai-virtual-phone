@@ -1,8 +1,13 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
+import { groupPlacesPrompt } from "./chat-places";
+import { appendRetryNote } from "./retry-note";
+import { expandSocialLinks } from "./chat-link";
 import { ChatSession, ChatMessage, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled } from "./chat-storage";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
+import { appendChatBackgroundContext } from "./chat-background-vision";
+import { resolveVisionConfig } from "./chat-vision";
 import type { ApiConfig, PresetConfig, RegexConfig } from "./settings-types";
 import { loadCharacters } from "./character-storage";
 import { buildScreenEffectPromptHint } from "./chat-screen-effects";
@@ -402,6 +407,9 @@ async function buildGroupChatPromptMessages(
         truncatedAnnotatedHistory.map(msg => ({ ...msg })),
         session.visionImagePromptLimit,
     );
+    const linkVision = resolveVisionConfig() ?? (config.enableImageRecognition ? config : null);
+    await expandSocialLinks(promptHistory, linkVision ? messages => sendLLMRequest(linkVision, null, messages, []) : null,
+        linkVision && linkVision !== config ? [config, linkVision] : [config]);
     if (config.enableImageRecognition) {
         for (const msg of promptHistory) {
             await prepareVisionPromptImageMessage(msg);
@@ -503,6 +511,15 @@ async function buildGroupChatPromptMessages(
             role: "system",
             content: "本次自定义 APP AI 任务只输出严格 JSON。不要输出 Markdown 代码块、解释文字或聊天富媒体指令。",
         });
+    }
+    if (!promptProfile?.output) {
+        const singles = loadChatSessions().filter(s => !s.isGroup);
+        const members = (session.participantIds || []).map(id => ({
+            name: loadCharacters().find(c => c.id === id)?.name || "成员",
+            sessionId: singles.find(s => s.contactId === id)?.id,
+        }));
+        const places = await groupPlacesPrompt(members, !!loadChatAppSettings().timeAware, !!session.isSpectator);
+        if (places) llmMessages.push({ role: "system", content: places });
     }
     appendEmptyGenerateGuardMessage(llmMessages, config, history);
 
@@ -797,13 +814,28 @@ export async function generateGroupChatCompletion(
     session: ChatSession,
     history: ChatMessage[],
     callbacks?: ChatCompletionCallbacks,
-    options?: GroupChatPromptBuildOptions & { signal?: AbortSignal; skipMemorySummarization?: boolean },
+    options?: GroupChatPromptBuildOptions & { signal?: AbortSignal; skipMemorySummarization?: boolean; retryNote?: string },
 ): Promise<{ characterId: string; characterName: string; responseText: string }[]> {
     const { llmMessages, config, preset, regexes, nameToId, memberNames, enabledTools, userName, appTags } = await buildGroupChatPromptMessages(session, history, {
         appTags: options?.appTags,
         disableTools: options?.disableTools,
         promptProfile: options?.promptProfile,
         apiConfigId: options?.apiConfigId,
+    });
+    appendRetryNote(llmMessages, options?.retryNote);
+    const visionConfig = resolveVisionConfig();
+    await appendChatBackgroundContext(llmMessages, {
+        session,
+        appTags,
+        enableVision: Boolean(config.enableImageRecognition),
+        prepareImage: async ref => {
+            const msg = { mediaType: "image", mediaUrl: ref } as ChatMessage;
+            await prepareVisionPromptImageMessage(msg);
+            return msg.mediaUrl || null;
+        },
+        describe: visionConfig
+            ? messages => sendLLMRequest(visionConfig, null, messages, [])
+            : undefined,
     });
     const chars = loadCharacters();
     const participantIds = session.participantIds || [];
@@ -1134,7 +1166,7 @@ export type GroupOfflineChatCompletionResult = ParsedOfflineResponse & {
 export async function generateGroupOfflineChatCompletion(
     session: ChatSession,
     history: ChatMessage[],
-    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void },
+    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void; retryNote?: string },
 ): Promise<GroupOfflineChatCompletionResult> {
     const { llmMessages, config, preset, regexes } = await buildGroupChatPromptMessages(
         session,
@@ -1145,6 +1177,7 @@ export async function generateGroupOfflineChatCompletion(
             disableTools: true,
         },
     );
+    appendRetryNote(llmMessages, options?.retryNote);
     const summaryTag = preset?.story_summary_tag?.trim() || "summary";
     const thinkingTag = preset?.thinking_tag?.trim() || "thinking";
     const offlineTagEnabled = preset?.offline_thinking_enabled === true;

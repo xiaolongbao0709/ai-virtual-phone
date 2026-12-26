@@ -67,6 +67,7 @@ export default function MusicArtistPage({ artistId, artistName, onClose }: Props
 
     const playSong = useCallback(async (song: NeteaseSearchResult) => {
         setPendingSongId(song.id);
+        const still = player.holdIntent();
         const info = await getNeteasePlayInfo(song.id);
         if (!info.url) {
             setPendingSongId(null);
@@ -88,6 +89,7 @@ export default function MusicArtistPage({ artistId, artistName, onClose }: Props
             liked: false,
             addedAt: new Date().toISOString(),
         };
+        if (!still()) { setPendingSongId(null); return; }
         if (!player.queue.some(t => t.id === track.id)) {
             player.setQueue([track, ...player.queue]);
         }

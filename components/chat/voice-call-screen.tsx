@@ -13,6 +13,9 @@ import { createSTTSession, type STTSession } from "@/lib/stt-service";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
+import { TranscriptEditor } from "./transcript-editor";
+import { CallMiniWindow } from "./call-mini-window";
+import { CallAmbience } from "./call-ambience";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
 import { BilingualTextBlock } from "./message-bubble";
 import { splitBilingualText } from "@/lib/bilingual-text";
@@ -322,7 +325,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                     role: "assistant",
                     content: part.content,
                     mediaType: part.mediaType,
-                    mediaData: part.mediaData,
+                    mediaData: part.mediaData, mediaUrl: part.mediaUrl,
                     statusPanel: idx === 0 && statusPanel ? statusPanel : undefined,
                     statusRegionMode: idx === 0 && statusPanel ? statusRegionMode : undefined,
                     innerMonologue: idx === 0 && innerMonologue ? innerMonologue : undefined,
@@ -580,6 +583,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     const holdInput = useHoldToTalk({
         characterId: session.contactId,
         canStart: () => stateRef.current === "IDLE",
+        enabled: () => inputMode === "voice",
         onRecordingStart: () => {
             setInterimText("");
             if (stateRef.current === "IDLE") setCallState("USER_SPEAKING");
@@ -633,17 +637,16 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
 
     if (minimized) {
         return (
-            <button
-                type="button"
-                className="call-mini-window"
-                style={{ backgroundImage: `url(${bgImageResolved || character.avatar || ""})` }}
-                onClick={onRestore}
-                aria-label={`返回与${character.name}的语音通话`}
-                title="点击返回通话"
-            >
-                <span className="call-mini-window-overlay" />
-                <span className="call-mini-window-name">{character.name}</span>
-            </button>
+            <>
+                <CallMiniWindow
+                    image={bgImageResolved || character.avatar || ""}
+                    name={character.name}
+                    label={`返回与${character.name}的语音通话`}
+                    message={[...subtitles].reverse().find(entry => entry.role === "assistant")}
+                    onRestore={onRestore}
+                />
+                <TranscriptEditor hold={holdInput} />
+            </>
         );
     }
 
@@ -659,6 +662,8 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             />
 
             <CallVolumeControl />
+            <CallAmbience />
+            <TranscriptEditor hold={holdInput} />
 
             {onMinimize && callState !== "ENDED" && (
                 <button
@@ -806,9 +811,9 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                 {/* 按住说话提示/错误行 */}
                 {holdToTalk && inputMode === "voice" && callState !== "CONNECTING" && callState !== "ENDED" && (
                     <div className="text-center ts-12 opacity-80 px-5">
-                        {holdInput.recState === "recording" ? "松开发送"
+                        {holdInput.recState === "recording" ? "在听，说完自动发送"
                             : holdInput.recState === "transcribing" ? "识别中…"
-                            : holdInput.error || "按住下方麦克风说话"}
+                            : holdInput.error || "点一下麦克风开始免提"}
                     </div>
                 )}
 
@@ -846,8 +851,8 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                                         : callState === "IDLE" ? "idle"
                                         : "busy"
                                 }
-                                aria-label={inputMode === "text" ? "切换到语音输入" : "按住说话"}
-                                title={inputMode === "text" ? "切换到语音输入" : "按住说话"}
+                                aria-label={inputMode === "text" ? "切换到语音输入" : "开启或关闭免提"}
+                                title={inputMode === "text" ? "切换到语音输入" : "开启或关闭免提"}
                                 {...(inputMode === "voice" ? holdInput.pressHandlers : { onClick: handleInputModeToggle })}
                             >
                                 {inputMode === "text" ? (

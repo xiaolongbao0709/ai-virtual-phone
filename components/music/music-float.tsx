@@ -162,7 +162,8 @@ export default function MusicFloat({ hidden }: { hidden?: boolean }) {
     const handlePointerUp = useCallback((e: React.PointerEvent) => finishPointer(e), [finishPointer]);
     const handlePointerCancel = useCallback((e: React.PointerEvent) => finishPointer(e), [finishPointer]);
 
-    if (!player || !player.currentTrack || hidden || player.floatDismissed) return null;
+    if (!player || !player.currentTrack || hidden || player.floatDismissed
+        || localStorage.getItem("music-float-off") === "1") return null;
 
     const track = player.currentTrack;
 
@@ -204,6 +205,9 @@ export default function MusicFloat({ hidden }: { hidden?: boolean }) {
 
                 {/* Compact Controls */}
                 <div className="music-float-controls">
+                    <button className="music-float-btn" aria-label="彻底关闭悬浮播放器" title="关闭后不再出现，可在音乐设置里恢复"
+                        onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
+                        onClick={(e) => { e.stopPropagation(); localStorage.setItem("music-float-off", "1"); player.dismissFloat(); }}>✕</button>
                     <button className="music-float-btn" onClick={(e) => { e.stopPropagation(); player.prev(); }}>
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />

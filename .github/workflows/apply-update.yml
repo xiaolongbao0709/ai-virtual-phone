@@ -1,0 +1,22 @@
+name: Apply Update
+on:
+  workflow_dispatch:
+  push:
+    paths: [update.zip]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 解压并提交
+        run: |
+          [ -f update.zip ] || { echo "::error::仓库根目录没有 update.zip"; exit 1; }
+          unzip -o update.zip
+          rm update.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "应用更新"
+          git push

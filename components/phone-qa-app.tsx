@@ -1275,7 +1275,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
 
             {snapshot.isGenerating ? (
               <button type="button" className="qa-circle-btn qa-send-btn is-stop" onClick={stopQaGeneration} aria-label="停止生成">
-                <Square size={14} fill="currentColor" />
+                <Square size={11} fill="currentColor" strokeWidth={0} />
               </button>
             ) : (
               <button

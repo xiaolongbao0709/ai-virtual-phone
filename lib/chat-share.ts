@@ -2,6 +2,8 @@ export type MusicChatSharePayload = {
     type: "music";
     title: string;
     artist: string;
+    /** true = 发「一起听」卡片 */
+    together?: boolean;
 };
 
 export type XiaohongshuNoteChatSharePayload = {

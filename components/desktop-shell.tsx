@@ -1,9 +1,10 @@
 "use client";
 
-import { Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
+import { useSyncExternalStore, Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 
 import { updateStatusBarTone } from "@/lib/bg-tone";
 import { startDiaryEntryTimerService, stopDiaryEntryTimerService } from "@/lib/diary-entry-timer-service";
+import { startTwitterAgentService, stopTwitterAgentService } from "@/lib/twitter-agent-service";
 import { startFollowUpService, stopFollowUpService } from "@/lib/follow-up-service";
 import { startMomentsService, stopMomentsService } from "@/lib/moments-engine";
 import { bgTimerCleanup } from "@/lib/bg-timer";
@@ -16,6 +17,8 @@ import MusicApp from "@/components/music/music-app";
 import MusicPlayer from "@/components/music/music-player";
 import MusicFloat from "@/components/music/music-float";
 import MiniAppWindow from "@/components/music/mini-app-window";
+import { ScreenShareWindow } from "@/components/chat/screen-share-window";
+import { getScreenShare, subscribeScreenShare } from "@/lib/screen-share";
 import { PhoneCalendarApp } from "@/components/calendar-app";
 import { PhoneQaApp } from "@/components/phone-qa-app";
 import { ChatPluginPageBoundary } from "@/components/chat/chat-plugin-page-boundary";
@@ -37,6 +40,12 @@ import { PhoneResourcesApp, type ResourceSubPage } from "@/components/phone-reso
 import { CheckPhoneApp } from "@/components/checkphone/checkphone-app";
 import { ShoppingApp } from "@/components/shopping/shopping-app";
 import { GameHubApp } from "@/components/game/game-hub-app";
+import { SmsApp } from "@/components/sms-app";
+import { TwitterApp } from "@/components/twitter/twitter-app";
+import { PhotoApp } from "@/components/photo-app";
+import { BeautifyApp } from "@/components/beautify-app";
+import { AmapApp } from "@/components/amap-app";
+import { PetitionApp } from "@/components/petition/petition-app";
 import { MixologyApp } from "@/components/mixology/mixology-app";
 import InterviewMagazineApp from "@/components/interview/interview-magazine-app";
 import { CoCreateApp } from "@/components/cocreate/cocreate-app";
@@ -1805,6 +1814,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
       startFollowUpService();
       startMomentsService();
       startDiaryEntryTimerService();
+      startTwitterAgentService();
       const stopWeixinCloudRealtimeSync = startWeixinCloudRealtimeSync();
       servicesStarted = true;
       cleanupWeixinCloudRealtimeSync = stopWeixinCloudRealtimeSync;
@@ -1823,6 +1833,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
         stopFollowUpService();
         stopMomentsService();
         stopDiaryEntryTimerService();
+        stopTwitterAgentService();
       }
       bgTimerCleanup();
     };
@@ -2413,6 +2424,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
 
   // Mini chat window state
   const [showMiniChat, setShowMiniChat] = useState(false);
+  const screenShareId = useSyncExternalStore(subscribeScreenShare, getScreenShare, () => null);
   const [miniSharePayload, setMiniSharePayload] = useState<ChatSharePayload | null>(null);
   const miniSessionRef = useRef<ChatSession | null>(null);
   const handleMiniChatClose = useCallback(() => setShowMiniChat(false), []);
@@ -4091,6 +4103,26 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       return <GameHubApp onClose={() => setActiveApp(null)} />;
     }
 
+    if (activeApp === "beautify") {
+      return <BeautifyApp onClose={() => setActiveApp(null)} />;
+    }
+    if (activeApp === "photowall") {
+      return <PhotoApp onClose={() => setActiveApp(null)} />;
+    }
+    if (activeApp === "amap") {
+      return <AmapApp onClose={() => setActiveApp(null)} />;
+    }
+    if (activeApp === "twitter") {
+      return <TwitterApp onClose={() => setActiveApp(null)} />;
+    }
+    if (activeApp === "sms") {
+      return <SmsApp onClose={() => setActiveApp(null)} />;
+    }
+
+    if (activeApp === "lovepetition") {
+      return <PetitionApp onClose={() => setActiveApp(null)} />;
+    }
+
     if (activeApp === "mixology") {
       return <MixologyApp onClose={() => setActiveApp(null)} />;
     }
@@ -4354,7 +4386,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                             const { parts, stateValues } = parseAIResponse(text, []);
                             for (const p of parts) {
                               if (p.mediaType === "voice_call" || p.mediaType === "video_call") continue;
-                              pushChatMessage({ sessionId: sid, role: "assistant", content: p.content, mediaType: p.mediaType, mediaData: p.mediaData });
+                              pushChatMessage({ sessionId: sid, role: "assistant", content: p.content, mediaType: p.mediaType, mediaData: p.mediaData, mediaUrl: p.mediaUrl });
                             }
                             scheduleFollowUp(sid, 0, stateValues);
                           }).catch(() => {}).finally(() => {
@@ -4435,6 +4467,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 activeApp={activeApp}
                 onControllerChange={handleMusicOverlayControllerChange}
               />
+
+              {screenShareId && <ScreenShareWindow key={screenShareId} sessionId={screenShareId} />}
 
               {/* Mini chat window — persists across music pages */}
               <MiniAppWindow

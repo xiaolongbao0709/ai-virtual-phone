@@ -1,0 +1,52 @@
+.ios-menu-overlay{position:fixed;inset:0;z-index:1000;background:rgba(200,199,204,.82);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;color:#000;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+.ios-menu-stage{position:absolute;pointer-events:none}
+.ios-menu-stage>*{pointer-events:auto}
+.ios-menu-bubble{position:relative}
+.chat-msg-wrapper.ios-menu-clone{display:block;margin:0;padding:0;overflow:visible!important;contain:none!important;content-visibility:visible!important;pointer-events:none}
+.chat-msg-wrapper.ios-menu-clone[data-scroll]{overflow:hidden auto!important;pointer-events:auto}
+.chat-msg-wrapper.ios-menu-clone>*{contain:none!important;content-visibility:visible!important}
+.ios-react-trigger{position:absolute;top:-12px;right:-49px;width:43px;height:43px;border:0;border-radius:50%;background:#ececee;color:#99999e;display:grid;place-items:center}
+.ios-react-trigger::before,.ios-react-trigger::after{content:"";position:absolute;border-radius:50%;background:#ececee}
+.ios-react-trigger::before{width:15px;height:15px;right:-1px;bottom:-6px}
+.ios-react-trigger::after{width:8px;height:8px;right:-6px;bottom:-14px}
+.ios-menu-overlay[data-role="user"] .ios-react-trigger{right:auto;left:-49px;transform:scaleX(-1)}
+.ios-menu{width:250px;max-height:52vh;overflow-y:auto;margin-top:24px;padding:10px 0;border-radius:36px;background:#ededef;border:1px solid #fff;box-shadow:0 12px 40px rgba(0,0,0,.12);animation:ios-pop .22s ease-out}
+.ios-menu-wide{width:min(340px,calc(100vw - 20px));border-radius:24px}
+.ios-menu hr{border:0;border-top:1px solid #d9d9dc;margin:10px 23px}
+.ios-menu-row{display:flex;align-items:center;gap:13px;width:100%;height:42px;padding:0 23px;border:0;background:none;font-size:17px;color:#000;text-align:left}
+.ios-menu-row:active{background:#dcdcdf}
+.ios-menu-row[data-danger]{color:#ff3b30}
+.ios-menu-icon{width:24px;display:grid;place-items:center;font-size:24px}
+.ios-tapbacks{position:absolute;bottom:calc(100% + 18px);left:0;display:flex;gap:2px;padding:6px 8px;border-radius:30px;background:#ededef;animation:ios-pop .2s ease-out}
+.ios-menu-overlay[data-role="user"] .ios-tapbacks{left:auto;right:0}
+.ios-tapbacks button{width:38px;height:38px;border:0;border-radius:50%;background:none;font-size:23px;color:#777}
+.ios-tapbacks button[data-on]{background:#0a84ff}
+.ios-reaction-badge{position:absolute;top:-16px;right:-14px;z-index:2;min-width:30px;height:30px;border-radius:15px;background:#e9e9eb;border:2px solid #fff;display:grid;place-items:center;font-size:16px}
+.ios-reaction-badge[data-role="user"]{right:auto;left:-14px}
+.ios-attached-sticker{position:absolute;right:-18px;bottom:-18px;width:56px;height:56px;object-fit:contain;transform:rotate(8deg);z-index:2;pointer-events:none}
+.ios-attached-sticker[data-role="user"]{right:auto;left:-18px;transform:rotate(-8deg)}
+.ios-translation{margin-top:6px;padding-top:6px;border-top:1px solid rgba(128,128,128,.3);white-space:pre-wrap}
+@keyframes ios-pop{from{opacity:0;transform:scale(.85)}}
+@media (prefers-reduced-motion:reduce){.ios-menu,.ios-tapbacks{animation:none}}
+
+/* 有回应或贴纸时不裁剪角标 */
+[data-msg-id]:has(>.ios-reaction-badge),[data-msg-id]:has(>.ios-attached-sticker){position:relative!important;overflow:visible!important;contain:none!important}
+.ios-menu-icon{opacity:.9}
+
+/* 夜间模式：长按面板用浅色文字 */
+.chat-room-wrapper.chat-classic[data-scheme="dark"] .ios-menu, .chat-room-wrapper.chat-classic[data-scheme="dark"] .ios-tapbacks { background: #2c2c2e; border-color: rgba(255,255,255,.14); color: #fff; }
+.chat-room-wrapper.chat-classic[data-scheme="dark"] .ios-menu-row { color: #fff; }
+.chat-room-wrapper.chat-classic[data-scheme="dark"] .ios-menu-row[data-danger] { color: #ff6961; }
+.chat-room-wrapper.chat-classic[data-scheme="dark"] .ios-menu-row:active { background: rgba(255,255,255,.12); }
+.chat-room-wrapper.chat-classic[data-scheme="dark"] .ios-menu hr { border-top-color: rgba(255,255,255,.2); }
+.chat-room-wrapper.chat-classic[data-scheme="dark"] .ios-menu-icon text[fill="#fff"] { fill: #2c2c2e; }
+.chat-room-wrapper.chat-classic[data-scheme="dark"] .ios-menu-icon path[stroke="#fff"] { stroke: #2c2c2e; }
+@media (prefers-color-scheme: dark) {
+.chat-room-wrapper.chat-classic:not([data-scheme="light"]) .ios-menu, .chat-room-wrapper.chat-classic:not([data-scheme="light"]) .ios-tapbacks { background: #2c2c2e; border-color: rgba(255,255,255,.14); color: #fff; }
+.chat-room-wrapper.chat-classic:not([data-scheme="light"]) .ios-menu-row { color: #fff; }
+.chat-room-wrapper.chat-classic:not([data-scheme="light"]) .ios-menu-row[data-danger] { color: #ff6961; }
+.chat-room-wrapper.chat-classic:not([data-scheme="light"]) .ios-menu-row:active { background: rgba(255,255,255,.12); }
+.chat-room-wrapper.chat-classic:not([data-scheme="light"]) .ios-menu hr { border-top-color: rgba(255,255,255,.2); }
+.chat-room-wrapper.chat-classic:not([data-scheme="light"]) .ios-menu-icon text[fill="#fff"] { fill: #2c2c2e; }
+.chat-room-wrapper.chat-classic:not([data-scheme="light"]) .ios-menu-icon path[stroke="#fff"] { stroke: #2c2c2e; }
+}

@@ -1,5 +1,5 @@
 import type { DwellingFurniture, DwellingLayout, DwellingMarker, DwellingPosition } from "./dwelling-storage";
-import { loadDwellingLayout } from "./dwelling-storage";
+import { DWELLING_CARRY_ROOM_ID, loadDwellingLayout } from "./dwelling-storage";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
 import { loadCharacters } from "./character-storage";
 import {
@@ -217,7 +217,21 @@ export function formatDwellingContext(layout: DwellingLayout, updatedAt: string)
 
 // ── Generate room layout ──────────────────────
 
-export type DwellingRefreshMode = "full" | "items";
+export type DwellingRefreshMode = "full" | "items" | "carry";
+
+// 写在代码里而不是内置预设里：升预设版本号会覆盖用户改过的内置预设
+const CARRY_INSTRUCTION = `<dwelling_carry_instruction>
+请根据{{char}}的人设、记忆、当前日程和最近发生的事，生成{{char}}此刻带在身上的东西。
+
+只输出纯 JSON，只包含一个房间：
+{"rooms":[{"id":"carry","name":"随身","en":"CARRY","description":"一句话写{{char}}此刻出门在外的样子","imagePrompt":"把这些随身收纳物摊开俯拍的构图描述，写明每样在画面中的方位","furniture":[{"id":"唯一英文ID","icon":"一个emoji","label":"收纳处（如 外套口袋、背包、钱包）","en":"英文大写","position":"center","marker":{"x":0.5,"y":0.5},"items":[{"id":"唯一英文ID","name":"物品名","preview":"一句话描述"}]}]}]}
+
+约束：
+- 3~5 个收纳处，按{{char}}的身份和习惯决定，每个 2~4 件物品
+- position 只能是 top-left, top-center, top-right, center-left, center, center-right, bottom-left, bottom-center, bottom-right，且不重复
+- marker 为归一化坐标 0~1，与 imagePrompt 的方位一致，彼此拉开距离
+- 物品要有生活痕迹和故事线索（小票、没送出的东西等），不要千篇一律
+</dwelling_carry_instruction>`;
 
 export async function generateDwellingLayout(
     characterId: string,
@@ -238,6 +252,10 @@ export async function generateDwellingLayout(
 
     try {
         const llmMessages = await buildDwellingMessages(characterId, preset, worldBooks, regexes, appTags, dwellingContext);
+        if (mode === "carry") {
+            const name = loadCharacters().find(c => c.id === characterId)?.name ?? "角色";
+            llmMessages.push({ role: "system", content: CARRY_INSTRUCTION.replaceAll("{{char}}", () => name) });
+        }
 
         const rawOutput = await sendLLMRequest(apiConfig, preset, llmMessages, regexes, {
             characterName: loadCharacters().find(c => c.id === characterId)?.name,
@@ -265,6 +283,18 @@ export async function generateDwellingLayout(
             for (const f of room.furniture) {
                 if (!Array.isArray(f.items)) f.items = [];
             }
+        }
+
+        // Carry mode: 只替换「随身」，其他房间原样保留
+        if (mode === "carry") {
+            const carry = layout.rooms[0];
+            if (carry.furniture.length === 0) return { layout: null, error: "LLM 没有返回任何随身物品" };
+            carry.id = DWELLING_CARRY_ROOM_ID;
+            carry.name = "随身";
+            const kept = oldCached ? structuredClone(oldCached.layout.rooms).filter(r => r.id !== DWELLING_CARRY_ROOM_ID) : [];
+            deduplicatePositions([carry]);
+            sanitizeLayoutExtras([carry]);
+            return { layout: { rooms: [...kept, carry] } };
         }
 
         // Items mode: merge new items into old layout structure

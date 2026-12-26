@@ -14,6 +14,8 @@ import {
     loadDwellingImageEnabled,
     saveDwellingImageEnabled,
     collectRoomImageRefs,
+    clearRoomItemHtml,
+    DWELLING_CARRY_ROOM_ID,
 } from "@/lib/dwelling-storage";
 import { generateDwellingLayout, generateItemHtml, type DwellingRefreshMode } from "@/lib/dwelling-engine";
 import { pinyin } from "pinyin-pro";
@@ -187,6 +189,9 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
             if (!visible && onIdle) onIdle();
             return;
         }
+        const oldCarryImage = mode === "carry"
+            ? cs.layout?.rooms.find(r => r.id === DWELLING_CARRY_ROOM_ID)?.imageAssetId
+            : undefined;
         cs.layout = newLayout;
         cs.loaded = true;
         // Items mode: clear HTML cache for items with new IDs (changed items)
@@ -203,6 +208,14 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
             for (const key of Object.keys(cs.itemHtmlCache)) {
                 if (!newKeys.has(key)) delete cs.itemHtmlCache[key];
             }
+        } else if (mode === "carry") {
+            for (const key of Object.keys(cs.itemHtmlCache)) {
+                if (key.startsWith(itemKey(DWELLING_CARRY_ROOM_ID, ""))) delete cs.itemHtmlCache[key];
+            }
+            await clearRoomItemHtml(charId, DWELLING_CARRY_ROOM_ID);
+            if (oldCarryImage) void deleteMediaRef(oldCarryImage);
+            delete cs.imageErrors[DWELLING_CARRY_ROOM_ID];
+            if (activeCharIdRef.current === charId) setActiveRoomIdx(newLayout.rooms.length - 1);
         } else {
             cs.itemHtmlCache = {};
         }
@@ -214,7 +227,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     async function handleRefresh(mode: DwellingRefreshMode) {
         if (!activeCharId) return;
         const cs = getCharState(activeCharId);
-        if (cs.isGenerating) return;
+        if (cs.isGenerating || (mode === "carry" && cs.loadingItemKeys.size > 0)) return;
         setItemDetail(null);
         if (mode === "full") {
             for (const ref of collectRoomImageRefs(cs.layout)) void deleteMediaRef(ref);
@@ -495,6 +508,12 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
                             {room.en && <span className="dw-tab-en">{room.en}</span>}
                         </button>
                     ))}
+                    {!cs.layout.rooms.some(r => r.id === DWELLING_CARRY_ROOM_ID) && (
+                        <button className="dwelling-room-tab" onClick={() => handleRefresh("carry")} disabled={cs.isGenerating || cs.batchExploring}>
+                            ＋随身
+                            <span className="dw-tab-en">CARRY</span>
+                        </button>
+                    )}
                     <div className="dw-tabs-actions">
                         <button className="dw-tab-action" onClick={() => requestExploreAll(activeCharId!)} disabled={cs.isGenerating || cs.batchExploring} title="一键探索全部物品" aria-label="一键探索全部物品">
                             <Compass size={13} />
@@ -604,6 +623,12 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
                                 <span className="dw-confirm-option-text">
                                     <strong>完全重建</strong>
                                     <small>重新生成所有房间、家具和物品</small>
+                                </span>
+                            </button>
+                            <button className="dw-confirm-option" onClick={() => { setShowRefreshConfirm(false); handleRefresh("carry"); }}>
+                                <span className="dw-confirm-option-text">
+                                    <strong>翻随身物品</strong>
+                                    <small>只重新生成随身，房间不动</small>
                                 </span>
                             </button>
                             <button className="dw-confirm-btn dw-confirm-btn-cancel" style={{ marginTop: 4 }} onClick={() => setShowRefreshConfirm(false)}>取消</button>

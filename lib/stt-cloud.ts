@@ -13,6 +13,7 @@ export type CloudSttConfig = {
     baseUrl: string;
     apiKey: string;
     model: string;
+    provider?: string;
 };
 
 const DEFAULT_STT_MODEL = "whisper-1";
@@ -21,13 +22,16 @@ const TRANSCRIBE_TIMEOUT_MS = 60_000;
 const MAX_RECORDING_MS = 60_000;
 
 function toCloudSttConfig(config: VoiceApiConfig | undefined | null): CloudSttConfig | null {
-    if (!config || config.provider !== "OpenAI") return null;
+    if (!config || !["OpenAI", "SiliconFlow", "Deepgram"].includes(config.provider)) return null;
     if (!config.apiKey?.trim()) return null;
     if (config.enableSTT === false) return null;
     return {
         baseUrl: (config.baseUrl || "https://api.openai.com/v1").trim().replace(/\/+$/, ""),
         apiKey: config.apiKey.trim(),
-        model: config.sttModel?.trim() || DEFAULT_STT_MODEL,
+        model: config.sttModel?.trim()
+            || (config.provider === "SiliconFlow" ? "FunAudioLLM/SenseVoiceSmall"
+                : config.provider === "Deepgram" ? "nova-2" : DEFAULT_STT_MODEL),
+        provider: config.provider,
     };
 }
 
@@ -37,6 +41,12 @@ function toCloudSttConfig(config: VoiceApiConfig | undefined | null): CloudSttCo
  */
 export function resolveCloudSttConfig(characterId?: string): CloudSttConfig | null {
     const configs = loadVoiceConfigs();
+    // 单独添加的语音识别服务（SiliconFlow / Deepgram）优先于 OpenAI 配置
+    for (const config of configs) {
+        if (config.provider !== "SiliconFlow" && config.provider !== "Deepgram") continue;
+        const dedicated = toCloudSttConfig(config);
+        if (dedicated) return dedicated;
+    }
     if (characterId) {
         const bindings = loadBindingConfig();
         const slot = resolveBinding(bindings, characterId, "chat");
@@ -65,7 +75,10 @@ export type ActiveCallRecording = {
 };
 
 /** 按下开始录音。resolve 时麦克风已经在录；权限被拒等失败会 reject。 */
-export async function startCallRecording(): Promise<ActiveCallRecording> {
+export async function startCallRecording(
+    /** 免提模式：true = 说完了，false = 一直没人说话 */
+    onSilence?: (spoke: boolean) => void,
+): Promise<ActiveCallRecording> {
     if (!isCallRecordingSupported()) throw new Error("当前环境不支持录音");
 
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => {
@@ -84,7 +97,34 @@ export async function startCallRecording(): Promise<ActiveCallRecording> {
     let cancelled = false;
     let resolveStop: ((blob: Blob | null) => void) | null = null;
 
+    // 按音量判断是否说完
+    let audio: AudioContext | null = null;
+    let meter = 0;
+    if (onSilence) {
+        audio = new AudioContext();
+        void audio.resume();
+        const analyser = audio.createAnalyser();
+        audio.createMediaStreamSource(stream).connect(analyser);
+        const samples = new Uint8Array(analyser.fftSize);
+        const startedAt = Date.now();
+        let lastVoice = 0;
+        meter = window.setInterval(() => {
+            analyser.getByteTimeDomainData(samples);
+            const rms = Math.sqrt(samples.reduce((sum, v) => sum + ((v - 128) / 128) ** 2, 0) / samples.length);
+            const now = Date.now();
+            if (rms > 0.025) lastVoice = now;
+            const done = lastVoice > 0 && (now - lastVoice > 1300 || now - startedAt > 55_000);
+            if (done || (!lastVoice && now - startedAt > 8000)) {
+                window.clearInterval(meter);
+                onSilence(done);
+            }
+        }, 100);
+    }
+
     const releaseMic = () => {
+        window.clearInterval(meter);
+        void audio?.close().catch(() => {});
+        audio = null;
         try { stream.getTracks().forEach(track => track.stop()); } catch { /* ignore */ }
     };
 
@@ -146,10 +186,16 @@ export async function transcribeAudioBlob(blob: Blob, config: CloudSttConfig): P
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TRANSCRIBE_TIMEOUT_MS);
     try {
-        const res = await fetch(`${config.baseUrl}/audio/transcriptions`, {
+        const deepgram = config.provider === "Deepgram";
+        const url = deepgram
+            ? `${config.baseUrl}/listen?model=${encodeURIComponent(config.model)}&language=zh-CN&smart_format=true`
+            : `${config.baseUrl}/audio/transcriptions`;
+        const res = await fetch(url, {
             method: "POST",
-            headers: { Authorization: `Bearer ${config.apiKey}` },
-            body: form,
+            headers: deepgram
+                ? { Authorization: `Token ${config.apiKey}`, "Content-Type": blob.type || "audio/webm" }
+                : { Authorization: `Bearer ${config.apiKey}` },
+            body: deepgram ? blob : form,
             signal: controller.signal,
         });
         if (!res.ok) {
@@ -158,7 +204,8 @@ export async function transcribeAudioBlob(blob: Blob, config: CloudSttConfig): P
         }
         const contentType = (res.headers.get("content-type") || "").toLowerCase();
         if (contentType.includes("json")) {
-            const data = await res.json() as { text?: unknown };
+            const data = await res.json() as { text?: unknown; results?: { channels?: { alternatives?: { transcript?: string }[] }[] } };
+            if (deepgram) return data.results?.channels?.[0]?.alternatives?.[0]?.transcript?.trim() || "";
             return typeof data.text === "string" ? data.text.trim() : "";
         }
         // response_format=text 风格的中转直接回纯文本

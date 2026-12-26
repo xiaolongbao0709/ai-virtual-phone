@@ -1,3 +1,7 @@
+import { getChatPrefs } from "./chat-prefs";
+import { recentSmsForChat } from "./sms-context";
+import { relationPrompt } from "./relationship";
+import { describeReactions, REACTION_PROMPT } from "./chat-reactions";
 // lib/llm-prompt-assembler.ts
 
 import { Character } from "./character-types";
@@ -171,7 +175,8 @@ function isImageGenerationMediaMessage(msg: ChatMessage): boolean {
 function formatPhotoDirective(msg: ChatMessage, prefix = ""): string {
     const description = msg.mediaData?.label?.trim() || "图片";
     const mode = msg.mediaData?.useReferenceImage === true ? "使用参考图" : "不使用参考图";
-    return `${prefix}[照片:${mode}:${description}]`;
+    const live = msg.mediaData?.liveDesc ? `\n（这是一张实况照片，动起来和听到的内容：${msg.mediaData.liveDesc}）` : "";
+    return `${prefix}[照片:${mode}:${description}]${live}`;
 }
 
 function formatImageGenerationDirective(msg: ChatMessage, prefix = ""): string {
@@ -546,6 +551,8 @@ function pushChronologicalShortTermBlocks(params: {
             }
         }
 
+        if (msg.subtext) body = `${body}\n（潜台词：${msg.subtext}。这是我没说出口的心思，请体会后自然回应，不要当成我直接说出的话）`;
+
         if (!body.trim() && !imageUrl) return;
 
         const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
@@ -561,6 +568,9 @@ function pushChronologicalShortTermBlocks(params: {
             fromHistory: true,
             imageUrl,
         });
+
+        const reactionNote = describeReactions(msg, resolvedUserName);
+        if (reactionNote) blocks.push({ text: reactionNote, role: "system", depth, order: 1001, marker: `History [${item.historyIndex}] (reaction)`, fromHistory: true });
 
         if (msg.isRetracted) {
             const who = msg.role === "user" ? resolvedUserName : (msg.role === "assistant" ? characterName : "");
@@ -1007,6 +1017,8 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
                 }
             }
 
+            if (msg.subtext) body = `${body}\n（潜台词：${msg.subtext}。这是我没说出口的心思，请体会后自然回应，不要当成我直接说出的话）`;
+
             if (!body.trim() && !imageUrl) return;
             const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
             const text = isAssistantImage
@@ -1021,6 +1033,8 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
                 fromHistory: true,
                 imageUrl,
             });
+            const reactionNote = describeReactions(msg, resolvedUserName);
+            if (reactionNote) blocks.push({ text: reactionNote, role: "system", depth: distFromBottom, order: 1001, marker: `History [${distFromBottom}] (reaction)`, fromHistory: true });
 
             // Retracted: keep the original message above, then append a system notice
             if (msg.isRetracted) {
@@ -1037,6 +1051,16 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             }
         });
     }
+
+    // 聊天会话里带上最近的短信，还没总结进记忆的内容也能接得上
+    const sms = history[0]?.sessionId ? recentSmsForChat(character.id, character.name, resolvedUserName) : "";
+    if (sms) blocks.push({ text: sms, role: "system", depth: 0, order: 999, marker: "Recent SMS" });
+    // 通话和线下模式只带入关系资料，不给修改指令（否则会被念出来）
+    const canEditRelation = appId === "chat" && !activeTags.some(t => t === "voice" || t === "video" || t === "offline");
+    const relation = relationPrompt(character.id, resolvedUserName, canEditRelation);
+    if (relation) blocks.push({ text: relation, role: "system", depth: 0, order: 1001, marker: "Relationship" });
+    if (getChatPrefs(history[0]?.sessionId).quoteTranslate) blocks.push({ text: "复述或引用用户说过的话时，自然转换为你当前使用的语言。", role: "system", depth: 0, order: 1003, marker: "Quote translation" });
+    blocks.push({ text: REACTION_PROMPT, role: "system", depth: 0, order: 1002, marker: "Reaction hint" });
 
     // --- Sort: depth descending, then order ascending ---
     blocks.sort((a, b) => {
@@ -1160,6 +1184,8 @@ export function formatRichMediaForHistory(msg: ChatMessage, userName: string, ch
                 items: d?.paymentRequestItems,
                 itemsText: d?.paymentRequestItemsText,
             });
+        case "chat_screenshot":
+            return d?.shotRaw || "[聊天记录截图]";
         case "contact_card":
             return `[名片:${d?.contactCardName || d?.label || "联系人"}]`;
         case "app_card": {
@@ -1180,7 +1206,7 @@ export function formatRichMediaForHistory(msg: ChatMessage, userName: string, ch
         case "audio":
             return `[语音条:${d?.label ?? "语音消息"}]`;
         case "location":
-            return `[位置:${d?.label ?? "位置"}]`;
+            return `[位置:${d?.label ?? "位置"}${d?.address ? `，${d.address}` : ""}]`;
         case "group_admin_notice":
             return d?.adminAction
                 ? buildGroupAdminBracketText(d.adminAction, d.adminActorName || charName, d.adminTargetName || "", d.adminMuteMinutes)
@@ -1202,7 +1228,7 @@ export function formatRichMediaForHistory(msg: ChatMessage, userName: string, ch
         }
         case "music_share": {
             const mTitle = d?.musicTitle || "未知歌曲";
-            return `[音乐分享:${mTitle}]`;
+            return d?.musicTogether ? `[邀请你一起听:${mTitle}-${d?.musicArtist ?? ""}]` : `[音乐分享:${mTitle}]`;
         }
         case "xiaohongshu_note_share":
             return formatXiaohongshuShareForPrompt({
@@ -2204,7 +2230,10 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 fromHistory: true,
                 imageUrl,
             });
+            const reactionNote = describeReactions(msg, "用户");
+            if (reactionNote) blocks.push({ text: reactionNote, role: "system", depth: distFromBottom, order: 1001, marker: `History [${distFromBottom}] (reaction)`, fromHistory: true });
         });
+        blocks.push({ text: REACTION_PROMPT, role: "system", depth: 0, order: 1002, marker: "Reaction hint" });
     }
 
     // Sort: depth descending, then order ascending

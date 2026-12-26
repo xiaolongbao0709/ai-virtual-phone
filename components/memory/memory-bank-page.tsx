@@ -3,6 +3,8 @@
 import { Component, useState, useEffect, useCallback, type CSSProperties, type ReactNode } from "react";
 import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileText, MoreHorizontal, Plus, Edit3, X, Check, ChevronRight, Filter, type LucideIcon } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { describePendingPhotos } from "@/lib/image-memory";
+import type { VisionPrecision } from "@/lib/memory-types";
 import { MemoryTimeline } from "./memory-timeline";
 import { Toggle } from "@/components/ui/form";
 import { loadCharacters } from "@/lib/character-storage";
@@ -206,6 +208,22 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
     const [summarizeRangeOpen, setSummarizeRangeOpen] = useState(false);
     const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
 
+    const [backfilling, setBackfilling] = useState(false);
+    const handleBackfillPhotos = async () => {
+        setBackfilling(true);
+        const total = { done: 0, failed: 0, remaining: 0 };
+        try {
+            for (const c of loadCharacters()) {
+                const r = await describePendingPhotos(c.id);
+                total.done += r.done; total.failed += r.failed; total.remaining += r.remaining;
+            }
+            onNotice?.(!total.done && !total.failed ? "没有需要补识别的照片"
+                : `识别成功 ${total.done} 张${total.failed ? `，失败 ${total.failed} 张（请检查识图 API）` : ""}${total.remaining ? `，还剩 ${total.remaining} 张，可再点一次` : ""}`);
+        } finally {
+            setBackfilling(false);
+        }
+    };
+
     const disabledSourceCount = MEMORY_SOURCE_OPTIONS
         .filter(source => (config.shortTermAllowedSources ?? {})[source.key] === false).length;
 
@@ -254,7 +272,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
             await new Promise(resolve => setTimeout(resolve, 0));
             if (isCancelled?.()) return;
             let stCount = 0;
-            try { stCount = loadNativeTimeline(info.character.id).length; } catch { /* ignore */ }
+            try { stCount = loadNativeTimeline(info.character.id, { includeSms: true }).length; } catch { /* ignore */ }
             if (isCancelled?.()) return;
             setCharacters(prev => prev.map(item =>
                 item.character.id === info.character.id ? { ...item, shortTermCount: stCount } : item));
@@ -284,7 +302,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         }
         // Native timeline is sync (localStorage) — no await needed.
         // 只取最近一段（全量可能几万条），防止解析+渲染把 iOS Safari 内存顶爆
-        const timeline = loadNativeTimeline(charId).slice(-MEMORY_TIMELINE_ENTRY_CAP);
+        const timeline = loadNativeTimeline(charId, { includeSms: true }).slice(-MEMORY_TIMELINE_ENTRY_CAP);
         setShortTermEvents(timeline.filter(e =>
             !(e.sourceApp === "moments" && e.postAuthorType === "user")
             && !(e.sourceApp === "interview_magazine" && e.sourceDetail === "interview_shared_issue")
@@ -955,6 +973,34 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                         </div>
                     </div>
                 ) : null}
+
+                <p className="menu-group-desc mx-2">照片识图</p>
+                <div className="menu-group">
+                    <label className="menu-item">
+                        <div className="menu-label-group">
+                            <span className="menu-label">识图精度</span>
+                            <span className="menu-desc">你发的照片会识别成文字记进记忆库，精度越高越费额度</span>
+                        </div>
+                        <div className="menu-right">
+                            <select className="bg-transparent" value={config.visionPrecision ?? "high"} onChange={e => {
+                                const next = { ...config, visionPrecision: e.target.value as VisionPrecision };
+                                setConfig(next);
+                                saveMemoryConfig(next);
+                            }}>
+                                <option value="high">高精度</option>
+                                <option value="standard">标准</option>
+                                <option value="low">省流</option>
+                                <option value="off">关闭</option>
+                            </select>
+                        </div>
+                    </label>
+                    <button className="menu-item" disabled={backfilling || config.visionPrecision === "off"} onClick={() => void handleBackfillPhotos()}>
+                        <div className="menu-label-group">
+                            <span className="menu-label">{backfilling ? "识别中…" : "补识别以前的照片"}</span>
+                            <span className="menu-desc">每个角色每次最多 20 张，用当前精度</span>
+                        </div>
+                    </button>
+                </div>
 
                 {/* Feature toggles */}
                 <p className="menu-group-desc mx-2">自动化</p>

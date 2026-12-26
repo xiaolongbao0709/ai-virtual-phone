@@ -1,3 +1,6 @@
+import { extractReactions, REACTION_EVENT } from "./chat-reactions";
+import { applyRelationChange, extractRelationDirectives } from "./relationship";
+import { findCustomStickerByName, resolveCustomStickerUrl } from "./custom-sticker-storage";
 // lib/chat-storage.ts
 
 import {
@@ -42,11 +45,13 @@ export type ChatSession = {
     updatedAt: string; // ISO date
     isPinned: boolean;
     backgroundImage?: string; // Add support for custom background
+    backgroundOriginal?: string; // 上传的原图（backgroundImage 是用于显示的副本）
     autoReplied?: boolean; // Whether the initial greeting auto-reply has been triggered
     alias?: string;
     videoBackground?: string;
     voiceBackground?: string;
     isBlacklisted?: boolean;
+    blockedByCharacter?: boolean;
     customCSS?: string;
     isMuted?: boolean;
     bilingualTranslationEnabled?: boolean;
@@ -91,6 +96,7 @@ export type ChatMessage = {
     sessionId: string;
     role: ChatMessageRole;
     content: string;
+    subtext?: string; // 输入栏「主题」：随消息发给角色的潜台词
     status: ChatMessageStatus;
     createdAt: string; // ISO date
     order?: number; // Stable per-session display order
@@ -100,9 +106,16 @@ export type ChatMessage = {
     toolExecutionId?: string; // Links visible tool attachments to their persisted tool result
     editableResponseText?: string; // Processed text shown in the reply editor
     isRetracted?: boolean;
+    reaction?: string; // 长按菜单的表情回应
+    attachedSticker?: { name: string; url: string }; // 附加贴纸
+    aiReaction?: string; // 角色给的表情回应
+    aiSticker?: { name: string; url: string };
+    aiReactionBy?: string; // 做回应的角色（群聊里区分是谁）
+    aiStickerBy?: string;
+    relationNotices?: string[]; // 这条回复里改了关系/称呼，聊天室显示成系统小字
     mediaType?: "image" | "audio" | "video"
-        | "red_packet" | "transfer" | "location"
-        | "poke" | "sticker" | "quote" | "dice"
+        | "red_packet" | "transfer" | "location" | "route_card"
+        | "poke" | "sticker" | "quote" | "dice" | "chat_record" | "chat_screenshot"
         | "voice_call" | "video_call"
         | "accept_red_packet" | "decline_red_packet" | "accept_transfer" | "decline_transfer"
         | "payment_request" | "accept_payment_request" | "decline_payment_request"
@@ -122,11 +135,21 @@ export type ChatMessage = {
         | `plugin:${string}`; // 聊天插件自定义消息类型（由注册该 kind 的插件渲染气泡）
     origin?: "chat" | "reading_discuss" | "custom_app" | "custom_app_background";
     mediaUrl?: string;
-    mediaData?: {
+    mediaData?: { route?: import("./map-providers").RouteData;
         amount?: number;          // 红包/转账金额
         count?: number;           // 红包个数
         label?: string;           // 红包留言/转账备注/照片描述/位置名/表情名
+        address?: string;         // 位置分享的详细地址
+        liveVideoRef?: string;    // 实况图的视频部分（IndexedDB id）
+        liveDesc?: string;        // 实况里的动态和声音
+        visionDesc?: string;      // 用户照片的识图描述（记忆库用）
         status?: "pending" | "opened" | "received" | "declined" | "paid" | "canceled";  // 红包/转账/代付状态
+        recordTitle?: string;     // 合并转发的聊天记录
+        recordItems?: { name: string; text: string }[];
+        shotRaw?: string;         // 聊天记录截图：角色输出的原始指令（回灌历史用）
+        shotTitle?: string;
+        shotItems?: { name: string; text: string }[];                    // 角色编写的内容
+        shotQuery?: { session: string; keyword: string; count: number; circle?: string[]; mask?: string[] }; // 截取真实记录
         quoteMessageId?: string;  // 引用消息 ID
         quotePreview?: string;    // 引用消息预览文本
         quoteRole?: ChatMessageRole; // 引用消息的 role
@@ -186,6 +209,7 @@ export type ChatMessage = {
         adminTargetName?: string; // 群管理操作目标显示名
         adminMuteMinutes?: number;// 禁言时长（分钟）
         musicTitle?: string;      // 音乐标题
+        musicTogether?: boolean;  // 一起听卡片
         musicArtist?: string;     // 音乐歌手
         xiaohongshuAuthor?: string;       // 小红书分享作者
         xiaohongshuTitle?: string;        // 小红书分享标题
@@ -319,6 +343,8 @@ export function isSystemInstructionMessage(msg: Pick<ChatMessage, "role" | "medi
 
 export function getChatMessagePreview(msg: ChatMessage): string {
     if (isReadingDiscussMessage(msg)) return "";
+    if (msg.mediaType === "chat_record") return "[聊天记录]";
+    if (msg.mediaType === "chat_screenshot") return "[聊天记录截图]";
 
     const userName = (() => { try { return resolveUserIdentity()?.name; } catch { return undefined; } })();
     const toYou = (text: string) => userName ? text.replace(new RegExp(userName, "g"), "你") : text;
@@ -1102,6 +1128,11 @@ export function createGroupSession(groupName: string, participantIds: string[], 
 
 export function deleteChatSession(sessionId: string) {
     const sessions = loadChatSessions();
+    const removed = sessions.find(s => s.id === sessionId);
+    if (removed?.backgroundOriginal) {
+        // 动态引入避免循环依赖；仍被其他会话引用的文件会保留
+        void import("./chat-background").then(m => m.releaseChatBackground(removed.backgroundImage, removed.backgroundOriginal));
+    }
     const filtered = sessions.filter(s => s.id !== sessionId);
     saveChatSessions(filtered);
     dbDeleteSession(sessionId);
@@ -1148,6 +1179,43 @@ export function createToolExecutionId(): string {
     return `toolrun_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/** 剥离回复里的关系修改指令；单聊且开关打开时生效 */
+function applyRelationDirectives(msg: ChatMessage): ChatMessage {
+    const { content, charView, charCallsMe } = extractRelationDirectives(msg.content);
+    if (content === msg.content) return msg;
+    const session = loadChatSessions().find(s => s.id === msg.sessionId);
+    if (!session || session.isGroup) return { ...msg, content };
+    const name = loadCharacters().find(c => c.id === session.contactId)?.name || "对方";
+    const notices = applyRelationChange(session.contactId, name, { charView, charCallsMe });
+    return { ...msg, content, relationNotices: notices.length ? notices : undefined };
+}
+
+/** 剥离回复里的回应指令，并贴到用户最近一条消息上 */
+function applyAiReactions(msg: ChatMessage): ChatMessage {
+    const { content, reaction, sticker } = extractReactions(msg.content);
+    if (!reaction && !sticker) return msg;
+    const target = _messagesCache
+        .filter(m => m.sessionId === msg.sessionId && m.role === "user" && !m.isRetracted)
+        .sort(compareChatMessages)
+        .pop();
+    if (target) {
+        const apply = (patch: Parameters<typeof updateChatMessage>[1]) => {
+            updateChatMessage(target.id, patch);
+            // 延后刷新，避免与调用方追加新消息重复
+            if (typeof window !== "undefined") setTimeout(() => window.dispatchEvent(new Event(REACTION_EVENT)), 0);
+        };
+        const characterId = msg.senderCharacterId || loadChatSessions().find(s => s.id === msg.sessionId)?.contactId;
+        if (reaction) apply({ aiReaction: reaction, aiReactionBy: characterId });
+        const item = sticker && characterId ? findCustomStickerByName(characterId, sticker) : undefined;
+        if (item) {
+            Promise.resolve(item.externalUrl || resolveCustomStickerUrl(item.assetId)).then(url => {
+                if (url) apply({ aiSticker: { name: item.name, url }, aiStickerBy: characterId });
+            });
+        }
+    }
+    return { ...msg, content };
+}
+
 export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "status"> & {
     status?: ChatMessageStatus;
     createdAt?: string;
@@ -1165,6 +1233,8 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
     if (pluginResult.message && typeof pluginResult.message === "object" && pluginResult.message.id === newMsg.id) {
         newMsg = pluginResult.message;
     }
+
+    if (newMsg.role === "assistant") newMsg = applyRelationDirectives(applyAiReactions(newMsg));
 
     _messagesCache.push(newMsg);
     dbPutMessage(newMsg);
@@ -1799,7 +1869,7 @@ export async function persistMessageVoiceAudio(
 
 export function updateChatMessage(
     messageId: string,
-    patch: Partial<Pick<ChatMessage, "content" | "mediaType" | "mediaUrl" | "mediaData">>,
+    patch: Partial<Pick<ChatMessage, "role" | "content" | "mediaType" | "mediaUrl" | "mediaData" | "reaction" | "attachedSticker" | "aiReaction" | "aiSticker" | "aiReactionBy" | "aiStickerBy">>,
 ): ChatMessage | null {
     const idx = _messagesCache.findIndex(m => m.id === messageId);
     if (idx === -1) return null;
@@ -1926,7 +1996,8 @@ export function replaceMessageWithParts(
             id: `${originalId}_p${i}`,
             sessionId: original.sessionId,
             role: original.role,
-            content: parts[i].content,
+            content: original.role === "assistant" ? extractRelationDirectives(parts[i].content).content : parts[i].content,
+            relationNotices: i === 0 ? original.relationNotices : undefined,
             mediaType: parts[i].mediaType,
             origin: original.origin,
             mediaData: parts[i].mediaData,
@@ -1998,6 +2069,7 @@ export function replaceResponseBatchWithParts(
         mediaType: part.mediaType,
         origin: firstMessage.origin,
         mediaData: part.mediaData,
+        mediaUrl: part.mediaUrl,
         status: firstMessage.status,
         createdAt: new Date(baseTime + index).toISOString(),
         order: baseOrder + index * 0.001,

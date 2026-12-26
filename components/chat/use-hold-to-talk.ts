@@ -11,6 +11,7 @@ import {
     transcribeAudioBlob,
     type ActiveCallRecording,
 } from "@/lib/stt-cloud";
+import { queueCallAudio } from "@/lib/call-audio";
 
 export type HoldToTalkRecState = "idle" | "recording" | "transcribing";
 
@@ -21,6 +22,8 @@ export type HoldToTalkOptions = {
     characterId?: string;
     /** 当前是否允许开始录音（如通话状态是否 IDLE） */
     canStart: () => boolean;
+    /** 返回 false（如切到文字输入）时关闭免提 */
+    enabled: () => boolean;
     /** 录音真正开始（麦克风已打开） */
     onRecordingStart?: () => void;
     /** 松手后进入转写阶段 */
@@ -34,6 +37,11 @@ export type HoldToTalkOptions = {
 export type HoldToTalkHandle = {
     recState: HoldToTalkRecState;
     error: string;
+    /** 等待确认的识别文字，null 表示没有 */
+    draft: string | null;
+    setDraft: (text: string) => void;
+    sendDraft: () => void;
+    cancelDraft: () => void;
     /** 铺到按钮上的指针事件（含防止长按弹菜单） */
     pressHandlers: {
         onPointerDown: (e: React.PointerEvent) => void;
@@ -49,6 +57,11 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalkHandle {
     const recordingRef = useRef<ActiveCallRecording | null>(null);
     const startedAtRef = useRef(0);
     const startingRef = useRef(false);
+    const [draft, setDraft] = useState<string | null>(null);
+    const autoRef = useRef(false);
+    const audioRef = useRef<Blob | null>(null);
+    const busyRef = useRef(false);
+    const silenceRef = useRef<(spoke: boolean) => void>(() => {});
     const mountedRef = useRef(true);
     const optionsRef = useRef(options);
     optionsRef.current = options;
@@ -70,20 +83,21 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalkHandle {
     }, []);
 
     const handlePress = useCallback(async () => {
-        if (startingRef.current || recordingRef.current) return;
+        if (startingRef.current || recordingRef.current || busyRef.current) return;
         if (!optionsRef.current.canStart()) return;
         setError("");
         startingRef.current = true;
         try {
-            const recording = await startCallRecording();
+            const recording = await startCallRecording(spoke => silenceRef.current(spoke));
             startingRef.current = false;
-            if (!mountedRef.current) { recording.cancel(); return; }
+            if (!mountedRef.current || !autoRef.current) { recording.cancel(); return; }
             recordingRef.current = recording;
             startedAtRef.current = Date.now();
             setRecState("recording");
             optionsRef.current.onRecordingStart?.();
         } catch (e) {
             startingRef.current = false;
+            autoRef.current = false;
             fail(e instanceof Error ? e.message : String(e));
         }
     }, [fail]);
@@ -100,6 +114,7 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalkHandle {
             return;
         }
 
+        busyRef.current = true;
         setRecState("transcribing");
         optionsRef.current.onTranscribeStart?.();
         try {
@@ -110,31 +125,61 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalkHandle {
             const text = await transcribeAudioBlob(blob, config);
             if (!mountedRef.current) return;
             setRecState("idle");
-            if (!text.trim()) { fail("没有识别到内容"); return; }
+            if (!text.trim()) { fail(""); return; } // 噪音：继续听
             setError("");
-            optionsRef.current.onTranscript(text.trim());
+            audioRef.current = blob;
+            setDraft(text.trim()); // 先让用户核对
         } catch (e) {
+            autoRef.current = false; // 接口出错时停下，避免反复请求
             fail(e instanceof Error ? e.message : String(e));
+        } finally {
+            busyRef.current = false;
         }
     }, [fail]);
+
+    const discard = useCallback(() => {
+        if (!recordingRef.current) return;
+        recordingRef.current.cancel();
+        recordingRef.current = null;
+        fail(""); // 让界面回到待命
+    }, [fail]);
+
+    silenceRef.current = spoke => { if (spoke) void handleRelease(); else discard(); };
+
+    useEffect(() => {
+        const timer = window.setInterval(() => {
+            if (!autoRef.current) return;
+            if (!optionsRef.current.enabled()) { autoRef.current = false; discard(); return; }
+            void handlePress();
+        }, 500);
+        return () => { autoRef.current = false; window.clearInterval(timer); };
+    }, [handlePress, discard]);
 
     return {
         recState,
         error,
+        draft,
+        setDraft,
+        sendDraft: () => {
+            const text = draft?.trim();
+            setDraft(null);
+            const audio = audioRef.current;
+            audioRef.current = null;
+            if (!text) { fail(""); return; }
+            void (async () => {
+                if (audio) await queueCallAudio(audio, text);
+                optionsRef.current.onTranscript(text);
+            })();
+        },
+        cancelDraft: () => { setDraft(null); fail(""); },
         pressHandlers: {
             onPointerDown: (e) => {
                 e.preventDefault();
-                try { (e.target as HTMLElement).setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
-                void handlePress();
+                autoRef.current = !autoRef.current;
+                if (autoRef.current) void handlePress(); else discard();
             },
-            onPointerUp: (e) => {
-                e.preventDefault();
-                void handleRelease();
-            },
-            onPointerCancel: (e) => {
-                e.preventDefault();
-                void handleRelease();
-            },
+            onPointerUp: (e) => { e.preventDefault(); },
+            onPointerCancel: (e) => { e.preventDefault(); },
             onContextMenu: (e) => { e.preventDefault(); },
         },
     };

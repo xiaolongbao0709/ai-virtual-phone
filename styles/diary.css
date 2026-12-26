@@ -3898,3 +3898,28 @@
 @keyframes diary-generating-spin {
   to { transform: rotate(360deg); }
 }
+
+/* 手记首页 */
+.diary-index { overflow-y: auto; gap: 20px; }
+.diary-index b, .diary-switch b { display: block; font-weight: 500; font-size: calc(14px*var(--app-text-scale,1)); }
+.diary-index small { display: block; font-size: calc(11px*var(--app-text-scale,1)); color: #85827c; }
+.diary-cover { display: grid; gap: 28px; padding: 22px 22px 20px 30px; text-align: left; background: #fff; border-radius: 4px 14px 14px 4px; box-shadow: inset 8px 0 0 #b9574a, 0 10px 24px -18px #0006; }
+.diary-cover-date { display: flex; align-items: flex-end; gap: 12px; line-height: 1.4; color: #85827c; font-size: calc(11px*var(--app-text-scale,1)); }
+.diary-cover-date strong { font: 300 64px/.9 "Songti SC","Noto Serif SC",serif; color: #262522; }
+.diary-cover-title { display: flex; align-items: center; gap: 12px; }
+.diary-toc button, .diary-switch { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; text-align: left; border-bottom: 1px solid #0000000f; }
+.diary-toc button > span, .diary-switch > span { flex: 1; min-width: 0; }
+.diary-switch { border: 0; }
+.diary-switch input { appearance: none; position: relative; width: 42px; height: 24px; flex: none; border-radius: 12px; background: #d6d3cc; transition: background .2s; }
+.diary-switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.diary-switch input:checked { background: #b9574a; }
+.diary-switch input:checked::after { transform: translateX(18px); }
+
+/* 手记子页面 */
+.diary-page { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; padding: 16px 18px 32px; }
+.diary-page select, .diary-page textarea, .diary-page input[type="date"], .diary-page input:not([type]), .diary-page input[type="text"] { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid #0000001a; border-radius: 10px; background: #fff; }
+.diary-page button { justify-self: start; min-height: 36px; padding: 6px 16px; border-radius: 18px; background: #00000010; }
+.diary-page button:disabled { opacity: .4; }
+.diary-page article { padding: 16px; border-radius: 4px 12px 12px 4px; background: #fff; box-shadow: inset 4px 0 0 #b9574a, 0 8px 20px -18px #0008; }
+.diary-page article button { margin: 8px 8px 0 0; }
+.diary-page img { max-width: 100%; }
