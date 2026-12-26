@@ -47,6 +47,8 @@ jobs:
           node -e 'require("fs").writeFileSync("capacitor.config.json", JSON.stringify({appId:"com.weiguzhi.floatapp",appName:"Float",webDir:"www",server:{url:process.env.APP_URL}}))'
           STEP="生成安卓工程"
           npx cap add android
+          # 声明定位权限，否则安装包里的地图拿不到位置
+          sed -i 's#</manifest>#<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/></manifest>#' android/app/src/main/AndroidManifest.xml
           STEP="换上应用图标"
           REPO="$GITHUB_WORKSPACE/repo"
           ICON="$REPO/app-icon.png"
