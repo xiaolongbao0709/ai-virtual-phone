@@ -23,9 +23,12 @@ import { parseAIResponse, type ParsedMessagePart } from "@/lib/rich-message-pars
 import { isKnownStickerLabel } from "@/lib/sticker-data";
 import { translateReasoningText } from "@/lib/reasoning-translate";
 import { presenceNotice } from "@/lib/presence";
+import { addVoiceFavorite, downloadVoice, isVoiceFavorite, removeVoiceFavorite } from "@/lib/voice-favorites";
+import { splitBilingualText } from "@/lib/bilingual-text";
+import { VoiceFavoritesSheet } from "./voice-favorites-sheet";
 import { loadUserTranslateLang, translateUserText, USER_TRANSLATE_LANGS } from "@/lib/user-translate";
 import { ForwardSheet } from "./chat-record";
-import { MessageBubble, MediaDetailModal, prewarmStickerCache, BilingualTextBlock, isStandaloneHtmlPreviewContent, normalizeTextBubbleContent } from "./message-bubble";
+import { MessageBubble, MediaDetailModal, prewarmStickerCache, synthesizeVoiceForMessage, BilingualTextBlock, isStandaloneHtmlPreviewContent, normalizeTextBubbleContent } from "./message-bubble";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { PhotoInputModal, TextPhotoModal, VoiceRecordModal, RedPacketModal, LocationInputModal, SystemInstructionModal } from "./rich-input-modals";
 import { EmojiPanel, StickerPanel } from "./emoji-panel";
@@ -72,7 +75,7 @@ import { useKeyboardDismissAutoSend } from "@/components/chat/use-keyboard-dismi
 import { cancelBailoutKey } from "@/lib/push-bailout-client";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
 import type { UserIdentity } from "@/components/settings/user-identity";
-import { Plus, Smile, Sticker, MapPin, Video, AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X, Sun, Moon } from "lucide-react";
+import { Plus, Smile, Sticker, MapPin, Video, AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X, Sun, Moon, Star } from "lucide-react";
 import { setDebugChatState } from "@/lib/debug-store";
 import { BLOCK_TAG, getBlockState, setBlock } from "@/lib/chat-block";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
@@ -529,7 +532,7 @@ type PendingMessageJump = {
 };
 
 const TRANSIENT_MESSAGE_PREFIX = "ui-transient-";
-type RichModalKind = "photo_task" | "focus" | "camera" | "phone_inspect" | "route" | "photo" | "text_photo" | "red_packet" | "transfer" | "location" | "transfer_target" | "voice_msg" | "gift" | "system_instruction";
+type RichModalKind = "photo_task" | "focus" | "camera" | "phone_inspect" | "route" | "photo" | "text_photo" | "red_packet" | "transfer" | "location" | "transfer_target" | "voice_msg" | "voice_fav" | "gift" | "system_instruction";
 type ChatTextInputHandle = {
     appendText: (text: string, options?: { focus?: boolean }) => void;
     clear: () => void;
@@ -786,6 +789,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>, label: "位置", onClick: () => onOpenRichModal("location") },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>, label: "路线", onClick: () => onOpenRichModal("route") },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="22" /><line x1="8" y1="22" x2="16" y2="22" /></svg>, label: "语音条", onClick: () => onOpenRichModal("voice_msg") },
+        { icon: <Star size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "收藏语音", onClick: () => onOpenRichModal("voice_fav") },
         ...customPlusActions.map(action => ({
             icon: action.appIconDataUrl
                 ? <span className="chat-plus-custom-app-icon" style={{ backgroundImage: `url(${action.appIconDataUrl})` }} aria-hidden="true" />
@@ -5087,6 +5091,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         item(m.role === "assistant" && (m.rawResponseText || m.editableResponseText) ? "编辑回复" : "编辑",
                             () => m.role === "assistant" ? handleEditResponseStart(m) : handleEditMessageStart(m)),
                         ...(m.mediaType === "audio" && m.mediaData?.label ? [item("转文字", () => setVoiceTextIds(prev => { const next = new Set(prev); if (next.has(m.id)) next.delete(m.id); else next.add(m.id); return next; }))] : []),
+                        ...(m.mediaType === "audio" ? [item(isVoiceFavorite(m.id) ? "取消收藏" : "收藏语音", () => void toggleVoiceFavorite(m)), item("下载语音", () => void saveVoiceFile(m))] : []),
                         item("多选", () => startMultiSelectFromMessage(m)),
                         ...(m.role === "user"
                             ? [item("撤回消息", () => handleRetractMessage(storedMessageId))]
@@ -5113,6 +5118,12 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     </button>
                     {m.mediaType === "audio" && m.mediaData?.label && (
                         <button onClick={() => { setVoiceTextIds(prev => { const next = new Set(prev); if (next.has(m.id)) next.delete(m.id); else next.add(m.id); return next; }); setActiveMessageId(null); }} className="ctx-menu-btn">转文字</button>
+                    )}
+                    {m.mediaType === "audio" && (
+                        <button onClick={() => { void toggleVoiceFavorite(m); setActiveMessageId(null); }} className="ctx-menu-btn">{isVoiceFavorite(m.id) ? "取消收藏" : "收藏语音"}</button>
+                    )}
+                    {m.mediaType === "audio" && (
+                        <button onClick={() => { void saveVoiceFile(m); setActiveMessageId(null); }} className="ctx-menu-btn">下载语音</button>
                     )}
                     {m.role === "user" && (
                         <button onClick={() => handleRetractMessage(storedMessageId)} className="ctx-menu-btn">撤回消息</button>
@@ -5183,6 +5194,41 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             </div>
         );
         return wrapperRef.current ? createPortal(menu, wrapperRef.current) : menu;
+    };
+
+    // 取这条语音的声音：没合成过的先合成一次，之后都用这一份
+    const voiceAudioOf = async (m: ChatMessage) => {
+        const text = m.mediaData?.label || "语音消息";
+        const speechText = splitBilingualText(text)?.original || text;
+        const characterId = m.role === "assistant" ? (m.senderCharacterId || session.contactId) : undefined;
+        let audio = m.mediaUrl;
+        if (characterId && (!audio || m.mediaData?.synthesizedFromText !== speechText)) {
+            showChatToast("正在合成语音…");
+            audio = await synthesizeVoiceForMessage(m.id, characterId, speechText);
+        }
+        if (!audio?.startsWith("data:")) throw new Error("这条语音没有可保存的声音");
+        return { audio, characterId, speechText };
+    };
+
+    const toggleVoiceFavorite = async (m: ChatMessage) => {
+        if (isVoiceFavorite(m.id)) { removeVoiceFavorite(m.id); return showChatToast("已取消收藏"); }
+        try {
+            const { audio, characterId, speechText } = await voiceAudioOf(m);
+            const name = characterId ? loadCharacters().find(c => c.id === characterId)?.name || "TA" : "我";
+            addVoiceFavorite({ id: m.id, characterId, name, text: speechText, audio, savedAt: Date.now() });
+            showChatToast("已收藏，在加号面板的“收藏语音”里");
+        } catch (e) {
+            showChatToast(e instanceof Error ? e.message : "收藏失败");
+        }
+    };
+
+    const saveVoiceFile = async (m: ChatMessage) => {
+        try {
+            const { audio, speechText } = await voiceAudioOf(m);
+            showChatToast(await downloadVoice(audio, speechText));
+        } catch (e) {
+            showChatToast(e instanceof Error ? e.message : "下载失败");
+        }
     };
 
     const renderSystemContextMenu = (msg: ChatMessage) => {
@@ -6730,6 +6776,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     onClose={() => setRichModal(null)}
                 />
             )}
+            {richModal === "voice_fav" && <VoiceFavoritesSheet onClose={() => setRichModal(null)} onSend={f => { if (sendRichMessage("audio", { label: f.text }, "", f.audio)) setRichModal(null); }} />}
             {richModal === "system_instruction" && (
                 <SystemInstructionModal
                     onSend={(text) => {

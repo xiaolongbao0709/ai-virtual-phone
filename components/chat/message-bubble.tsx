@@ -7,6 +7,7 @@ import { RouteBubble } from "./route-card";
 import { LivePhoto } from "./live-photo";
 import { useState, useEffect, useCallback, useRef, useMemo, memo } from "react";
 import { kvGet } from "@/lib/kv-db";
+import { findVoiceFavorite } from "@/lib/voice-favorites";
 import { findCustomStickerByName, resolveCustomStickerUrl } from "@/lib/custom-sticker-storage";
 import { isMediaStoreRef, loadMediaObjectUrl } from "@/lib/media-cache-storage";
 import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
@@ -2298,10 +2299,17 @@ function XiaohongshuShareBubble({ msg }: { msg: ChatMessage }) {
 // 计费还留下点不动的死气泡（用户实报），点击触发 + 全局去重从根上断掉。
 const _voiceSynthInFlight = new Map<string, Promise<string>>();
 
-function synthesizeVoiceForMessage(msgId: string, characterId: string, speechText: string): Promise<string> {
+export function synthesizeVoiceForMessage(msgId: string, characterId: string, speechText: string): Promise<string> {
     const existing = _voiceSynthInFlight.get(msgId);
     if (existing) return existing;
     const task = (async () => {
+        // 收藏过同一角色的同一句话，直接用收藏的音频，不再计费
+        const saved = findVoiceFavorite(characterId, speechText);
+        if (saved) {
+            const { persistMessageVoiceAudio } = await import("@/lib/chat-storage");
+            await persistMessageVoiceAudio(msgId, saved.audio, speechText);
+            return saved.audio;
+        }
         const { resolveVoiceConfig, synthesizeSpeech } = await import("@/lib/tts-service");
         const vc = resolveVoiceConfig(characterId);
         if (!vc) throw new Error("未绑定语音配置");

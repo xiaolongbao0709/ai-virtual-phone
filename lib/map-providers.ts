@@ -83,9 +83,21 @@ async function amap(el: HTMLElement, c: MapConfig): Promise<MapEngine> {
         const address = r?.formattedAddress || `${pos.lng.toFixed(5)}, ${pos.lat.toFixed(5)}`;
         resolve({ id: `spot-${pos.lng},${pos.lat}`, name: r?.pois?.[0]?.name || r?.formattedAddress || "地图选点", address, pos, city: r?.addressComponent?.citycode });
     }));
+    const locate = async () => {
+        let found = await new Promise<any>(resolve => geo.getCurrentPosition((status: string, res: any) => resolve(status === "complete" ? res.position : null)));
+        if (!found) {
+            // 高德定位失败时改用浏览器定位，坐标要从 GPS 转成高德坐标
+            const { longitude, latitude } = await browserPosition();
+            found = await new Promise((resolve, reject) => A.convertFrom([longitude, latitude], "gps", (status: string, res: any) =>
+                status === "complete" && res.locations?.[0] ? resolve(res.locations[0]) : reject(new Error("坐标转换失败，请检查高德密钥和安全密钥"))));
+            map.add(new A.Marker({ position: found, title: "我的位置" }));
+        }
+        here = found;
+        map.setZoomAndCenter(15, here);
+    };
     return {
         onTap: handler => map.on("click", (e: any) => handler(() => spot(e.lnglat))),
-        async mine() { await this.locate(); return spot(here); },
+        mine: async () => { await locate(); return spot(here); },
         clear: () => { pinned = []; clear(); },
         pins: (pois, onPick) => {
             clear();
@@ -99,18 +111,7 @@ async function amap(el: HTMLElement, c: MapConfig): Promise<MapEngine> {
             map.add(markers);
             map.setFitView(markers, false, [110, Math.round(el.clientHeight * 0.55), 40, 40]);
         },
-        locate: async () => {
-            let found = await new Promise<any>(resolve => geo.getCurrentPosition((status: string, res: any) => resolve(status === "complete" ? res.position : null)));
-            if (!found) {
-                // 高德定位失败时改用浏览器定位，坐标要从 GPS 转成高德坐标
-                const { longitude, latitude } = await browserPosition();
-                found = await new Promise((resolve, reject) => A.convertFrom([longitude, latitude], "gps", (status: string, res: any) =>
-                    status === "complete" && res.locations?.[0] ? resolve(res.locations[0]) : reject(new Error("坐标转换失败，请检查高德密钥和安全密钥"))));
-                map.add(new A.Marker({ position: found, title: "我的位置" }));
-            }
-            here = found;
-            map.setZoomAndCenter(15, here);
-        },
+        locate,
         search: (word, nearby) => new Promise((resolve, reject) => {
             if (nearby && !here) return reject(new Error("请先点定位按钮，再搜附近"));
             const service = new A.PlaceSearch({ pageSize: 10 });
@@ -169,9 +170,15 @@ async function google(el: HTMLElement, c: MapConfig): Promise<MapEngine> {
         } catch { /* 密钥没开 Geocoding API 时只显示坐标 */ }
         return { id: `spot-${at}`, name: address || "地图选点", address: address || at, pos };
     };
+    const locate = async () => {
+        const { latitude, longitude } = await browserPosition();
+        here = { lat: latitude, lng: longitude };
+        map.setCenter(here);
+        map.setZoom(15);
+    };
     return {
         onTap: handler => map.addListener("click", (e: any) => { e.stop?.(); handler(() => spot(e.latLng)); }),
-        async mine() { await this.locate(); return spot(here); },
+        mine: async () => { await locate(); return spot(here); },
         clear: () => { pinned = []; clear(); },
         pins: (pois, onPick) => {
             clear();
@@ -186,12 +193,7 @@ async function google(el: HTMLElement, c: MapConfig): Promise<MapEngine> {
             });
             map.fitBounds(bounds, { top: 110, bottom: Math.round(el.clientHeight * 0.55), left: 40, right: 40 });
         },
-        locate: async () => {
-            const { latitude, longitude } = await browserPosition();
-            here = { lat: latitude, lng: longitude };
-            map.setCenter(here);
-            map.setZoom(15);
-        },
+        locate,
         search: async (word, nearby) => {
             if (nearby && !here) throw new Error("请先点定位按钮，再搜附近");
             const { Place } = await g.importLibrary("places");
