@@ -112,6 +112,33 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
         run(engine.current.locate().then(() => setTip("")));
     }
 
+    const spots = useRef(new Map<string, Poi>()); // 地图上选过的点，规划路线时直接用坐标
+    const tap = useRef<(spot: () => Promise<Poi>) => void>(() => {});
+    const picks = useRef(0); // 连续点选时只保留最后一次
+    // 面板开着时点地图只收起面板，收起后再点才选点；看路线时不选点
+    tap.current = spot => {
+        if (sharing) return;
+        if (open) return setOpen(false);
+        if (!plan && !busy) pickSpot(spot);
+    };
+
+    function pickSpot(spot: () => Promise<Poi>) {
+        const id = ++picks.current;
+        setTip("读取地点中…");
+        run(spot().then(p => {
+            if (id !== picks.current) return;
+            spots.current.set(p.name, p);
+            planRun.current++;
+            setPlan(null);
+            setList([p]);
+            setFocus(p.id);
+            engine.current?.pins([p], () => { setTab("search"); setOpen(true); });
+            setTab("search");
+            setOpen(true);
+            setTip("");
+        }));
+    }
+
     useEffect(() => {
         if (!active || editing || !box.current) return;
         let dead = false;
@@ -122,6 +149,7 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
         run(createEngine(el, active).then(made => {
             if (dead) return made.destroy();
             engine.current = made;
+            made.onTap(spot => tap.current(spot));
             locate();
         }));
         return () => { dead = true; engine.current?.destroy(); engine.current = null; el.remove(); };
@@ -161,7 +189,7 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
         setTip("规划中…");
         await run((async () => {
             const find = async (name: string) => {
-                const hit = (await map.search(name))[0];
+                const hit = spots.current.get(name) || (await map.search(name))[0];
                 if (!hit) throw new Error(`没有找到“${name}”`);
                 return hit;
             };
@@ -194,6 +222,7 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
         setList([]);
         setPlan(null);
         setTip("");
+        spots.current.clear(); // 换服务商后坐标体系不同
     }
 
     function switchTo(provider: Provider) {
@@ -295,7 +324,7 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
         try {
             await hydrateChatStorage();
             if (!loadChatContacts().some(x => x.characterId === c.id)) throw new Error(`先在聊天里添加${c.name}为好友`);
-            pushChatMessage({ sessionId: createOrGetSession(c.id).id, role: "user", content: `[位置分享] ${p.name}（${p.address}）` });
+            pushChatMessage({ sessionId: createOrGetSession(c.id).id, role: "user", content: `[位置分享] ${p.name}（${p.address}）`, mediaType: "location", mediaData: { label: p.name, address: p.address } });
             setTip(`已发给${c.name}，到聊天里继续聊`);
         } catch (e) {
             setTip(e instanceof Error ? e.message : "发送失败");
@@ -379,6 +408,8 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
                         <div className="am-row">
                             {NEARBY.map(([k, Icon, color]) => <button type="button" key={k} className="am-near" aria-label={`附近${k}`} onClick={() => { setWord(k); search(k, true); }}><i style={{ background: color }}><Icon size={22} /></i>{k}</button>)}
                         </div>
+                        <button type="button" className="pill am-chip" onClick={() => { const map = engine.current; if (map) pickSpot(() => map.mine()); else setTip("地图还没加载好"); }}><LocateFixed size={18} />我的位置（可发给TA、收藏）</button>
+                        <small style={{ opacity: 0.55, textAlign: "center" }}>收起面板后，点地图任意位置可以选点</small>
                         {list.length > 0 && <>
                             <div className="am-row">
                                 <select aria-label="请谁推荐" value={who} onChange={e => chooseWho(e.target.value)}>

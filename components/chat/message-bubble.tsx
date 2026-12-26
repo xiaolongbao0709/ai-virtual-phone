@@ -6,6 +6,7 @@ import { ChatShotCard } from "./chat-shot";
 import { RouteBubble } from "./route-card";
 import { LivePhoto } from "./live-photo";
 import { useState, useEffect, useCallback, useRef, useMemo, memo } from "react";
+import { kvGet } from "@/lib/kv-db";
 import { findCustomStickerByName, resolveCustomStickerUrl } from "@/lib/custom-sticker-storage";
 import { isMediaStoreRef, loadMediaObjectUrl } from "@/lib/media-cache-storage";
 import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
@@ -1430,30 +1431,53 @@ function ImageBubble({
 // ── Location ─────────────────────────────
 
 function LocationBubble({ msg }: { msg: ChatMessage }) {
-    const d = msg.mediaData;
+    const name = msg.mediaData?.label || "位置";
+    const address = msg.mediaData?.address;
+    const [open, setOpen] = useState(false);
+    const [copied, setCopied] = useState("");
+    const query = encodeURIComponent(address ? `${name} ${address}` : name);
+    let google = false;
+    if (open) { try { google = JSON.parse(kvGet("amap-config") || "{}").provider === "google"; } catch { /* 默认高德 */ } }
+    const url = google ? `https://www.google.com/maps/search/?api=1&query=${query}` : `https://uri.amap.com/search?keyword=${query}`;
+    const action: React.CSSProperties = { padding: 11, borderRadius: 999, textAlign: "center", background: "#8882" };
     return (
-        <div
-            className="chat-location-card w-[220px] rounded-xl overflow-hidden"
-        >
+        <>
             <div
-                className="chat-location-map w-full h-[100px] flex items-center justify-center relative ui-map-gradient"
+                className="chat-location-card w-[220px] rounded-xl overflow-hidden cursor-pointer"
+                data-address={address ? "" : undefined}
+                role="button"
+                aria-label={`查看位置：${name}`}
+                onClick={e => { e.stopPropagation(); setCopied(""); setOpen(true); }}
             >
-                {/* Grid pattern for map feel */}
-                <div
-                    className="absolute inset-0 opacity-15 ui-map-grid"
-                />
-                <div className="ts-36 relative z-[1]">📍</div>
+                <div className="chat-location-map w-full h-[100px] flex items-center justify-center relative ui-map-gradient">
+                    {/* Grid pattern for map feel */}
+                    <div className="absolute inset-0 opacity-15 ui-map-grid" />
+                    <div className="ts-36 relative z-[1]">📍</div>
+                </div>
+                <div className="chat-location-label px-3 py-2.5 bg-[var(--c-input)] flex items-center gap-2">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--c-success)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                        <circle cx="12" cy="10" r="3" />
+                    </svg>
+                    <span className="ts-13 text-[var(--c-text)] font-medium" style={{ minWidth: 0 }}>
+                        {name}
+                        {address && <small style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", opacity: 0.55, fontSize: "0.75em", fontWeight: 400 }}>{address}</small>}
+                    </span>
+                </div>
             </div>
-            <div className="chat-location-label px-3 py-2.5 bg-[var(--c-input)] flex items-center gap-2">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--c-success)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                    <circle cx="12" cy="10" r="3" />
-                </svg>
-                <span className="ts-13 text-[var(--c-text)] font-medium">
-                    {d?.label || "位置"}
-                </span>
-            </div>
-        </div>
+            {open && createPortal(
+                <div onClick={e => { e.stopPropagation(); setOpen(false); }} style={{ position: "fixed", inset: 0, zIndex: 9999, display: "flex", alignItems: "flex-end", justifyContent: "center", background: "#0008", padding: "16px 12px calc(env(safe-area-inset-bottom, 0px) + 16px)" }}>
+                    <div onClick={e => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, display: "flex", flexDirection: "column", gap: 10, padding: 18, borderRadius: 26, background: "var(--c-bg, #fff)", color: "var(--c-text, #222)" }}>
+                        <b style={{ fontSize: 20 }}>{name}</b>
+                        {address && <div style={{ opacity: 0.6 }}>{address}</div>}
+                        <a href={url} target="_blank" rel="noopener noreferrer" style={{ ...action, background: "#007aff", color: "#fff" }}>在地图应用中打开</a>
+                        <button type="button" style={action} onClick={() => void navigator.clipboard?.writeText(address ? `${name} ${address}` : name).then(() => setCopied("已复制"), () => setCopied("复制失败"))}>{copied || "复制地址"}</button>
+                        <button type="button" style={action} onClick={() => setOpen(false)}>关闭</button>
+                    </div>
+                </div>,
+                document.body,
+            )}
+        </>
     );
 }
 

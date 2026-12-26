@@ -1206,7 +1206,7 @@ export function formatRichMediaForHistory(msg: ChatMessage, userName: string, ch
         case "audio":
             return `[语音条:${d?.label ?? "语音消息"}]`;
         case "location":
-            return `[位置:${d?.label ?? "位置"}]`;
+            return `[位置:${d?.label ?? "位置"}${d?.address ? `，${d.address}` : ""}]`;
         case "group_admin_notice":
             return d?.adminAction
                 ? buildGroupAdminBracketText(d.adminAction, d.adminActorName || charName, d.adminTargetName || "", d.adminMuteMinutes)

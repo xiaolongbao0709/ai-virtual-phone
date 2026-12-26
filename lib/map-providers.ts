@@ -13,6 +13,10 @@ export type MapEngine = {
     show(p: Poi): void;
     /** 把搜索结果按序号标在地图上，点标记回调对应地点 */
     pins(pois: Poi[], onPick: (p: Poi) => void): void;
+    /** 点地图空白处时回调点中的地点 */
+    onTap(handler: (spot: () => Promise<Poi>) => void): void;
+    /** 定位并返回当前所在的地点 */
+    mine(): Promise<Poi>;
     /** 去掉地图上的标记和路线 */
     clear(): void;
     /** from 为 null 表示从当前位置出发 */
@@ -63,7 +67,7 @@ async function browserPosition(): Promise<GeolocationCoordinates> {
 async function amap(el: HTMLElement, c: MapConfig): Promise<MapEngine> {
     const w = window as any;
     w._AMapSecurityConfig = { securityJsCode: c.code };
-    await loadScript("amap", `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(c.key)}&plugin=AMap.PlaceSearch,AMap.Geolocation,AMap.Driving,AMap.Walking,AMap.Riding,AMap.Transfer`);
+    await loadScript("amap", `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(c.key)}&plugin=AMap.PlaceSearch,AMap.Geolocation,AMap.Driving,AMap.Walking,AMap.Riding,AMap.Transfer,AMap.Geocoder`);
     const A = w.AMap;
     if (!A) throw new Error("密钥无效");
     const map = new A.Map(el, { zoom: 11 });
@@ -73,7 +77,15 @@ async function amap(el: HTMLElement, c: MapConfig): Promise<MapEngine> {
     let line: any = null;
     const clear = () => { line?.clear(); line = null; map.clearMap(); };
     let pinned: Poi[] = [];
+    // 坐标反查地名；查不到时用坐标兜底
+    const spot = (pos: any) => new Promise<Poi>(resolve => new A.Geocoder({ extensions: "all" }).getAddress(pos, (status: string, res: any) => {
+        const r = status === "complete" ? res.regeocode : null;
+        const address = r?.formattedAddress || `${pos.lng.toFixed(5)}, ${pos.lat.toFixed(5)}`;
+        resolve({ id: `spot-${pos.lng},${pos.lat}`, name: r?.pois?.[0]?.name || r?.formattedAddress || "地图选点", address, pos, city: r?.addressComponent?.citycode });
+    }));
     return {
+        onTap: handler => map.on("click", (e: any) => handler(() => spot(e.lnglat))),
+        async mine() { await this.locate(); return spot(here); },
         clear: () => { pinned = []; clear(); },
         pins: (pois, onPick) => {
             clear();
@@ -148,7 +160,18 @@ async function google(el: HTMLElement, c: MapConfig): Promise<MapEngine> {
     let shapes: any[] = [];
     const clear = () => { shapes.forEach(s => s.setMap(null)); shapes = []; };
     let pinned: Poi[] = [];
+    const spot = async (pos: any): Promise<Poi> => {
+        const at = `${num(pos.lng).toFixed(5)}, ${num(pos.lat).toFixed(5)}`;
+        let address = "";
+        try {
+            const { Geocoder } = await g.importLibrary("geocoding");
+            address = (await new Geocoder().geocode({ location: pos })).results?.[0]?.formatted_address || "";
+        } catch { /* 密钥没开 Geocoding API 时只显示坐标 */ }
+        return { id: `spot-${at}`, name: address || "地图选点", address: address || at, pos };
+    };
     return {
+        onTap: handler => map.addListener("click", (e: any) => { e.stop?.(); handler(() => spot(e.latLng)); }),
+        async mine() { await this.locate(); return spot(here); },
         clear: () => { pinned = []; clear(); },
         pins: (pois, onPick) => {
             clear();

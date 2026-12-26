@@ -263,7 +263,7 @@ export function loadNativeTimeline(
                     body: msg.mediaData?.xiaohongshuBody,
                     description: msg.mediaData?.xiaohongshuDescription,
                 });
-                else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}]`;
+                else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}${msg.mediaData?.address ? `，${msg.mediaData.address}` : ""}]`;
             }
 
             if (!content.trim()) continue;
@@ -366,7 +366,7 @@ export function loadNativeTimeline(
                     content = body ? `[${appName}卡片:${title}]${body}` : `[${appName}卡片:${title}]`;
                 }
                 else if (msg.mediaType === "voice_call" || msg.mediaType === "video_call") content = `[我发起了${msg.mediaType === "voice_call" ? "语音" : "视频"}通话]`;
-                else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}]`;
+                else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}${msg.mediaData?.address ? `，${msg.mediaData.address}` : ""}]`;
                 else if (msg.mediaType === "music_share") content = `[音乐分享:${msg.mediaData?.musicTitle || ""}]`;
                 else if (msg.mediaType === "xiaohongshu_note_share") content = formatXiaohongshuShareForPrompt({
                     author: msg.mediaData?.xiaohongshuAuthor,

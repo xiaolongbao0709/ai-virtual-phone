@@ -146,12 +146,12 @@
 
 /* ── 位置 ── */
 .chat-classic.chat-glass .chat-location-card { position: relative; width: 256px; max-width: 100%; border: 0; border-radius: 20px; background: #E9E9ED; box-shadow: none; }
-.chat-classic.chat-glass .chat-location-map { height: 176px; }
+.chat-classic.chat-glass .chat-location-map { height: 130px; }
 .chat-classic.chat-glass .chat-location-map > .ts-36 { width: 36px; height: 44px; font-size: 0; background: var(--cg-pin) center / contain no-repeat; }
 .chat-classic.chat-glass .chat-location-label { position: relative; display: block; padding: 10px 32px 11px 14px; background: none; }
 .chat-classic.chat-glass .chat-location-label > svg { display: none; }
 .chat-classic.chat-glass .chat-location-label > span { display: block; font-size: calc(16px*var(--app-text-scale,1)); font-weight: 600; line-height: 20px; color: var(--cc-ink); }
-.chat-classic.chat-glass .chat-location-label > span::after { content: "地图"; display: block; font-size: calc(11px*var(--app-text-scale,1)); line-height: 14px; color: var(--cg-muted); font-weight: 500; }
+.chat-classic.chat-glass .chat-location-card:not([data-address]) .chat-location-label > span::after { content: "地图"; display: block; font-size: calc(11px*var(--app-text-scale,1)); line-height: 14px; color: var(--cg-muted); font-weight: 500; }
 .chat-classic.chat-glass .chat-location-label::after { content: ""; position: absolute; right: 14px; top: 50%; width: 9px; height: 14px; transform: translateY(-50%); background: var(--cg-muted); -webkit-mask: var(--cg-disclose) center / contain no-repeat; mask: var(--cg-disclose) center / contain no-repeat; }
 
 /* ── 回应角标、长按菜单 ── */
