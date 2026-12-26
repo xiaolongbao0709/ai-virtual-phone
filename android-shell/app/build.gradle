@@ -7,6 +7,12 @@ plugins {
 // 没有配置时 release 构建产出未签名 APK，debug 构建始终可直接安装测试。
 def ksFile = System.getenv("SHELL_KEYSTORE_FILE")
 def siteUrl = (System.getenv("SHELL_SITE_URL") ?: "https://velvety-crostata-c3e4cf.netlify.app/").replaceAll('/+$', '')
+def shellVersionCode = (System.getenv("SHELL_VERSION_CODE") ?: "2").toInteger()
+def shellVersionName = System.getenv("SHELL_VERSION_NAME") ?: "1.0.${shellVersionCode}"
+
+if (!ksFile && gradle.startParameter.taskNames.any { it.toLowerCase().contains("release") }) {
+    throw new GradleException("Release APKs require the persistent SHELL_KEYSTORE_FILE signing key.")
+}
 
 android {
     namespace 'app.floatphone.shell'
@@ -16,8 +22,8 @@ android {
         applicationId "app.floatphone.shell"
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName "1.0.0"
+        versionCode shellVersionCode
+        versionName shellVersionName
         buildConfigField "String", "SITE_URL", "\"${siteUrl}\""
     }
 

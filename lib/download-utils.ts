@@ -11,6 +11,15 @@ type AndroidShellDownloadBridge = {
     cancelFileSave: () => void;
 };
 
+function hasAndroidShellFileSave(bridge: unknown): bridge is AndroidShellDownloadBridge {
+    if (!bridge || typeof bridge !== "object") return false;
+    const candidate = bridge as Partial<AndroidShellDownloadBridge>;
+    return typeof candidate.beginFileSave === "function"
+        && typeof candidate.appendFileChunk === "function"
+        && typeof candidate.finishFileSave === "function"
+        && typeof candidate.cancelFileSave === "function";
+}
+
 async function saveWithAndroidShell(blob: Blob, filename: string, bridge: AndroidShellDownloadBridge): Promise<void> {
     if (!bridge.beginFileSave(filename)) throw new Error("无法创建备份文件，请重试。");
     try {
@@ -44,6 +53,9 @@ export async function downloadFile(blob: Blob, filename: string, options: Downlo
         ? (window as Window & { AndroidShell?: AndroidShellDownloadBridge }).AndroidShell
         : undefined;
     if (options.useNativeSave && shell) {
+        if (!hasAndroidShellFileSave(shell)) {
+            throw new Error("当前 Float APK 版本较旧，不支持直接保存备份。请安装最新版 APK 后重试。");
+        }
         await saveWithAndroidShell(blob, filename, shell);
         return;
     }

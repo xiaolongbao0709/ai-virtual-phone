@@ -38,12 +38,13 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         val SITE_URL: String = BuildConfig.SITE_URL
-        const val VERSION = "1.0.0"
+        val VERSION: String = BuildConfig.VERSION_NAME
         /** 来电接听等场景的站内深链（必须以 SITE_URL 开头，否则忽略） */
         const val EXTRA_OPEN_URL = "open_url"
     }
 
     private lateinit var webView: WebView
+    private lateinit var appUpdateManager: AppUpdateManager
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private val fileSaveLock = Any()
     private var fileSaveOutput: FileOutputStream? = null
@@ -118,6 +119,7 @@ class MainActivity : AppCompatActivity() {
         volumeControlStream = AudioManager.STREAM_MUSIC
 
         webView = WebView(this)
+        appUpdateManager = AppUpdateManager(this)
         setContentView(webView)
 
         webView.settings.apply {
@@ -218,6 +220,12 @@ class MainActivity : AppCompatActivity() {
         // 冷启动带深链（如来电接听）直接加载目标；否则加载首页
         webView.loadUrl(consumeOpenUrl(intent) ?: SITE_URL)
         ensurePushService()
+        appUpdateManager.checkForUpdate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::appUpdateManager.isInitialized) appUpdateManager.onResume()
     }
 
     /** singleTask：App 已在运行时（如全屏来电页接听）通过 onNewIntent 送达深链 */
@@ -247,6 +255,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (::appUpdateManager.isInitialized) appUpdateManager.destroy()
         CookieManager.getInstance().flush()
         webView.destroy()
         super.onDestroy()

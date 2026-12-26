@@ -14,13 +14,16 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # 可选签名：仓库 Secrets 配置了 SHELL_KEYSTORE_BASE64 等四项时产出已签名 release
+    permissions:
+      contents: write
     env:
       SHELL_KEYSTORE_BASE64: ${{ secrets.SHELL_KEYSTORE_BASE64 }}
       SHELL_KEYSTORE_PASSWORD: ${{ secrets.SHELL_KEYSTORE_PASSWORD }}
       SHELL_KEY_ALIAS: ${{ secrets.SHELL_KEY_ALIAS }}
       SHELL_KEY_PASSWORD: ${{ secrets.SHELL_KEY_PASSWORD }}
       SHELL_SITE_URL: ${{ inputs.site_url || vars.SHELL_SITE_URL }}
+      SHELL_VERSION_CODE: ${{ github.run_number + 100 }}
+      SHELL_VERSION_NAME: 1.0.${{ github.run_number + 100 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -33,23 +36,39 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Decode keystore (optional)
-        if: ${{ env.SHELL_KEYSTORE_BASE64 != '' }}
+      - name: Validate persistent signing key
         run: |
-          echo "$SHELL_KEYSTORE_BASE64" | base64 -d > /tmp/shell.keystore
+          for variable in SHELL_KEYSTORE_BASE64 SHELL_KEYSTORE_PASSWORD SHELL_KEY_ALIAS SHELL_KEY_PASSWORD; do
+            if [ -z "${!variable}" ]; then
+              echo "::error::${variable} is required to build update-compatible APKs."
+              exit 1
+            fi
+          done
+
+      - name: Decode keystore
+        run: |
+          printf '%s' "$SHELL_KEYSTORE_BASE64" | base64 --decode > /tmp/shell.keystore
           echo "SHELL_KEYSTORE_FILE=/tmp/shell.keystore" >> "$GITHUB_ENV"
 
-      - name: Build APKs
-        run: gradle -p android-shell assembleDebug assembleRelease
+      - name: Build signed release APK
+        run: gradle -p android-shell assembleRelease
 
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: float-shell-debug
-          path: android-shell/app/build/outputs/apk/debug/app-debug.apk
+      - name: Name release APK
+        run: mv android-shell/app/build/outputs/apk/release/app-release.apk android-shell/app/build/outputs/apk/release/float-shell.apk
 
-      - name: Upload release APK
+      - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: float-shell-release
-          path: android-shell/app/build/outputs/apk/release/*.apk
+          path: android-shell/app/build/outputs/apk/release/float-shell.apk
+
+      - name: Publish update release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: float-shell-v${{ github.run_number }}
+          name: Float Shell v${{ env.SHELL_VERSION_NAME }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          overwrite_files: true
+          files: android-shell/app/build/outputs/apk/release/float-shell.apk
+          body: "FloatShell APK update. The APK is signed with the persistent repository signing key."

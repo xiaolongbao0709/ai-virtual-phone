@@ -26,21 +26,36 @@
    `SHELL_SITE_URL`，或手动运行工作流时填写 `site_url` 覆盖默认值。
 2. GitHub 仓库页 → **Actions** → **Build Android Shell APK** → **Run workflow**。
    （改动 `android-shell/**` 并推到 `main` 或 `my-own-version` 也会自动触发。）
-3. 跑完后在该次运行的 **Artifacts** 里下载：
-   - `float-shell-debug` —— debug 签名，**下载即可直接安装**，日常自用选这个；
-   - `float-shell-release` —— 未配置签名密钥时是未签名包（装不了），配置后是正式签名包。
+3. 工作流会生成递增版本号、用固定密钥签名 APK，并将其发布到 GitHub **Releases**。安装新版后，App 会定期检查发布版本；发现更新时在 App 内提示，确认后下载并交给 Android 系统安装。
 
-### 正式签名（可选，想长期分发再做）
+### 固定签名密钥（必需）
 
-本地生成一个密钥库（一次性）：
+Android 只允许同一签名密钥的 APK 覆盖安装。**如果要更新当前已安装的 Android Studio/Gradle Debug APK，不要新建密钥库**，必须复用当初构建它的那台电脑上的 debug keystore。默认位置是 `%USERPROFILE%\.android\debug.keystore`；标准默认值为 alias `androiddebugkey`，keystore 密码和 key 密码均为 `android`。若构建时用了自定义签名，则必须使用那份原始 keystore 及其原凭据。
+
+**当前这份旧 APK 的历史记录显示它来自 GitHub Actions 的 `float-shell-debug` Artifact。** Actions 临时构建机生成的 debug keystore 不会随 APK 一起保存；若当时没有另行导出并保管该 keystore，就无法让新签名 APK 覆盖这份旧包。附件 APK 中的证书指纹不能还原私钥。不要把新的固定密钥误认为与这份旧包相同。
+
+可在原构建电脑的 PowerShell 检查并生成 Base64（只在本机操作，不要把文件或输出发到聊天中）：
+
+```powershell
+$debugKey = "$env:USERPROFILE\.android\debug.keystore"
+Test-Path $debugKey
+[Convert]::ToBase64String([IO.File]::ReadAllBytes($debugKey))
+```
+
+只有全新安装、且不需要覆盖已有 APK 时，才按下面命令生成一份新的固定密钥库：
 
 ```bash
 keytool -genkeypair -v -keystore shell.keystore -alias floatshell \
   -keyalg RSA -keysize 2048 -validity 10000
-base64 -w0 shell.keystore   # 得到一长串 base64
 ```
 
-在仓库 **Settings → Secrets and variables → Actions** 添加四个 Secret：
+Windows PowerShell 可用下面的命令生成 Secret 所需的 Base64：
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("shell.keystore"))
+```
+
+在仓库 **Settings → Secrets and variables → Actions → New repository secret** 添加四项：
 
 | Secret | 内容 |
 | --- | --- |
@@ -49,8 +64,11 @@ base64 -w0 shell.keystore   # 得到一长串 base64
 | `SHELL_KEY_ALIAS` | `floatshell`（或你起的别名） |
 | `SHELL_KEY_PASSWORD` | 密钥密码 |
 
-之后每次构建的 release 包即为已签名版。注意：debug 包和 release 包
-签名不同，互相覆盖安装前要先卸载旧的。
+每次工作流构建都会使用这同一密钥签名并递增 `versionCode`。未配置密钥时工作流会失败，不会发布不可升级的 APK。不要把 keystore、密码或 Base64 内容提交到 Git。
+
+### 旧版 APK 的签名迁移
+
+更新器会在安装前校验包名、版本号和签名。复用旧 APK 的原始签名密钥时，新版可直接覆盖安装并保留应用数据，无需删除旧版。签名不一致时会停止安装并保留当前 APK 及其数据，不会自动卸载或清除数据。若原签名密钥已经丢失，Android 不允许新签名覆盖，任何更新器都无法绕过；此时必须保留旧版并先迁移/备份数据。
 
 ## 安装与首次设置
 
@@ -81,7 +99,7 @@ base64 -w0 shell.keystore   # 得到一长串 base64
 ## 更新模型
 
 - **网页功能更新**：零成本。壳加载的是线上站点，Netlify 一部署，壳里即刻生效。
-- **APK 更新**：只有改壳本身（推送逻辑、原生能力）才需要重新构建安装，预期很少。
+- **APK 更新**：改动 `android-shell/**` 后，Actions 自动构建并发布 GitHub Release。固定签名 APK 的版本检查会在 App 启动或回到前台时运行（间隔最多 6 小时）；用户确认后由 Android 系统执行覆盖安装，应用数据保持不变。首次安装更新可能需要在系统设置中允许 Float 安装未知来源应用。
 
 ## 实现速览
 
