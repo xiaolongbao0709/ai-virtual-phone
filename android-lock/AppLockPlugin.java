@@ -1,6 +1,7 @@
 package com.weiguzhi.floatapp;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
@@ -26,6 +27,8 @@ public class AppLockPlugin extends Plugin {
         out.put("enabled", AppLockStore.serviceEnabled(getContext()));
         out.put("packages", packages);
         out.put("endsAt", AppLockStore.endsAt(getContext()));
+        out.put("attempts", AppLockStore.prefs(getContext()).getInt("attempts", 0));
+        out.put("version", 2);
         call.resolve(out);
     }
 
@@ -80,9 +83,32 @@ public class AppLockPlugin extends Plugin {
             call.reject("时长要在 1 到 720 分钟之间");
             return;
         }
-        AppLockStore.prefs(getContext()).edit()
+        saveLook(call).putInt("attempts", 0)
                 .putLong("endsAt", System.currentTimeMillis() + minutes * 60000L).apply();
         status(call);
+    }
+
+    private SharedPreferences.Editor saveLook(PluginCall call) {
+        return AppLockStore.prefs(getContext()).edit()
+                .putString("name", call.getString("name", ""))
+                .putString("avatar", call.getString("avatar", ""))
+                .putString("lines", call.getArray("lines", new JSArray()).toString());
+    }
+
+    @PluginMethod
+    public void preview(PluginCall call) {
+        if (AppLockStore.locked(getContext())) {
+            call.reject("锁定中不能预览");
+            return;
+        }
+        AppLockService service = AppLockService.instance;
+        if (service == null) {
+            call.reject("请先开启无障碍权限");
+            return;
+        }
+        saveLook(call).putInt("attempts", 0).apply();
+        getActivity().runOnUiThread(() -> service.showOverlay(true));
+        call.resolve();
     }
 
     @PluginMethod

@@ -1,0 +1,34 @@
+// 界面大小：改视口缩放，整页一起重新排版
+const KEY = "ui-scale-v1";
+const OPTIONS = [0.85, 0.9, 1, 1.1, 1.15, 1.2, 1.3];
+
+// 只在手机上生效；电脑浏览器会忽略视口设置
+const deviceWidth = () => Math.min(window.screen.width, window.screen.height);
+export const uiScaleSupported = () =>
+    typeof window !== "undefined" && window.matchMedia("(hover: none) and (pointer: coarse)").matches && deviceWidth() <= 500;
+
+// 缩放后页面宽度要在 310–500 之间：太窄会挤坏，超过 500 会变成电脑版布局
+const fits = (scale: number) => scale === 1 || (deviceWidth() / scale >= 310 && deviceWidth() / scale <= 500);
+export const uiScaleOptions = () => OPTIONS.filter(fits);
+
+export function getUiScale(): number {
+    try {
+        const scale = Number(localStorage.getItem(KEY)) || 1;
+        return OPTIONS.includes(scale) && fits(scale) ? scale : 1;
+    } catch { return 1; }
+}
+
+export function applyUiScale(scale: number = getUiScale()) {
+    if (!uiScaleSupported()) return;
+    const meta = document.querySelector('meta[name="viewport"]');
+    if (!meta) return;
+    const size = scale === 1
+        ? "width=device-width, initial-scale=1, maximum-scale=1"
+        : `width=${Math.round(deviceWidth() / scale)}, initial-scale=${scale}, minimum-scale=${scale}, maximum-scale=${scale}`;
+    meta.setAttribute("content", `${size}, user-scalable=no, viewport-fit=cover`);
+}
+
+export function setUiScale(scale: number) {
+    localStorage.setItem(KEY, String(scale));
+    applyUiScale(scale);
+}

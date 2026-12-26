@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getAppLock, type InstalledApp, type LockStatus } from "@/lib/app-lock";
+import {
+    finishLock, getAppLock, getBoundSession, getLockRecord, lockPartners, partnerLines, partnerLook, pleadWithPartner,
+    setBoundSession, setLockRecord, type InstalledApp, type LockStatus,
+} from "@/lib/app-lock";
 
 const PACKAGE_NAME = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/;
 
@@ -15,6 +18,12 @@ export function AppLockSettings({ onNotice }: { onNotice: (msg: string) => void 
     const [minutes, setMinutes] = useState(25);
     const [confirmStop, setConfirmStop] = useState(false);
     const [now, setNow] = useState(Date.now);
+    const [partners] = useState(lockPartners);
+    const [bound, setBound] = useState(getBoundSession);
+    const [task, setTask] = useState("");
+    const [reason, setReason] = useState("");
+    const [answer, setAnswer] = useState("");
+    const [busy, setBusy] = useState("");
 
     const run = useCallback(async (task: () => Promise<unknown>) => {
         try { await task(); } catch (e) { onNotice(e instanceof Error ? e.message : String(e)); }
@@ -47,6 +56,46 @@ export function AppLockSettings({ onNotice }: { onNotice: (msg: string) => void 
     };
     const keyword = search.trim().toLowerCase();
     const row = { display: "flex", alignItems: "center", gap: 8 } as const;
+    const card = { padding: 16, borderRadius: 20, border: "1px solid rgba(128,128,128,.22)", background: "rgba(128,128,128,.07)" } as const;
+    const partner = partners.find(p => p.sessionId === bound);
+    const record = locked ? getLockRecord() : null;
+    const supportsPartner = (status.version ?? 1) >= 2;
+
+    const choose = (sessionId: string) => { setBound(sessionId); setBoundSession(sessionId); };
+    const start = () => run(async () => {
+        setConfirmStop(false);
+        setAnswer("");
+        try {
+            setBusy(partner ? `${partner.character.name}正在想要说什么…` : "正在开启…");
+            const look = await partnerLook(bound);
+            if (partner) {
+                try { look.lines = await partnerLines(bound, minutes, task.trim()); }
+                catch (e) { onNotice(`台词没写成，先用默认的：${e instanceof Error ? e.message : e}`); }
+            }
+            const next = await lock.start({ minutes, ...look });
+            // 上一次还没来得及回应的记录直接覆盖
+            setLockRecord(partner ? { sessionId: bound, minutes, endsAt: next.endsAt } : null);
+            setStatus(next);
+            onNotice("开始锁定");
+        } finally { setBusy(""); }
+    });
+    const release = () => run(async () => {
+        const attempts = status.attempts ?? 0;
+        setStatus(await lock.stop());
+        setConfirmStop(false);
+        await finishLock(false, attempts);
+    });
+    const plead = () => run(async () => {
+        if (!record || !reason.trim()) return;
+        try {
+            setBusy("等 TA 回话…");
+            const attempts = (await lock.status()).attempts ?? 0;
+            const result = await pleadWithPartner(record, reason.trim(), attempts);
+            setAnswer(result.reply);
+            setReason("");
+            if (result.agreed) { setStatus(await lock.stop()); await finishLock(false, attempts); }
+        } finally { setBusy(""); }
+    });
 
     return (
         <div className="page-menu" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -61,15 +110,40 @@ export function AppLockSettings({ onNotice }: { onNotice: (msg: string) => void 
                 </>}
             </section>
 
-            <section>
-                {locked ? <>
-                    <p role="timer">锁定中，还剩 <strong>{clock}</strong></p>
-                    <button type="button" className="ui-btn ui-btn-ghost" onClick={() => {
-                        if (!confirmStop) { setConfirmStop(true); return; }
-                        setConfirmStop(false);
-                        void run(async () => setStatus(await lock.stop()));
-                    }}>{confirmStop ? "再点一次确认解除" : "提前解除"}</button>
-                </> : <>
+            <section style={{ borderRadius: 24, padding: "24px 18px", textAlign: "center", color: "#faf2f5", background: "linear-gradient(170deg, #1e1728, #3e2842 55%, #7a485e)" }}>
+                {partner?.character.avatar && <img src={partner.character.avatar} alt="" style={{ width: 84, height: 84, borderRadius: "50%", objectFit: "cover", border: "2px solid #f0a6b8", margin: "0 auto 10px" }} />}
+                <p style={{ fontWeight: 600 }}>{partner ? `${partner.character.name}${locked ? "正在看着你" : "陪你专注"}` : locked ? "专注锁定中" : "自己锁自己"}</p>
+                <p role="timer" style={{ fontSize: 52, fontWeight: 200, fontVariantNumeric: "tabular-nums" }}>{locked ? clock : `${minutes || 0}:00`}</p>
+                {locked && <p style={{ opacity: .65, fontSize: 12 }}>已拦住 {status.attempts ?? 0} 次</p>}
+                {answer && <p style={{ marginTop: 12, padding: "12px 16px", borderRadius: 18, background: "#faf2f5", color: "#3a2837", whiteSpace: "pre-wrap", textAlign: "left" }}>{answer}</p>}
+                {busy && <p style={{ marginTop: 8, fontSize: 12 }}>{busy}</p>}
+            </section>
+
+            {locked ? (
+                <section style={card}>
+                    {record && <>
+                        <textarea className="ui-textarea" style={{ width: "100%" }} rows={2} value={reason} onChange={e => setReason(e.target.value)} placeholder="向 TA 求情：为什么要提前解锁？" />
+                        <button type="button" className="ui-btn ui-btn-action" style={{ margin: "8px 0" }} disabled={!!busy || !reason.trim()} onClick={() => void plead()}>求情</button>
+                    </>}
+                    <div>
+                        <button type="button" className="ui-btn ui-btn-ghost" onClick={() => confirmStop ? void release() : setConfirmStop(true)}>{confirmStop ? "再点一次确认解除" : record ? "紧急解除（不经过 TA）" : "提前解除"}</button>
+                    </div>
+                </section>
+            ) : (
+                <section style={card}>
+                    <p>谁来监督</p>
+                    {!supportsPartner && <p className="menu-group-desc">当前安装包是旧版，重新打包安装后才能显示角色和新锁屏。</p>}
+                    <div style={{ display: "flex", gap: 12, overflowX: "auto", padding: "10px 0" }}>
+                        {[{ sessionId: "", name: "不绑定", avatar: null as string | null }, ...partners.map(p => ({ sessionId: p.sessionId, name: p.character.name, avatar: p.character.avatar }))].map(p => (
+                            <button key={p.sessionId} type="button" aria-pressed={bound === p.sessionId} onClick={() => choose(p.sessionId)} style={{ flex: "0 0 60px", textAlign: "center", opacity: bound === p.sessionId ? 1 : .5 }}>
+                                <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 52, height: 52, margin: "0 auto", borderRadius: "50%", overflow: "hidden", border: `2px solid ${bound === p.sessionId ? "#f0a6b8" : "transparent"}`, background: "rgba(128,128,128,.2)" }}>
+                                    {p.avatar ? <img src={p.avatar} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : p.name.slice(0, 1)}
+                                </span>
+                                <span style={{ display: "block", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span>
+                            </button>
+                        ))}
+                    </div>
+                    {partner && <input className="ui-input" style={{ width: "100%", marginBottom: 10 }} value={task} onChange={e => setTask(e.target.value)} placeholder="这段时间要做什么？（可不填）" />}
                     <div style={{ ...row, flexWrap: "wrap" }}>
                         {[15, 25, 45, 60, 120].map(m => (
                             <button key={m} type="button" aria-pressed={m === minutes} className={`ui-btn ${m === minutes ? "ui-btn-action" : "ui-btn-ghost"}`} onClick={() => setMinutes(m)}>{m} 分</button>
@@ -78,11 +152,14 @@ export function AppLockSettings({ onNotice }: { onNotice: (msg: string) => void 
                     <label style={{ ...row, margin: "10px 0" }}>自定义分钟
                         <input className="ui-input" type="number" inputMode="numeric" min={1} max={720} style={{ width: 90 }} value={minutes || ""} onChange={e => setMinutes(Number(e.target.value))} />
                     </label>
-                    <button type="button" className="ui-btn ui-btn-action" onClick={() => void run(async () => { setConfirmStop(false); setStatus(await lock.start({ minutes })); onNotice("开始锁定"); })}>开始锁定</button>
-                </>}
-            </section>
+                    <div style={row}>
+                        <button type="button" className="ui-btn ui-btn-action" style={{ flex: 1 }} disabled={!!busy} onClick={() => void start()}>开始锁定</button>
+                        {supportsPartner && <button type="button" className="ui-btn ui-btn-ghost" disabled={!!busy} onClick={() => void run(async () => lock.preview(await partnerLook(bound)))}>预览锁屏</button>}
+                    </div>
+                </section>
+            )}
 
-            <section>
+            <section style={card}>
                 <p>锁定名单（{status.packages.length}）</p>
                 {status.packages.map(pkg => (
                     <div key={pkg} style={{ ...row, padding: "6px 0" }}>

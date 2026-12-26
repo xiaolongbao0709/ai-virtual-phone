@@ -6,6 +6,7 @@ import { ChatReasoningVisibilityController } from "@/components/chat-reasoning-v
 import { CSSImportEnhancer } from "@/components/css-import-enhancer";
 import { PWAManifestInjector } from "@/components/pwa-manifest-injector";
 import { PWARegistrar } from "@/components/pwa-registrar";
+import { UiScaleController } from "@/components/ui-scale-controller";
 import "../styles/fonts.css";
 import "./globals.css";
 
@@ -40,6 +41,7 @@ export default function RootLayout({
         <meta name="mobile-web-app-capable" content="yes" />
       </head>
       <body>
+        <UiScaleController />
         <PWAManifestInjector />
         <PWARegistrar />
         <CSSImportEnhancer />
