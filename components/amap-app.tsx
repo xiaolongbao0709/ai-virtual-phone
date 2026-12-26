@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpDown, Briefcase, ChevronLeft, House, Coffee, LocateFixed, MapPin, Route, Search, Settings2, ShoppingBag, Star, TrainFront, Trees, Utensils, X } from "lucide-react";
 import { hydrateKvDb, kvGet, kvSet } from "@/lib/kv-db";
-import { createEngine, hasKey, sdkLoaded, type MapConfig, type MapEngine, type Mode, type Plan, type Poi, type Provider } from "@/lib/map-providers";
+import { createEngine, distanceText, hasKey, sdkLoaded, type MapConfig, type MapEngine, type Mode, type Plan, type Poi, type Provider } from "@/lib/map-providers";
 import { routeText } from "@/components/chat/route-card";
 import { createOrGetSession, hydrateChatStorage, loadChatContacts, pushChatMessage } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
@@ -49,7 +49,7 @@ const CSS = `
 .am .am-near{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px}
 .am-near i{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:#fff}
 .am-group{background:#8881;border-radius:22px;padding:0 12px}
-.am-item{padding:10px 0;border-bottom:1px solid #8883}.am-item:last-child{border:0}
+.am-item{padding:10px 0;border-bottom:1px solid #8883}.am-item[data-focus]{background:#007aff1f;border-radius:14px;padding:10px 8px}.am-item:last-child{border:0}
 .am-more{margin-top:8px;gap:16px;font-size:13px;color:#007aff}.am .am-more button{padding:0}
 .am-item small,.am-empty{opacity:.55}.am-empty{text-align:center;padding:14px 0}
 .am-tip{align-self:center;padding:8px 16px;border-radius:999px;font-size:13px;text-align:center}
@@ -75,6 +75,8 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
     const [pick, setPick] = useState<{ list: Poi[]; text: string } | null>(null);
     const [picking, setPicking] = useState(false);
     const [sent, setSent] = useState("");
+    const [focus, setFocus] = useState(""); // 在地图上点中的地点
+    useEffect(() => { if (focus) document.getElementById(`am-poi-${focus}`)?.scrollIntoView({ block: "nearest" }); }, [focus, open, tab]);
     const box = useRef<HTMLDivElement>(null);
     const engine = useRef<MapEngine | null>(null);
 
@@ -126,11 +128,14 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
     }, [active, editing]);
 
     function search(text = word, nearby = false) {
-        if (!text.trim() || !engine.current) return;
+        if (!text.trim()) return;
+        if (!engine.current) return setTip("地图还没加载好，稍等一下再搜");
         setTip("搜索中…");
         setOpen(true);
         run(engine.current.search(text.trim(), nearby).then(pois => {
             setList(pois);
+            setFocus("");
+            engine.current?.pins(pois, p => { setFocus(p.id); setTab("search"); setOpen(true); });
             setPlan(null);
             setTip(pois.length ? "" : "没有找到相关地点");
         }));
@@ -212,7 +217,7 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
     function back() {
         setTip("");
         if (editing && active && hasKey(active)) { setConfig(active); setEditing(false); }
-        else if (!editing && (plan || (tab === "search" && list.length))) { planRun.current++; setPlan(null); setList([]); }
+        else if (!editing && (plan || (tab === "search" && list.length))) { planRun.current++; setPlan(null); setList([]); engine.current?.clear(); }
         else if (!editing && tab !== "search") setTab("search");
         else onClose();
     }
@@ -263,7 +268,7 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
         kvSet(FAV, JSON.stringify(next));
     }
 
-    function goTo(name: string) { setTo(name); setPlan(null); setTab("route"); }
+    function goTo(name: string) { setTo(name); setPlan(null); setTab("route"); setOpen(true); }
     // 看地点时收起面板，露出地图
     function show(p: Poi) { setOpen(false); engine.current?.show(p); }
 
@@ -303,12 +308,12 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
         return active?.provider === "google" ? `https://www.google.com/maps/search/?api=1&query=${q}` : `https://uri.amap.com/search?keyword=${q}`;
     };
 
-    const row = (p: Fav, key: string, onShow: () => void) => {
+    const row = (p: Fav & { meters?: number }, key: string, onShow: () => void, order?: { n: number; id: string }) => {
         const saved = favs.some(f => f.name === p.name && f.address === p.address);
         return (
-            <div key={key} className="am-item">
+            <div key={key} id={order && `am-poi-${order.id}`} className="am-item" data-focus={order && focus === order.id ? "" : undefined}>
                 <div className="am-row">
-                    <button type="button" style={{ flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "normal" }} onClick={onShow}><b>{p.name}</b><br /><small>{p.address}</small></button>
+                    <button type="button" style={{ flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "normal" }} onClick={onShow}><b>{order && `${order.n}. `}{p.name}</b><br /><small>{p.meters !== undefined && `直线 ${distanceText(p.meters)} · `}{p.address}</small></button>
                     <button type="button" className="pill" aria-label="收藏" aria-pressed={saved} onClick={() => toggleFav(p)}><Star size={20} color={saved ? "#f5a623" : "currentColor"} fill={saved ? "#f5a623" : "none"} /></button>
                 </div>
                 <div className="am-row">
@@ -383,7 +388,7 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
                                 <button type="button" className="pill am-main" disabled={picking} onClick={() => void recommend()}>{picking ? "挑选中…" : "帮我挑"}</button>
                             </div>
                             {pick?.list === list && <p className="whitespace-pre-wrap">{pick.text}</p>}
-                            <div className="am-group">{list.map(p => row(p, p.id, () => show(p)))}</div>
+                            <div className="am-group">{list.map((p, i) => row(p, p.id, () => show(p), { n: i + 1, id: p.id }))}</div>
                         </>}
                     </>}
                     {tab === "fav" && <div className="am-row">
@@ -427,6 +432,7 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
                             </div>}
                             {plan && <div className="am-group" style={{ fontSize: 14, padding: 14 }}>
                                 <b>{plan.title}</b><div>{plan.summary}</div>
+                                <button type="button" className="pill am-chip" style={{ marginTop: 8, width: "100%" }} onClick={() => setOpen(false)}>看地图上的路线</button>
                                 <button type="button" className="pill am-main" style={{ margin: "8px 0" }} onClick={() => void share()}>{who ? "发到聊天" : "发到聊天（先选角色）"}</button>
                                 <a href={external({ name: to, address: "" })} target="_blank" rel="noreferrer" style={{ display: "block", color: "#007aff", marginBottom: 8 }}>在地图应用中打开目的地</a>
                                 {plan.say && <p className="whitespace-pre-wrap">{plan.say}</p>}

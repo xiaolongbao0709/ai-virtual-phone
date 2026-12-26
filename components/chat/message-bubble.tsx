@@ -2374,10 +2374,12 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
         const dist = Math.abs(i - center);
         return Math.max(6, Math.round(15 - dist * 2.2));
     });
+    // 补足长波形用的竖条，只有玻璃主题显示
+    const extraHeights = [8, 14, 19, 12, 7, 16, 22, 15, 9, 13, 20, 11, 6, 17, 12, 8, 14, 7].slice(0, 22 - barCount);
 
     return (
         <div className="voice-msg-bubble" onClick={handlePlay}
-            style={{ minWidth: `${Math.min(60 + duration * 8, 220)}px` }}
+            style={{ "--voice-min-width": `${Math.min(60 + duration * 8, 220)}px` } as React.CSSProperties}
         >
             <div className="voice-msg-icon-shell">
                 <div className="voice-msg-icon">
@@ -2396,6 +2398,13 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
                         key={i}
                         className="voice-msg-bar"
                         style={{ height: `${height}px`, animationDelay: `${i * 0.08}s` }}
+                    />
+                ))}
+                {extraHeights.map((height, i) => (
+                    <div
+                        key={`extra-${i}`}
+                        className="voice-msg-bar voice-msg-bar-extra"
+                        style={{ height: `${height}px`, animationDelay: `${(barCount + i) * 0.08}s` }}
                     />
                 ))}
             </div>

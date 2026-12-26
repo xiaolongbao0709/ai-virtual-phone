@@ -118,10 +118,12 @@
 .chat-classic.chat-glass .chat-img-stack-count::before { content: ""; width: 12px; height: 12px; background: currentColor; -webkit-mask: var(--cg-grid) center / contain no-repeat; mask: var(--cg-grid) center / contain no-repeat; }
 
 /* ── 语音 ── */
-.chat-classic.chat-glass .voice-msg-bubble { min-width: 170px; max-width: min(230px,66vw); gap: 7px; }
-.chat-classic.chat-glass .voice-msg-icon-shell { display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; border-radius: 50%; background: #8E8E93; color: #fff; }
+.chat-classic.chat-glass .voice-msg-bubble { min-width: 170px; max-width: min(230px,66vw); gap: 7px; padding: 0; }
+.chat-classic.chat-glass .voice-msg-icon-shell { display: grid; place-items: center; flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%; background: #8E8E93; color: #fff; }
 .chat-classic.chat-glass .chat-bubble-role-user .voice-msg-icon-shell { background: #fff; color: var(--cg-blue); }
-.chat-classic.chat-glass .voice-msg-bars { flex: 1; height: 26px; gap: 2px; align-items: center; }
+.chat-classic.chat-glass .voice-msg-bars { flex: 1; height: 22px; gap: 1px; align-items: center; justify-content: space-between; }
+.chat-classic.chat-glass .voice-msg-icon svg { width: 13px; height: 13px; }
+.chat-classic.chat-glass .voice-msg-bar-extra { display: block; }
 .chat-classic.chat-glass .voice-msg-bar { min-width: 2px; max-width: 3px; border-radius: 10px; }
 .chat-classic.chat-glass .voice-msg-dur { font-size: calc(11px*var(--app-text-scale,1)); font-weight: 500; white-space: nowrap; }
 

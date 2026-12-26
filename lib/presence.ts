@@ -21,11 +21,13 @@ if (typeof window !== "undefined") {
 }
 
 export async function phoneStatus(): Promise<string> {
-    const nav = navigator as Navigator & { getBattery?: () => Promise<{ level: number; charging: boolean }>; connection?: { effectiveType?: string } };
+    const nav = navigator as Navigator & { getBattery?: () => Promise<{ level: number; charging: boolean }>; connection?: { type?: string } };
+    // 不用 effectiveType：它是按网速估的档位（最高只到 4g），不是实际网络类型
+    const net = ({ wifi: "Wi-Fi", cellular: "移动网络" } as Record<string, string>)[nav.connection?.type ?? ""];
     const battery = await nav.getBattery?.().catch(() => null);
     return [
         battery ? `手机电量 ${Math.round(battery.level * 100)}%${battery.charging ? "，充电中" : "，未充电"}` : "读不到电量",
-        nav.onLine ? `网络已连接${nav.connection?.effectiveType ? `（${nav.connection.effectiveType}）` : ""}` : "没有网络",
+        nav.onLine ? `网络已连接${net ? `（${net}）` : ""}` : "没有网络",
     ].join("；");
 }
 
