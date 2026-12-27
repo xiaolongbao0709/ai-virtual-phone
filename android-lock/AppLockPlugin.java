@@ -274,6 +274,14 @@ public class AppLockPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setImmersive(PluginCall call) {
+        boolean enabled = call.getBoolean("enabled", false);
+        AppLockStore.prefs(getContext()).edit().putBoolean("immersive", enabled).apply();
+        getActivity().runOnUiThread(() -> MainActivity.applyImmersive(getActivity(), enabled));
+        call.resolve();
+    }
+
+    @PluginMethod
     public void openBattery(PluginCall call) {
         open(call, new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
     }

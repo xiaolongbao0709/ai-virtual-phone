@@ -17,7 +17,7 @@
 .lt-pinyin { opacity: .5; text-decoration: underline; text-underline-offset: 6px; }
 .lt-caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -.12em; background: currentColor; animation: lt-blink 1s steps(1) infinite; }
 @keyframes lt-blink { 50% { opacity: 0; } }
-.lt-card textarea { flex: 1; min-height: 0; width: 100%; resize: none; border: 0; outline: 0; background: transparent; color: inherit; font: 26px/1.6 inherit; text-align: center; padding: 12px 0; }
+.lt-card textarea { flex: 1; min-height: 0; width: 100%; resize: none; border: 0; outline: 0; background: transparent; color: inherit; font-family: inherit; font-size: 26px; line-height: 1.6; text-align: center; padding: 12px 0; }
 .lt-card textarea::placeholder { color: currentColor; opacity: .35; }
 .lt-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; }
 .lt-foot > span { opacity: .55; }
@@ -29,3 +29,12 @@
 @media (prefers-reduced-motion: reduce) { .lt-caret { animation: none; } }
 .lt-ghost { display: block; font-size: .6em; opacity: .35; filter: blur(.3px); animation: lt-develop 1.6s ease-out; }
 @keyframes lt-develop { from { opacity: 0; filter: blur(6px); } }
+.lt-tools { display: flex; justify-content: center; gap: 18px; font-size: 12px; margin-top: -2px; }
+.lt-tools button { opacity: .45; letter-spacing: .15em; }
+.lt-tools button[aria-pressed="true"] { opacity: 1; border-bottom: 1px solid #111; }
+.lt-history button { display: block; width: 100%; text-align: left; padding: 10px 0; border-bottom: 1px solid rgba(128,128,128,.3); white-space: pre-wrap; }
+/* 键盘弹出时只保留 TA 的文字和打字框 */
+.lt.compact { gap: 6px; padding-top: 4px; padding-bottom: 4px; }
+.lt.compact .lt-head, .lt.compact .lt-tools, .lt.compact .lt-card > .lt-foot:not(.lt-actions), .lt.compact .lt-card.me .lt-who { display: none; }
+.lt.compact .lt-card { padding: 10px 12px; }
+.lt.compact .lt-stage, .lt.compact textarea { font-size: 20px; }

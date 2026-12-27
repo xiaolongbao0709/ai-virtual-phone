@@ -8,6 +8,7 @@ import { PWAManifestInjector } from "@/components/pwa-manifest-injector";
 import { PWARegistrar } from "@/components/pwa-registrar";
 import { UiScaleController } from "@/components/ui-scale-controller";
 import "../styles/fonts.css";
+import "../styles/shell-off.css";
 import "./globals.css";
 
 export const viewport: Viewport = {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { kvGet, kvSet } from "@/lib/kv-db";
 import { createPortal } from "react-dom";
 import { pinyin } from "pinyin-pro";
 import { loadCharacters } from "@/lib/character-storage";
@@ -13,6 +14,10 @@ import "./live-typing.css";
 
 const NOTE = "（系统提示：现在是实时打字模式，对方看着你一个字一个字打出来。回复简短、口语化，只发文字消息。对方能看到你的草稿：把你打出来又删掉的话写在 ~~ ~~ 里，放在改口后的话前面，比如：~~我等你好久了~~刚忙完？删掉的应该是你犹豫、嘴硬或没好意思说的话，每次回复有一两处即可。）";
 const HAN = /[\u4e00-\u9fff]/;
+const PREFS_KEY = "live-typing-prefs-v1";
+const SPEEDS = [["慢", 1.6], ["常速", 1], ["快", 0.5]] as const;
+const loadPrefs = (): { sound: boolean; watching: boolean; speed: number } =>
+    ({ sound: true, watching: true, speed: 1, ...JSON.parse(kvGet(PREFS_KEY) || "{}") });
 
 export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
     const [character] = useState(() => loadCharacters().find(c => c.id === loadChatSessions().find(s => s.id === sessionId)?.contactId));
@@ -22,17 +27,22 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
     const [shown, setShown] = useState(() => loadChatMessages(sessionId).filter(m => m.role === "assistant" && !m.mediaType && m.content).at(-1)?.content ?? "");
     const [composing, setComposing] = useState("");
     const [phase, setPhase] = useState<"idle" | "waiting" | "typing">("idle");
-    const [sound, setSound] = useState(true);
+    const [prefs] = useState(loadPrefs);
+    const [sound, setSound] = useState(prefs.sound);
+    const [speed, setSpeed] = useState(prefs.speed);
+    const speedRef = useRef(prefs.speed);
+    const [viewport, setViewport] = useState<{ height: number; top: number; compact: boolean } | null>(null);
+    const stage = useRef<HTMLDivElement>(null);
     const [error, setError] = useState("");
     const [history, setHistory] = useState<"user" | "assistant" | null>(null);
     const run = useRef(0);
-    const soundOn = useRef(true);
+    const soundOn = useRef(prefs.sound);
     const audio = useRef<AudioContext | null>(null);
     const final = useRef("");
     const [ghosts, setGhosts] = useState<string[]>([]); // 这次回复里删掉过的话
 
     // ── TA 看得见打字过程 ──
-    const [watching, setWatching] = useState(true);
+    const [watching, setWatching] = useState(prefs.watching);
     const composingIme = useRef(false);
     const latest = useRef("");          // 输入框当前内容
     const committed = useRef("");       // 上一次上屏的内容
@@ -42,6 +52,12 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
     const hesitateTimer = useRef<number>(undefined);
     const lastReact = useRef(0);
     const busy = useRef(false);
+
+    useEffect(() => {
+        soundOn.current = sound;
+        speedRef.current = speed;
+        kvSet(PREFS_KEY, JSON.stringify({ sound, watching, speed }));
+    }, [sound, speed, watching]);
 
     const clearTimers = () => { window.clearTimeout(pauseTimer.current); window.clearTimeout(hesitateTimer.current); };
 
@@ -68,7 +84,16 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
         return note;
     };
 
-    useEffect(() => { soundOn.current = sound; }, [sound]);
+    // 跟着可视区域走，键盘弹出时不被挡住
+    useEffect(() => {
+        const view = window.visualViewport;
+        if (!view) return;
+        const full = view.height;
+        const fit = () => setViewport({ height: view.height, top: view.offsetTop, compact: view.height < full * 0.75 });
+        view.addEventListener("resize", fit);
+        view.addEventListener("scroll", fit);
+        return () => { view.removeEventListener("resize", fit); view.removeEventListener("scroll", fit); };
+    }, []);
     useEffect(() => () => { run.current++; clearTimers(); void audio.current?.close(); }, []);
 
     const click = () => {
@@ -87,7 +112,7 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
     // 模拟输入法：先逐个敲拼音，再整词上屏
     const type = useCallback(async (lines: string[]) => {
         const id = ++run.current;
-        const wait = (ms: number) => new Promise<boolean>(r => setTimeout(() => r(id === run.current), ms));
+        const wait = (ms: number) => new Promise<boolean>(r => setTimeout(() => r(id === run.current), ms * speedRef.current));
         final.current = cleanDraft(lines.at(-1) ?? "") || "……";
         setPhase("typing");
         setGhosts([]);
@@ -168,6 +193,21 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
         }, 2500);
     };
 
+    /** 重播一条 TA 的消息，连同删掉的草稿 */
+    const replay = async (id: string, content: string) => {
+        if (busy.current || phase !== "idle") return;
+        busy.current = true;
+        setHistory(null);
+        setError("");
+        audio.current ??= new AudioContext();
+        const drafts = (loadDrafts()[id] ?? []).map(d => `~~${d}~~`).join("");
+        try { await type([drafts + content]); }
+        finally { busy.current = false; }
+    };
+
+    // 长消息打到下面时自动跟随
+    useEffect(() => { if (stage.current) stage.current.scrollTop = stage.current.scrollHeight; }, [shown, composing, ghosts]);
+
     const skip = () => { run.current++; setComposing(""); setShown(final.current); setPhase("idle"); };
 
     const send = async () => {
@@ -203,20 +243,29 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
     const texts = (role: "user" | "assistant") => messages.filter(m => m.role === role && !m.mediaType && m.content);
     const face = (src: string | null | undefined, name: string) => src ? <img src={src} alt="" /> : <span className="lt-face">{name.slice(0, 1)}</span>;
     const historyList = (role: "user" | "assistant") => history === role && (
-        <div className="lt-history" onClick={() => setHistory(null)}>
-            {texts(role).slice(-50).reverse().map(m => <p key={m.id}>{loadDrafts()[m.id]?.map((g, i) => <del key={i} className="lt-ghost">{g}</del>)}{m.content}</p>)}
+        <div className="lt-history">
+            <button type="button" onClick={() => setHistory(null)}>× 收起{role === "assistant" ? "（点一条可重播）" : ""}</button>
+            {texts(role).slice(-50).reverse().map(m => (
+                <button type="button" key={m.id} onClick={() => role === "assistant" ? void replay(m.id, m.content) : setHistory(null)}>
+                    {loadDrafts()[m.id]?.map((g, i) => <del key={i} className="lt-ghost">{g}</del>)}{m.content}
+                </button>
+            ))}
         </div>
     );
     const taName = character?.name ?? "TA";
     const myName = me?.name || "我";
 
     return createPortal(
-        <div className="lt" role="dialog" aria-label="实时打字">
+        <div className={`lt${viewport?.compact ? " compact" : ""}`} role="dialog" aria-label="实时打字" style={viewport ? { height: viewport.height, top: viewport.top, bottom: "auto" } : undefined}>
             <header className="lt-head">
                 <button type="button" aria-label="返回" onClick={onClose}>‹</button>
                 <div><h2>双屏打字</h2><small>{phase === "idle" ? "LIVE" : "回复中"}</small></div>
                 <button type="button" aria-label={sound ? "关闭打字声" : "打开打字声"} aria-pressed={sound} style={{ fontSize: 13 }} onClick={() => setSound(!sound)}>{sound ? "声 开" : "声 关"}</button>
             </header>
+
+            <div className="lt-tools">
+                {SPEEDS.map(([label, value]) => <button key={label} type="button" aria-pressed={speed === value} onClick={() => setSpeed(value)}>{label}</button>)}
+            </div>
 
             <section className="lt-card">
                 <div className="lt-who">
@@ -225,7 +274,7 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
                     <span className="lt-no">01 / TA</span>
                     {phase === "typing" && <button type="button" className="lt-pill" onClick={skip}>跳过</button>}
                 </div>
-                <div className="lt-stage" aria-live="polite">
+                <div className="lt-stage" aria-live="polite" ref={stage}>
                     <p>{ghosts.map((g, i) => <del key={i} className="lt-ghost">{g}</del>)}{error ? <span style={{ fontSize: 14 }}>{error}</span> : <>{shown}<span className="lt-pinyin">{composing}</span>{phase !== "idle" && <span className="lt-caret" />}</>}</p>
                 </div>
                 <div className="lt-foot">
@@ -249,7 +298,7 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
                     <span>我的消息 · {texts("user").length}</span>
                     <button type="button" className="lt-last" onClick={() => setHistory("user")}>{texts("user").at(-1)?.content ?? "还没有"}</button>
                 </div>
-                <div className="lt-foot" style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid #333" }}>
+                <div className="lt-foot lt-actions" style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid #333" }}>
                     <span>{phase === "idle" ? "" : "TA 正在回复，可以先打字"}</span>
                     <button type="button" className="lt-send" disabled={!draft.trim() || phase !== "idle"} onClick={() => void send()}>发送</button>
                 </div>

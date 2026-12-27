@@ -1,0 +1,21 @@
+/* 关闭手机外壳 */
+html[data-noshell] { --phone-screen-width: 100vw; --phone-screen-height: 100dvh; }
+html[data-noshell] body { overflow: hidden; }
+html[data-noshell] .app-root { width: 100vw; height: 100dvh; min-height: 0; padding: 0; overflow: hidden; align-items: flex-start; justify-content: flex-start; }
+html[data-noshell] .phone-shell-wrap {
+  --phone-case-padding: 0px; --phone-case-border-size: 0px; --phone-frame-size: 0px;
+  --phone-screen-radius: 0px; --phone-frame-radius: 0px; --phone-case-radius: 0px;
+  width: 100vw; margin: 0; gap: 0;
+}
+html[data-noshell] .phone-shell-wrap .phone-case,
+html[data-noshell] .phone-shell-wrap .phone-frame { width: 100vw; padding: 0; border: 0; background: transparent; box-shadow: none; }
+html[data-noshell] .phone-case::before, html[data-noshell] .phone-case::after,
+html[data-noshell] .phone-frame::before, html[data-noshell] .phone-frame::after { display: none; }
+html[data-noshell] .phone-shell {
+  width: 100vw; height: 100dvh; border-radius: 0;
+  --safe-area-top: env(safe-area-inset-top, 0px);
+  --phone-titlebar-safe-top: env(safe-area-inset-top, 0px);
+  --page-header-safe-top: env(safe-area-inset-top, 0px);
+  --home-grid-top-offset: calc(env(safe-area-inset-top, 0px) + 16px);
+}
+html[data-noshell] .phone-shell > .phone-status-bar { display: none; }
