@@ -7,6 +7,7 @@ import type {
     RestToolPackageConfig,
     McpServerConfig,
 } from "./settings-types";
+import { loadWeatherSource, lookupWeather } from "./weather";
 import {
     loadCompositeTools,
     loadCompositeToolPackages,
@@ -3347,6 +3348,16 @@ function renderRestHeaders(
 async function executeRestTool(tool: RestToolConfig, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> {
     try {
         throwIfAborted(signal);
+        // 内置天气走多接口模块，不按单一 endpoint 请求
+        if (tool.id === "builtin_weather") {
+            const city = String(args.q ?? "").trim();
+            if (!city) return { name: tool.name, success: false, error: "缺少城市名 q" };
+            const source = loadWeatherSource();
+            const legacy = tool.fixedParams?.key;
+            if (legacy && source.keys.weatherapi === undefined) source.keys = { ...source.keys, weatherapi: legacy };
+            const w = await lookupWeather(city, source, signal);
+            return { name: tool.name, success: true, data: `${city}现在：${w.detail}（来源 ${w.source}，当地时区 ${w.timeZone}）` };
+        }
         const typedFixed: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(tool.fixedParams || {})) {
             if (v === "true") { typedFixed[k] = true; }

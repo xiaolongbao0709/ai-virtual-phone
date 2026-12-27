@@ -38,6 +38,7 @@ import { MCP_PRESETS, type McpPreset } from "@/lib/mcp-presets";
 import { getMaxToolRounds, loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
 import { DOUYIN_CAPABILITY_ID } from "@/lib/douyin-tool";
 import { DouyinToolboxPanel } from "@/components/settings/douyin-toolbox-panel";
+import { WeatherSourceFields } from "@/components/settings/weather-source-fields";
 import { SettingsContext } from "@/components/phone-settings-app";
 import { Toggle, Input, Textarea, Select } from "@/components/ui/form";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
@@ -1354,7 +1355,7 @@ export function ToolboxSettings() {
                 if (editRest.builtIn) {
                     // Only tools that carry a key in fixedParams (weather/search) need an
                     // API Key field; keyless tools like 查看网页 (Jina Reader) don't.
-                    const apiKeyField = Object.keys(editRest.fixedParams || {})[0];
+                    const apiKeyField = editRest.id === "builtin_weather" ? undefined : Object.keys(editRest.fixedParams || {})[0];
                     return (
                         <ContentDialog title={title} confirmLabel="完成" onConfirm={onConfirm} onCancel={onCancel}>
                             <div className="flex flex-col gap-3">
@@ -1365,15 +1366,16 @@ export function ToolboxSettings() {
                                     <Input type="password" value={editRest.fixedParams?.[apiKeyField] ?? ""} placeholder="填入你的 API Key"
                                         onChange={e => setR({ fixedParams: { ...editRest.fixedParams, [apiKeyField]: e.target.value } })} />
                                     <span className="menu-desc ml-1">
-                                        {editRest.id === "builtin_weather" && "去 weatherapi.com 免费注册获取"}
                                         {editRest.id === "builtin_search" && "去 tavily.com 免费注册获取"}
                                     </span>
                                 </div>
                                 )}
+                                {editRest.id === "builtin_weather" ? <WeatherSourceFields legacyKey={editRest.fixedParams?.key} /> : (
                                 <div className="flex items-center justify-between gap-3">
                                     <span className="menu-desc">直连模式（跳过服务端代理，无超时限制）</span>
                                     <Toggle checked={editRest.directFetch ?? true} onChange={c => setR({ directFetch: c })} />
                                 </div>
+                                )}
                             </div>
                         </ContentDialog>
                     );

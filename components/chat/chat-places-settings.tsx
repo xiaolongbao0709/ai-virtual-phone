@@ -3,6 +3,7 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Toggle } from "@/components/ui/form";
 import { fetchWeather, loadPlaces, loadWeatherSource, savePlaces, saveWeatherSource, type ChatPlaces, type WeatherSource } from "@/lib/chat-places";
+import { WEATHER_PROVIDERS } from "@/lib/weather";
 
 // 和聊天设置其他行同一套结构：左边文字，右边控件
 const field: CSSProperties = { flex: 1, minWidth: 0, border: 0, outline: "none", background: "transparent", color: "inherit", textAlign: "right", fontSize: "calc(16px * var(--app-text-scale, 1))" };
@@ -54,15 +55,19 @@ export function ChatPlacesSettings({ sessionId, icon }: { sessionId: string; ico
             {place("charVirtual", "角色虚拟地点", "不填用真实名")}
             <Row label="天气接口" desc="所有聊天通用">
                 <select className="cs-select" aria-label="天气接口" value={source.provider} onChange={e => saveSource({ provider: e.target.value as WeatherSource["provider"] })}>
-                    <option value="open-meteo">Open-Meteo（非商业）</option>
-                    <option value="wttr">wttr.in</option>
-                    <option value="openweather">OpenWeather</option>
+                    {WEATHER_PROVIDERS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
             </Row>
-            {source.provider === "openweather" && (
+            {WEATHER_PROVIDERS.some(x => x.id === source.provider && x.needsKey) && (
                 <label className="menu-item">
                     <span className="menu-label shrink-0">接口 key</span>
-                    <input style={field} type="password" placeholder="必填" value={source.key} onChange={e => saveSource({ key: e.target.value })} />
+                    <input style={field} type="password" placeholder="必填" value={source.keys[source.provider] || ""} onChange={e => saveSource({ keys: { ...source.keys, [source.provider]: e.target.value } })} />
+                </label>
+            )}
+            {source.provider === "qweather" && (
+                <label className="menu-item">
+                    <span className="menu-label shrink-0">API Host</span>
+                    <input style={field} autoCapitalize="off" spellCheck={false} placeholder="xxx.qweatherapi.com" value={source.qweatherHost} onChange={e => saveSource({ qweatherHost: e.target.value })} />
                 </label>
             )}
             <button type="button" className="menu-item" onClick={test}>

@@ -72,8 +72,28 @@ function DouyinAccess() {
         </label>
     );
 
+    const callbackUrl = form.redirectUri || defaults.redirectUri || "";
+
     return (
         <>
+            <details className="ui-group-card">
+                <summary className="menu-label cursor-pointer">Client Key 怎么获取</summary>
+                <span className="menu-desc">1. 打开抖音开放平台，注册并完成实名认证（或企业认证）。</span>
+                <a className="ui-link-btn self-start" href="https://developer.open-douyin.com/" target="_blank" rel="noreferrer">打开抖音开放平台</a>
+                <span className="menu-desc">2. 右上角控制台 → 我的应用 → 网站应用，创建应用并等审核通过。</span>
+                <span className="menu-desc">3. 在“应用信息”里复制 Client Key 和 Client Secret，填到下面。</span>
+                <span className="menu-desc">4. 在“授权回调”里添加下面这个完整地址。</span>
+                <Input readOnly value={callbackUrl} aria-label="回调地址" onFocus={e => e.target.select()} />
+                <button type="button" className="ui-btn ui-btn-outline" disabled={!callbackUrl}
+                    onClick={() => run(async () => {
+                        try { await navigator.clipboard.writeText(callbackUrl); } catch { throw new Error("复制失败，请长按上面的地址复制"); }
+                        setNote("回调地址已复制");
+                    })}>
+                    复制回调地址
+                </button>
+                <span className="menu-desc">评论权限需要在应用里另外申请，不一定对个人开放。</span>
+            </details>
+
             <div className="ui-group-card">
                 <div className="flex items-center justify-between gap-3">
                     <span className="menu-label">抖音账号</span>
