@@ -6,9 +6,9 @@ import { Chips, Desk, Who, useDraft } from "./desk";
 import { loadCharacters } from "@/lib/character-storage";
 import { createCapsule, loadCapsules, openCapsule } from "@/lib/time-capsule";
 
-export function TimeCapsuleApp({ onBack, onNotice }: { onBack: () => void; onNotice?: (m: string) => void }) {
+export function TimeCapsuleApp({ onBack, onNotice, only }: { onBack: () => void; onNotice?: (m: string) => void; /** 只看、只写给这个角色（情侣空间用） */ only?: string }) {
   const chars = loadCharacters();
-  const [charId, setCharId] = useState(chars[0]?.id ?? "");
+  const [charId, setCharId] = useState(only ?? chars[0]?.id ?? "");
   const [letter, setLetter] = useDraft("capsule-draft-v1");
   const [date, setDate] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,7 +31,7 @@ export function TimeCapsuleApp({ onBack, onNotice }: { onBack: () => void; onNot
 
   return (
     <Desk title="时间胶囊" hint="各写一封信，到期再拆" onBack={onBack}>
-        <Who value={charId} onChange={setCharId} />
+        {!only && <Who value={charId} onChange={setCharId} />}
         <div className="env-desk">
           <textarea rows={6} aria-label="信的内容" value={letter} onChange={e => setLetter(e.target.value)} placeholder="写给以后的话…" />
           <input type="date" aria-label="开启日期" value={date} onChange={e => setDate(e.target.value)} />
@@ -50,7 +50,7 @@ export function TimeCapsuleApp({ onBack, onNotice }: { onBack: () => void; onNot
           </button>
         </div>
         <div className="env-list">
-          {loadCapsules().sort((a, b) => a.openAt - b.openAt).map(c => {
+          {loadCapsules().filter(c => !only || c.characterId === only).sort((a, b) => a.openAt - b.openAt).map(c => {
             const due = c.openAt <= Date.now();
             return (
               <div key={c.id} className="env-item">

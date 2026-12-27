@@ -6,7 +6,7 @@ import { setScreenShare } from "@/lib/screen-share";
 import { CameraCapture } from "./camera-capture";
 import type { PickedPhoto } from "@/lib/chat-image-utils";
 import { describeLive } from "@/lib/live-describe";
-import { PhoneInspectDialog } from "./phone-inspect-dialog";
+import { PhoneInspectDialog, PhoneInspectBanner } from "./phone-inspect-dialog";
 import { PhotoTaskSheet } from "./photo-task-sheet";
 import { FocusDialog } from "./focus-companion";
 import { LiveTyping } from "./live-typing";
@@ -6750,6 +6750,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             {richModal === "photo_task" && <PhotoTaskSheet sessionId={session.id} onClose={() => setRichModal(null)} />}
             {richModal === "focus" && <FocusDialog sessionId={session.id} onClose={() => setRichModal(null)} />}
             {richModal === "live_typing" && <LiveTyping sessionId={session.id} onClose={() => setRichModal(null)} />}
+            <PhoneInspectBanner sessionId={session.id} onClick={() => setRichModal("phone_inspect")} />
             {richModal === "phone_inspect" && <PhoneInspectDialog sessionId={session.id} onClose={() => setRichModal(null)} />}
             {(richModal === "photo" || richModal === "camera") && (() => {
                 const Picker = richModal === "camera" ? CameraCapture : PhotoInputModal;

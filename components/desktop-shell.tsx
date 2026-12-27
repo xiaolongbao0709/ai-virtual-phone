@@ -2344,6 +2344,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       return;
     }
     const builtinIconId = iconId as IconId;
+    if (builtinIconId === "couplespace") setCoupleLaunch(null);
     const meta = ICONS[builtinIconId];
     if (meta?.path && meta.id === "worldbuilder") {
       openWorldBuilder(meta.path);
@@ -2389,6 +2390,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
   }, []);
   handleInstallCustomAppToDesktopRef.current = handleInstallCustomAppToDesktop;
 
+  // 从聊天里的配对码卡片进情侣空间：记住是谁发的、从哪个会话来
+  const [coupleLaunch, setCoupleLaunch] = useState<{ characterId?: string; sessionId?: string } | null>(null);
   // Allow other components to switch apps via custom event
   const [chatInitSessionId, setChatInitSessionId] = useState<string | null>(null);
   const [activeChatSession, setActiveChatSession] = useState<ChatSession | null>(null);
@@ -2404,6 +2407,15 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
         const launchContextRecord = rawLaunchContext && typeof rawLaunchContext === "object" && !Array.isArray(rawLaunchContext)
           ? rawLaunchContext as Record<string, unknown>
           : {};
+        // 情侣空间是内置应用，它发的卡片不能按市场里的自定义应用去找
+        if (customAppId === "builtin.couplespace") {
+          setCoupleLaunch({
+            characterId: String(launchContextRecord.characterId ?? "") || undefined,
+            sessionId: String(launchContextRecord.sessionId ?? "") || undefined,
+          });
+          setActiveApp("couplespace");
+          return;
+        }
         if (customAppId) {
           openCustomAppWithBackgroundUpdateCheck(toCustomAppIconId(customAppId), launchContextRecord);
           if (detail.sessionId) setChatInitSessionId(detail.sessionId);
@@ -4164,7 +4176,11 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     }
 
     if (activeApp === "couplespace") {
-      return <CoupleSpaceApp onClose={() => setActiveApp(null)} />;
+      return <CoupleSpaceApp initialPick={coupleLaunch?.characterId} onClose={() => {
+        const from = coupleLaunch?.sessionId;
+        setCoupleLaunch(null);
+        if (from) { setChatInitSessionId(from); setActiveApp("chat"); } else setActiveApp(null);
+      }} />;
     }
 
     if (activeApp === "lovepetition") {

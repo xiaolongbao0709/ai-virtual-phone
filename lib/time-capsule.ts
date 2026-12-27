@@ -20,6 +20,11 @@ export function loadCapsules(): Capsule[] {
   try { return JSON.parse(kvGet(KEY) || "[]"); } catch { return []; }
 }
 function save(list: Capsule[]) { kvSet(KEY, JSON.stringify(list)); }
+/** 批量并入已有内容（按 id 去重），给情侣空间迁移旧胶囊用 */
+export function addCapsules(items: Capsule[]) {
+  const list = loadCapsules();
+  save([...list, ...items.filter(i => !list.some(c => c.id === i.id))]);
+}
 export function removeCapsule(id: string) { save(loadCapsules().filter(c => c.id !== id)); }
 
 export async function ask(characterId: string, instruction: string): Promise<string> {
