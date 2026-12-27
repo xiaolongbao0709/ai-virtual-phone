@@ -484,7 +484,11 @@ export function VoiceRecordModal({ characterId, onSend, onClose }: VoiceRecordMo
                         </div>
                     )}
                     {state === "done" && (
-                        <div className="ts-14 text-[var(--c-text)] text-center px-4 leading-relaxed">{finalText}</div>
+                        <>
+                            <div className="ts-14 text-[var(--c-text)] text-center px-4 leading-relaxed">{finalText}</div>
+                            {audioDataUrl && <audio controls src={audioDataUrl} style={{ width: "100%" }} />}
+                            <button type="button" className="ui-btn ui-btn-ghost" onClick={startRecording}>重录</button>
+                        </>
                     )}
                     {(state === "recording" || state === "processing") && (
                         <span className="ts-13 text-[var(--c-icon)]">{interim || "点击停止录音"}</span>

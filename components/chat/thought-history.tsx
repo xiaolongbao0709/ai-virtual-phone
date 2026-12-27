@@ -43,7 +43,7 @@ export function ThoughtHistory({ sessionId, sender, name, scheme, onClose }: { s
                     onPointerDown={() => { endHold(); holdTimer.current = window.setTimeout(() => setShowLove(v => !v), 600); }}>{name}的心声</h2>
                 <button type="button" aria-pressed={onlyStarred} onClick={() => setOnlyStarred(!onlyStarred)}>{onlyStarred ? "看全部" : "看收藏"}</button>
             </header>
-            {showLove && <LoveArchive messages={loadChatMessages(sessionId).filter(m => m.role === "user" || m.senderCharacterId === sender)} />}
+            {showLove && <LoveArchive storageKey={`love-days-v1:${sessionId}:${sender ?? ""}`} messages={loadChatMessages(sessionId).filter(m => m.role === "user" || m.senderCharacterId === sender)} />}
             {[...trends].some(([, v]) => v.length > 1) && <section className="th-trends">
             {[...trends].filter(([, values]) => values.length > 1).map(([label, values]) => (
                 <div className="th-trend" key={label}>

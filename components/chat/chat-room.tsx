@@ -667,7 +667,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     onToggleOfflineMode: () => void;
     wechat: boolean;
     onToggleWechat: () => void;
-    onSendVoice: (text: string, audioDataUrl: string) => boolean;
+    onSendVoice: (text: string, audioDataUrl: string, seconds: number) => boolean;
     onVoiceToast: (message: string) => void;
     onClosePanels: () => void;
     onToggleEmojiPanel: () => void;
@@ -6587,7 +6587,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 onSendText={handleSendText}
                 onStopGeneration={clearStuckGeneration}
                 onTriggerAIResponse={triggerAIResponse}
-                onSendVoice={(text, audioDataUrl) => sendRichMessage("audio", { label: text }, "", audioDataUrl)}
+                onSendVoice={(text, audioDataUrl, seconds) => sendRichMessage("audio", { label: text, voiceDuration: seconds }, "", audioDataUrl)}
                 onVoiceToast={showChatToast}
                 onSendSticker={(name, url) => { setShowStickerPanel(false); sendRichMessage("sticker", { label: name, stickerUrl: url }); }}
             />

@@ -154,5 +154,10 @@
 .chat-classic.chat-wechat .page-header .chat-typing-dots { position: absolute; left: 100%; bottom: .25em; white-space: nowrap; }
 .chat-classic.chat-wechat .page-header :has(> .chat-typing-dots) { position: relative; overflow: visible; }
 
-/* 虚拟状态栏隐藏时，聊天顶栏不再预留那段空白 */
-.phone-shell-wrap[data-hide-top-bar="1"] .chat-classic.chat-wechat { --page-header-safe-top: max(env(safe-area-inset-top, 0px), 8px); }
+/* 顶栏加高，底部加分隔线 */
+.chat-classic.chat-wechat .page-header { border-bottom: 1px solid rgba(128,128,128,.28); }
+.chat-classic.chat-wechat .page-header-content { padding-bottom: 8px; }
+.chat-classic.chat-wechat .chat-input-bar { border-top: 1px solid rgba(128,128,128,.28); }
+
+/* 输入框高度贴近参考图 */
+.chat-classic.chat-wechat .chat-input-bar .chat-classic-box .chat-input-textarea { min-height: 40px; padding-top: 9px; padding-bottom: 9px; }

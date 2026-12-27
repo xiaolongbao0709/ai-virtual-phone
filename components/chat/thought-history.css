@@ -27,3 +27,8 @@
 .th-love h3 { margin: 0 0 8px; font-weight: 600; }
 .th-love dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; }
 .th-love dd { margin: 0; text-align: right; }
+.th-love h3:not(:first-child) { margin-top: 16px; }
+.th-day { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.th-day small { display: block; opacity: .65; }
+.th-day-form { display: grid; gap: 6px; }
+.th-day-form input { width: 100%; margin: 0; }

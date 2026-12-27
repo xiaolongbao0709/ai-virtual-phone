@@ -4,22 +4,28 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import "./wechat-hold-voice.css";
 import { getSttChoice, listSttOptions, resolveCloudSttConfig, setSttChoice, startCallRecording, transcribeAudioBlob, type ActiveCallRecording } from "@/lib/stt-cloud";
 
 const HOLD_MS = 400;
 const MAX_MS = 55_000;
 const CANCEL_PX = 70; // 上滑超过这个距离松手 = 取消
 
+type Edit = { kind: "edit"; text: string; audio: string; hint: string; seconds: number };
+
 type Phase =
     | { kind: "idle" }
     | { kind: "recording"; cancel: boolean }
     | { kind: "working" }
-    | { kind: "edit"; text: string; audio: string; hint: string };
+    | { kind: "rerecord"; previous: Edit }
+    | Edit;
 
 type Options = {
     enabled: boolean;
     characterId?: string;
-    onSendVoice: (text: string, audioDataUrl: string) => boolean;
+    onSendVoice: (text: string, audioDataUrl: string, seconds: number) => boolean;
+    /** 弹窗挂载到哪个容器，默认微信聊天室 */
+    host?: string;
     onUseText: (text: string) => void;
     onToast: (message: string) => void;
 };
@@ -62,12 +68,48 @@ export function useWechatHoldVoice(options: Options) {
         if (aliveRef.current) setPhase({ ...previous, hint: result.hint, text: result.text || previous.text });
     };
 
+    // 弹窗里的重录：点一下开始，再点停止
+    const stopRef = useRef<(keep: boolean) => void>(() => {});
+    const rerecord = async (previous: Edit) => {
+        setPhase({ kind: "rerecord", previous });
+        let stopped = false;
+        stopRef.current = () => { stopped = true; setPhase(previous); };
+        try {
+            const recording = await startCallRecording();
+            if (stopped || !aliveRef.current) { recording.cancel(); return; }
+            const startedAt = Date.now();
+            let maxTimer = 0;
+            const stop = async (keep: boolean) => {
+                if (stopped) return;
+                stopped = true;
+                window.clearTimeout(maxTimer);
+                if (!keep) { recording.cancel(); setPhase(previous); return; }
+                const seconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+                setPhase({ kind: "working" });
+                try {
+                    const blob = await recording.stop();
+                    if (!blob) throw new Error("没有录到声音");
+                    const audio = await toDataUrl(blob);
+                    const result = await recognize(blob);
+                    if (aliveRef.current) setPhase({ kind: "edit", audio, seconds, ...result });
+                } catch (err) {
+                    if (aliveRef.current) setPhase({ ...previous, hint: err instanceof Error ? err.message : "重录失败" });
+                }
+            };
+            stopRef.current = keep => void stop(keep);
+            maxTimer = window.setTimeout(() => void stop(true), MAX_MS);
+            cleanupRef.current = () => { stopped = true; window.clearTimeout(maxTimer); recording.cancel(); };
+        } catch (err) {
+            setPhase({ ...previous, hint: err instanceof Error ? err.message : "无法录音" });
+        }
+    };
+
     const onPointerDown = (e: React.PointerEvent<HTMLTextAreaElement>) => {
         if (!optionsRef.current.enabled || phase.kind !== "idle" || e.button !== 0) return;
         const input = e.currentTarget;
         const startX = e.clientX, startY = e.clientY;
         let recording: ActiveCallRecording | null = null;
-        let released = false, cancel = false, maxTimer = 0;
+        let released = false, cancel = false, maxTimer = 0, startedAt = 0;
 
         const unbind = () => {
             window.clearTimeout(holdTimer);
@@ -89,8 +131,9 @@ export function useWechatHoldVoice(options: Options) {
                 const blob = await current.stop();
                 if (!blob) throw new Error("没有录到声音");
                 const audio = await toDataUrl(blob);
+                const seconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
                 const { text, hint } = await recognize(blob);
-                if (aliveRef.current) setPhase({ kind: "edit", text, audio, hint });
+                if (aliveRef.current) setPhase({ kind: "edit", text, audio, hint, seconds });
             } catch (err) {
                 if (!aliveRef.current) return;
                 setPhase({ kind: "idle" });
@@ -113,6 +156,7 @@ export function useWechatHoldVoice(options: Options) {
                 const started = await startCallRecording();
                 if (released || !aliveRef.current) { started.cancel(); return; }
                 recording = started;
+                startedAt = Date.now();
                 maxTimer = window.setTimeout(up, MAX_MS);
                 navigator.vibrate?.(30);
                 setPhase({ kind: "recording", cancel: false });
@@ -128,10 +172,20 @@ export function useWechatHoldVoice(options: Options) {
     };
 
     const close = () => setPhase({ kind: "idle" });
-    const host = typeof document === "undefined" ? null : document.querySelector(".chat-room-wrapper.chat-wechat") ?? document.body;
+    const host = typeof document === "undefined" ? null : document.querySelector(options.host ?? ".chat-room-wrapper.chat-wechat") ?? document.body;
 
     const overlay = phase.kind === "idle" || !host ? null : createPortal(
-        phase.kind === "edit" ? (
+        phase.kind === "rerecord" ? (
+            <div className="modal-overlay" data-ui="modal">
+                <div className="modal-dialog" data-ui="modal-dialog">
+                    <div className="modal-title text-center">正在重录</div>
+                    <div className="flex gap-2 w-full mt-4">
+                        <button type="button" className="ui-btn ui-btn-ghost ui-btn-bordered-ghost flex-1" onClick={() => stopRef.current(false)}>保留原来的</button>
+                        <button type="button" className="ui-btn ui-btn-success flex-1" onClick={() => stopRef.current(true)}>停止</button>
+                    </div>
+                </div>
+            </div>
+        ) : phase.kind === "edit" ? (
             <div className="modal-overlay" data-ui="modal">
                 <div className="modal-dialog" data-ui="modal-dialog">
                     <div className="modal-title text-center">语音消息</div>
@@ -149,12 +203,13 @@ export function useWechatHoldVoice(options: Options) {
                     <textarea className="voice-text-mode-input mt-3" rows={4} value={phase.text} placeholder="语音条内容..." aria-label="语音条内容"
                         onChange={e => setPhase({ ...phase, text: e.target.value })} />
                     <audio controls src={phase.audio} style={{ width: "100%", marginTop: 8 }} />
+                    <button type="button" className="ui-btn ui-btn-ghost w-full mt-1" onClick={() => void rerecord(phase)}>重录</button>
                     <div className="flex gap-2 w-full mt-3">
                         <button type="button" className="ui-btn ui-btn-ghost ui-btn-bordered-ghost flex-1" onClick={close}>取消</button>
                         <button type="button" className="ui-btn ui-btn-ghost ui-btn-bordered-ghost flex-1" disabled={!phase.text.trim()}
                             onClick={() => { optionsRef.current.onUseText(phase.text.trim()); close(); }}>转文字</button>
                         <button type="button" className="ui-btn ui-btn-success flex-1" disabled={!phase.text.trim()}
-                            onClick={() => { if (optionsRef.current.onSendVoice(phase.text.trim(), phase.audio)) close(); }}>发语音</button>
+                            onClick={() => { if (optionsRef.current.onSendVoice(phase.text.trim(), phase.audio, phase.seconds)) close(); }}>发语音</button>
                     </div>
                 </div>
             </div>

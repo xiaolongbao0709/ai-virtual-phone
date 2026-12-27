@@ -36,9 +36,10 @@ import { relationPrompt } from "@/lib/relationship";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import { IosMessageMenu, MessageDecor } from "@/components/chat/ios-message-menu";
 import "@/components/chat/chat-classic.css";
+import { useWechatHoldVoice } from "@/components/chat/wechat-hold-voice";
 
 type Sticker = { name: string; url: string };
-type Msg = { id: string; me: boolean; text: string; at: number; reaction?: string; attachedSticker?: Sticker; quote?: string; retracted?: boolean; image?: string; subtext?: string; imageDesc?: string; readAt?: number; anon?: boolean };
+type Msg = { id: string; me: boolean; text: string; at: number; reaction?: string; attachedSticker?: Sticker; quote?: string; retracted?: boolean; image?: string; subtext?: string; imageDesc?: string; readAt?: number; anon?: boolean; audio?: string };
 type Thread = { messages: Msg[]; unread: number; error?: string; background?: string; summarizedAt?: number; harassAt?: number; harassCount?: number; anon?: boolean; alt?: Alt; blocked?: "me" | "char"; altAt?: number; fired?: Record<string, string>; settings?: Partial<SmsSettings> };
 type Store = Record<string, Thread>;
 // 小号会话的 key 是 `角色id~小号id`，主号的 key 就是角色 id
@@ -266,7 +267,7 @@ async function requestReply(c: Character, initiate = false, occasion = "", retry
             { role: "system", content: [system, anon ? "" : relationPrompt(c.id, user), extra, chat, world && `世界设定：\n${world}`, memory && `${anon ? "你的记忆（可用来对照线索，但不代表发件人是谁）" : "你记得的事"}：\n${memory}`].filter(Boolean).join("\n") },
             ...recent.map((m): LLMMessage => {
                 const isPhoto = photos.includes(m);
-                let content = !m.me && m.text === "[照片]" ? `[照片:${m.imageDesc}]` : (m.subtext ? `（主题：${m.subtext}）` : "") + (m.quote ? `（引用：${m.quote}）` : "") + m.text + (m.reaction ? `（我对这条回应了${m.reaction}）` : "") + (m.attachedSticker ? `（我在这条上贴了贴纸：${m.attachedSticker.name}）` : "");
+                let content = !m.me && m.text === "[照片]" ? `[照片:${m.imageDesc}]` : (m.audio ? "（语音）" : "") + (m.subtext ? `（主题：${m.subtext}）` : "") + (m.quote ? `（引用：${m.quote}）` : "") + m.text + (m.reaction ? `（我对这条回应了${m.reaction}）` : "") + (m.attachedSticker ? `（我在这条上贴了贴纸：${m.attachedSticker.name}）` : "");
                 if (m.imageDesc && m.me) content += `（图片内容：${m.imageDesc}）`;
                 else if (isPhoto && !direct) content += "（系统注：这张图片的内容没有读取到，不要编造）";
                 return {
@@ -489,6 +490,19 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
         setDraft(drafts.get(k) ?? ""); setQuote(null); setEditing(null); setPicked(null); setMenuId(null); setPanel(null); setSubject(""); setShowSettings(false); setSelecting(null);
         if (read()[k]?.unread) patch(k, t => ({ ...t, unread: 0 }));
     };
+    const holdVoice = useWechatHoldVoice({
+        enabled: !!active && !draft && !editing && !thread?.blocked,
+        characterId: active?.id,
+        host: ".sms .chat-room-wrapper",
+        onSendVoice: (text, audio) => {
+            if (!active) return false;
+            patch(key, t => ({ ...t, error: undefined, harassCount: 0, messages: [...t.messages, { ...newMsg(true, text), audio, anon: t.anon }] }));
+            playSound("send");
+            return true;
+        },
+        onUseText: setDraft,
+        onToast: message => window.alert(message),
+    });
     const send = () => {
         const text = draft.trim();
         if (!active || !text) return;
@@ -498,15 +512,17 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
             patch(key, t => ({ ...t, error: undefined, messages: [...t.messages, { ...newMsg(true, text), anon: t.anon, quote: quote ?? undefined, subtext: subject.trim() || undefined }] }));
             patch(key, t => ({ ...t, harassCount: 0 }));
             playSound("send");
-            reply(active);
         }
         if (!editing) { setSubject(""); drafts.delete(key); }
         setDraft(""); setQuote(null); setEditing(null); setPanel(null);
     };
     // 和聊天室的气泡按钮一致：有字就发送，没字就让对方主动发
     const trigger = () => {
-        if (draft.trim()) send();
-        else if (active) reply(active, true);
+        // 有字先发出去，再让对方回复；最后一条是对方的就当作让对方主动发
+        const text = draft.trim();
+        const mine = !!text || !!thread?.messages.at(-1)?.me;
+        if (text) send();
+        if (active && !editing) reply(active, !mine);
         setPanel(null);
     };
     useEffect(() => {
@@ -519,7 +535,6 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
         if (!active || !url) return;
         patch(key, t => ({ ...t, error: undefined, harassCount: 0, messages: [...t.messages, { ...newMsg(true, `[表情包：${name}]`), image: url, anon: t.anon }] }));
         playSound("send");
-        reply(active);
         setPanel(null);
     };
     // 转发到聊天室：撤回的和匿名期间的短信不带（避免泄露匿名身份）
@@ -586,7 +601,6 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
         else {
             patch(k, t => ({ ...t, error: undefined, messages: [...t.messages, { ...newMsg(true, "[图片]"), image: url, anon: t.anon }] }));
             playSound("send");
-            void requestReply(c, false, "", undefined, k);
         }
     };
 
@@ -683,7 +697,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
         <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: 80, background: "rgba(128,128,128,.15)" }}><ImageIcon size={28} aria-hidden /></div>
         <figcaption style={{ padding: "8px 10px" }}><span className="whitespace-pre-wrap">{m.imageDesc}</span><small style={{ display: "block", marginTop: 4, opacity: 0.6 }}>照片没发出来</small></figcaption>
     </figure>
-) : <span className="whitespace-pre-wrap">{m.text}</span>}
+) : m.audio ? <><audio controls src={m.audio} style={{ display: "block", width: 210, maxWidth: "100%" }} /><span className="whitespace-pre-wrap">{m.text}</span></> : <span className="whitespace-pre-wrap">{m.text}</span>}
                                                             <MessageDecor message={asChat(m)} />
                                                         </div>
                                                         {translations[m.id] && <small className="sms-quote">{translations[m.id]}</small>}
@@ -722,11 +736,13 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                                         onChange={e => { setDraft(e.target.value); if (active && !editing) drafts.set(key, e.target.value); }}
                                                         onFocus={() => setPanel(null)}
                                                         onKeyDown={e => { if (shouldSendChatInputOnEnter(e, enterToSend)) { e.preventDefault(); send(); } }}
-                                                        enterKeyHint={enterToSend ? "send" : "enter"} />
+                                                        enterKeyHint={enterToSend ? "send" : "enter"}
+                                                        {...holdVoice.inputProps} />
+                                                    {holdVoice.overlay}
                                                     <div className="chat-input-actions">
                                                         {busy && !draft.trim()
                                                             ? <button type="button" className="ui-bare-btn chat-classic-send" aria-label="停止本轮生成" onClick={() => stopReply(key)}><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><rect width="14" height="14" rx="3" /></svg></button>
-                                                            : <button type="button" className="ui-bare-btn chat-classic-send" aria-label="发送" disabled={!draft.trim()} onClick={send}><ArrowUp size={20} strokeWidth={2.6} /></button>}
+                                                            : <button type="button" className="ui-bare-btn chat-classic-send" aria-label="发送" disabled={!draft.trim()} onPointerDown={e => e.preventDefault()} onClick={send}><ArrowUp size={20} strokeWidth={2.6} /></button>}
                                                         <button type="button" className="ui-bare-btn" aria-label="让对方回复" title="让对方回复" disabled={busy} onClick={trigger}>
                                                             <svg width="23" height="23" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                                                 <path d="M12 2a3.5 3.5 0 0 0-3.500 3.5v6a3.5 3.5 0 0 0 7 0v-6A3.5 3.5 0 0 0 12 2zM5 10.5a1 1 0 0 1 2 0 5 5 0 0 0 10 0 1 1 0 0 1 2 0 7 7 0 0 1-6 6.93V20h3a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2h3v-2.57a7 7 0 0 1-6-6.93z" />
