@@ -48,6 +48,7 @@ import { TwitterApp } from "@/components/twitter/twitter-app";
 import { PhotoApp } from "@/components/photo-app";
 import { BeautifyApp } from "@/components/beautify-app";
 import { AmapApp } from "@/components/amap-app";
+import { CoupleSpaceApp } from "@/components/couple/couple-space-app";
 import { PetitionApp } from "@/components/petition/petition-app";
 import { MixologyApp } from "@/components/mixology/mixology-app";
 import InterviewMagazineApp from "@/components/interview/interview-magazine-app";
@@ -127,6 +128,7 @@ import {
   normalizeDock,
   writeDockLayout,
   loadDesktopFolders,
+  appendMissingCustomAppIcons,
   writeDesktopFolders,
   DOCK_LAYOUT_STORAGE_KEY,
   DOCK_MAX,
@@ -1498,7 +1500,8 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
           const normalized = normalizeLayout(JSON.parse(rawV2), hydratedWidgets, dockIds, hydratedFolders);
           const sane = sanitizeDesktopFolders(hydratedFolders, normalized, hydratedDock, hydratedWidgets);
           setFolders(sane.folders);
-          setLayout(sane.layout);
+          // 老布局里补上后来新增的图标（情侣空间）
+          setLayout(appendMissingCustomAppIcons(sane.layout, hydratedWidgets, [...hydratedDock, ...Object.values(sane.folders).flatMap(f => f.icons)]) as DesktopLayout);
           if (sane.changed) {
             writeDesktopFolders(sane.folders);
             kvSet(ICON_LAYOUT_STORAGE_KEY, JSON.stringify(sane.layout));
@@ -4158,6 +4161,10 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     }
     if (activeApp === "sms") {
       return <SmsApp onClose={() => setActiveApp(null)} />;
+    }
+
+    if (activeApp === "couplespace") {
+      return <CoupleSpaceApp onClose={() => setActiveApp(null)} />;
     }
 
     if (activeApp === "lovepetition") {

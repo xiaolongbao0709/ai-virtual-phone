@@ -45,38 +45,6 @@ import { isGenerationParameterKey } from "./generation-parameters";
 // --- Unsupported import format detection ---
 export const UNSUPPORTED_IMPORT_FORMAT = "UNSUPPORTED_IMPORT_FORMAT";
 
-/** Preset fingerprint fields never present in our exports. */
-const UNSUPPORTED_PRESET_FIELDS = [
-    // API/model provider fields
-    "chat_completion_source", "openai_model", "claude_model", "windowai_model",
-    "reverse_proxy", "proxy_password", "mancer_model", "togetherai_model",
-    "ollama_model", "preset_settings_type", "api_url_scale",
-    // External generation/feature fields
-    "assistant_prefill", "assistant_impersonation", "claude_use_sysprompt",
-    "use_makersuite_sysprompt", "squash_system_messages", "image_inlining",
-    "continue_prefill", "function_calling", "seed", "n",
-];
-
-function isUnsupportedPresetFormat(obj: Record<string, unknown>): boolean {
-    return UNSUPPORTED_PRESET_FIELDS.some(f => f in obj);
-}
-
-/** World book shapes with unsupported root/entry fields. */
-const UNSUPPORTED_WB_ROOT_FIELDS = ["recursiveScan", "caseSensitive", "originalData", "globalSelect"];
-const UNSUPPORTED_WB_ENTRY_FIELDS = ["selectiveLogic", "secondary_keys", "extensions", "characterFilter", "vectorized"];
-
-function isUnsupportedWorldBookFormat(obj: Record<string, unknown>): boolean {
-    // Root-level external fields
-    if (UNSUPPORTED_WB_ROOT_FIELDS.some(f => f in obj)) return true;
-    // Dictionary entries are treated as unsupported import format
-    if (obj.entries && typeof obj.entries === "object" && !Array.isArray(obj.entries)) return true;
-    // Check entry-level external fields
-    const entries = Array.isArray(obj.entries) ? obj.entries : (obj.entries && typeof obj.entries === "object" ? Object.values(obj.entries) : []);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    if (entries.length > 0 && entries.some((e: any) => e && UNSUPPORTED_WB_ENTRY_FIELDS.some(f => f in e))) return true;
-    return false;
-}
-
 // --- Keys ---
 const API_CONFIGS_KEY = "ai_phone_api_configs_v1";
 const VOICE_CONFIGS_KEY = "ai_phone_voice_configs_v1";
@@ -312,9 +280,6 @@ export function parsePresetFromJson(text: string, fallbackName: string = "导入
     try {
         const obj = JSON.parse(text);
         if (!obj || typeof obj !== "object") return null;
-
-        if (isUnsupportedPresetFormat(obj)) throw new Error(UNSUPPORTED_IMPORT_FORMAT);
-
         const preset = createPreset(obj.name || fallbackName);
 
         // Extract basic fields
@@ -380,6 +345,12 @@ export function parsePresetFromJson(text: string, fallbackName: string = "导入
 
         // Parse prompt_order from the current flat export format.
         if (Array.isArray(obj.prompt_order)) {
+            // 酒馆格式：[{ character_id, order: [...] }]，优先取 100001（界面里实际编辑的那组）
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const groups = obj.prompt_order.filter((g: any) => Array.isArray(g?.order));
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const st = groups.find((g: any) => g.character_id === 100001) ?? groups[groups.length - 1];
+            if (st) obj.prompt_order = st.order;
             const rawOrder: Array<{ identifier: string; enabled?: unknown }> =
                 (obj.prompt_order as unknown[]).filter((entry: unknown): entry is { identifier: string; enabled?: unknown } =>
                     !!entry && typeof entry === "object" && typeof (entry as { identifier?: unknown }).identifier === "string"
@@ -438,35 +409,35 @@ function parseWorldBookEntry(e: any): WorldBookEntry {
     if (Array.isArray(e.key)) {
         key = e.key.join(",");
     } else {
-        key = String(e.key ?? e.keysecondary ?? e.keyword ?? e.keys?.join(",") ?? "");
+        key = String(e.key ?? e.keys?.join(",") ?? e.keyword ?? e.keysecondary ?? "");
     }
     // Merge disable/disabled/enabled: entry is disabled if disable=true OR enabled=false
     const isDisabled = Boolean(e.disable || e.disabled || false) || (e.enabled === false);
     return {
-        uid: e.uid ? String(e.uid) : String(e.id || generateId("wb-entry")),
+        uid: String(e.uid ?? e.id ?? generateId("wb-entry")),
         key,
         content: String(e.content ?? ""),
         comment: String(e.comment ?? ""),
         use_regex: Boolean(e.use_regex || e.isRegex || false),
         disable: isDisabled,
         constant: Boolean(e.constant || false),
-        position: e.position !== undefined ? (typeof e.position === "string" && /^\d+$/.test(e.position) ? Number(e.position) : e.position) : "before_char",
-        depth: Number(e.depth) || 0,
-        probability: Number(e.probability) || 100,
+        position: e.extensions?.position !== undefined ? Number(e.extensions.position) : e.position !== undefined ? (typeof e.position === "string" && /^\d+$/.test(e.position) ? Number(e.position) : e.position) : "before_char",
+        depth: Number(e.depth ?? e.extensions?.depth) || 0,
+        probability: Number(e.probability ?? e.extensions?.probability ?? 100),
         useProbability: Boolean(e.useProbability || false),
         role: Number(e.role) || 0,
         insertion_order: Number(e.order ?? e.insertion_order ?? 50),
     };
 }
 
-export function parseWorldBookFromJson(text: string): WorldBookConfig | null {
+export function parseWorldBookFromJson(text: string, fallbackName: string = "导入的世界书"): WorldBookConfig | null {
     try {
-        const obj = JSON.parse(text);
-        if (!obj || typeof obj !== "object") return null;
+        let obj = JSON.parse(text);
+        // 角色卡内嵌的 character_book
+        obj = obj?.data?.character_book ?? obj?.character_book ?? obj;
+        if (!obj || typeof obj !== "object" || !obj.entries) return null;
 
-        if (isUnsupportedWorldBookFormat(obj)) throw new Error(UNSUPPORTED_IMPORT_FORMAT);
-
-        const wb = createWorldBook(obj.name || "导入的世界书");
+        const wb = createWorldBook(obj.name || fallbackName);
         if (Array.isArray(obj.entries)) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const parsedEntries = obj.entries.map((e: any) => parseWorldBookEntry(e));
@@ -548,22 +519,14 @@ export function parseRegexFromJson(text: string, fallbackName: string = "导入�
         const obj = JSON.parse(text);
         if (!obj) return null;
 
-        let rulesArray = [];
-        if (Array.isArray(obj)) {
-            // Raw array of rules is an unsupported import format.
-            throw new Error(UNSUPPORTED_IMPORT_FORMAT);
-        } else if (obj.rules && Array.isArray(obj.rules)) {
-            // Group format: { name, rules: [...] } — our format
-            rulesArray = obj.rules;
-        } else if (obj.findRegex || obj.scriptName) {
-            // Single regex script object without group wrapper is unsupported.
-            throw new Error(UNSUPPORTED_IMPORT_FORMAT);
-        } else {
-            return null; // Don't know how to parse
-        }
+        // 支持本应用的分组格式，以及酒馆的单个脚本 / 脚本数组
+        const rulesArray = Array.isArray(obj) ? obj
+            : Array.isArray(obj.rules) ? obj.rules
+            : obj.findRegex !== undefined || obj.scriptName ? [obj] : null;
+        if (!rulesArray?.length || !rulesArray.every((r: { findRegex?: unknown; regex?: unknown }) => r && (r.findRegex ?? r.regex) !== undefined)) return null;
 
         // Determine group name: JSON name > filename > first rule's scriptName > default
-        const groupName = obj.name || obj.scriptName || fallbackName
+        const groupName = obj.name || (rulesArray.length === 1 && obj.scriptName) || fallbackName
             || (rulesArray[0]?.scriptName ? String(rulesArray[0].scriptName) : "导入的正则组");
 
         const group = createRegexGroup(groupName);

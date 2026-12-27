@@ -16,6 +16,7 @@ import { CallMiniWindow } from "./call-mini-window";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
 import { BilingualTextBlock } from "./message-bubble";
 import { splitBilingualText } from "@/lib/bilingual-text";
+import { NarrationToggle } from "./narration-toggle";
 import { splitNarration } from "@/lib/call-narration";
 import type { Character } from "@/lib/character-types";
 import { useCallKeyboardOffsetStyle } from "./use-call-keyboard-offset";
@@ -678,6 +679,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
         return (
             <div className="gcall-video-root voicecall-controls call-keyboard-shift" style={keyboardOffsetStyle}>
                 <CallVolumeControl />
+            <NarrationToggle />
             <TranscriptEditor hold={holdInput} />
                 {/* Video grid */}
                 <div
@@ -785,6 +787,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                     message={latest && { id: latest.id, text: latest.senderName ? `${latest.senderName}：${latest.text}` : latest.text }}
                     onRestore={onRestore}
                 />
+                <NarrationToggle />
                 <TranscriptEditor hold={holdInput} />
             </>
         );
@@ -801,6 +804,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
             )}
 
             <CallVolumeControl />
+            <NarrationToggle />
             <TranscriptEditor hold={holdInput} />
 
             <div className="gcall-body voicecall-controls">

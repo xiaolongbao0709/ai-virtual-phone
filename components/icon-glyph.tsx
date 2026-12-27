@@ -42,7 +42,7 @@ import {
   mdiBridge,
   mdiHammerWrench,
   mdiGlassCocktail,
-  mdiFileSign,
+  mdiFileSign, mdiHomeHeart,
   mdiStorefrontOutline,
 } from "@mdi/js";
 
@@ -72,6 +72,7 @@ const MDI_PATHS: Record<IconId, string> = {
   qa: mdiHammerWrench,
   mixology: mdiGlassCocktail,
   lovepetition: mdiFileSign,
+  couplespace: mdiHomeHeart,
   sms: mdiMessageText,
   amap: mdiMapMarker,
   photowall: mdiImageMultiple,

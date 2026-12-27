@@ -205,7 +205,7 @@ export function appendMissingCustomAppIcons(
   for (const icon of getDesktopIconLayoutItems(layout)) {
     present.add(icon.id);
   }
-  const missing = Array.from(getInstalledCustomIconIds()).filter((id) => !present.has(id)) as DesktopIconId[];
+  const missing = ["couplespace", ...getInstalledCustomIconIds()].filter((id) => !present.has(id)) as DesktopIconId[];
   if (missing.length === 0) {
     return layout;
   }

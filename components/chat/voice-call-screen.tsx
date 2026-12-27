@@ -19,6 +19,7 @@ import { CallAmbience } from "./call-ambience";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
 import { BilingualTextBlock } from "./message-bubble";
 import { splitBilingualText } from "@/lib/bilingual-text";
+import { NarrationToggle } from "./narration-toggle";
 import { splitNarration } from "@/lib/call-narration";
 import type { Character } from "@/lib/character-types";
 import { useCallKeyboardOffsetStyle } from "./use-call-keyboard-offset";
@@ -630,6 +631,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                     message={[...subtitles].reverse().find(entry => entry.role === "assistant")}
                     onRestore={onRestore}
                 />
+                <NarrationToggle />
                 <TranscriptEditor hold={holdInput} />
             </>
         );
@@ -648,6 +650,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
 
             <CallVolumeControl />
             <CallAmbience />
+            <NarrationToggle />
             <TranscriptEditor hold={holdInput} />
 
             {onMinimize && callState !== "ENDED" && (

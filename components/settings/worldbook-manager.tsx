@@ -1,5 +1,6 @@
 "use client";
 
+import { docxToText, textToWorldBook } from "@/lib/worldbook-doc";
 import { useState, useEffect, useRef, useContext, useCallback } from "react";
 import { Plus, BookOpen, Trash2, Upload, Download, ChevronLeft, AlertCircle, Maximize2, Replace } from "lucide-react";
 import {
@@ -291,10 +292,13 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         if (!file) return;
 
         const reader = new FileReader();
-        reader.onload = (event) => {
+        reader.onload = async (event) => {
             try {
-                const text = event.target?.result as string;
-                const parsed = parseWorldBookFromJson(text);
+                const data = event.target?.result as ArrayBuffer;
+                const name = file.name.replace(/\.(json|txt|md|docx)$/i, "");
+                const isDocx = /\.docx$/i.test(file.name);
+                const text = isDocx ? await docxToText(data) : new TextDecoder().decode(data);
+                const parsed = isDocx || /\.(txt|md)$/i.test(file.name) ? textToWorldBook(text, name) : parseWorldBookFromJson(text, name);
                 if (parsed) {
                     persist([parsed, ...books]);
                     setActiveBookId(parsed.id);
@@ -309,7 +313,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                 }
             }
         };
-        reader.readAsText(file);
+        reader.readAsArrayBuffer(file);
         if (fileInputRef.current) fileInputRef.current.value = "";
     };
 
@@ -472,7 +476,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
 
     return (
         <div ref={wbContainerRef} className="flex flex-col gap-5 h-full">
-            <input type="file" accept=".json" className="hidden" ref={fileInputRef} onChange={handleImport} />
+            <input type="file" accept=".json,.txt,.md,.docx" className="hidden" ref={fileInputRef} onChange={handleImport} />
             <input type="file" accept=".json" className="hidden" ref={entryFileInputRef} onChange={handleEntryImportFile} />
             {viewMode === "list" ? (
                 <>

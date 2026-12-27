@@ -1,3 +1,4 @@
+import { narrationPrompt } from "./call-narration";
 import { getChatPrefs } from "./chat-prefs";
 import { recentSmsForChat } from "./sms-context";
 import { relationPrompt } from "./relationship";
@@ -1060,8 +1061,8 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     if (activeTags.some(t => t === "voice" || t === "video")) {
         blocks.push({ text: "通话发言条数（以此条为准，覆盖前面「单段输出、不要分多条」的要求）：像真人打电话一样，可以连着说几句，按语气停顿分成 1～4 条，每条一两句，条与条之间空一行。译文和对应的原文放在同一条里。", role: "system", depth: 0, order: 1005, marker: "Call multi message" });
     }
-    if (activeTags.includes("video")) {
-        blocks.push({ text: "视频画面旁白（以此条为准，覆盖前面「禁止动作描述、旁白」的要求，仅限下面这一种格式）：用 [旁白:内容] 描述你这边画面里能看到的你的动作、神态或环境，用第三人称写、一句话，每次回复写 1～2 处。旁白居中显示、不会被朗读；说出口的话仍然不要带括号动作。旁白单独成一条，前后空一行。", role: "system", depth: 0, order: 1006, marker: "Call narration" });
+    if (activeTags.includes("video") || activeTags.includes("voice")) {
+        blocks.push({ text: narrationPrompt(activeTags.includes("video"), false), role: "system", depth: 0, order: 1006, marker: "Call narration" });
     }
     // 通话和线下模式只带入关系资料，不给修改指令（否则会被念出来）
     const canEditRelation = appId === "chat" && !activeTags.some(t => t === "voice" || t === "video" || t === "offline");
@@ -2247,8 +2248,8 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     }
 
     // Sort: depth descending, then order ascending
-    if (activeTags.includes("video")) {
-        blocks.push({ text: "视频画面旁白（以此条为准，覆盖前面「禁止动作描述、旁白」的要求，仅限下面这一种格式）：用 [旁白:内容] 描述你这边画面里能看到的你的动作、神态或环境，用第三人称写、一句话，每次回复写 1～2 处。旁白居中显示、不会被朗读；说出口的话仍然不要带括号动作。旁白写在该角色的 [角色名]: 块里，并写清是谁。", role: "system", depth: 0, order: 1006, marker: "Call narration" });
+    if (activeTags.includes("video") || activeTags.includes("voice")) {
+        blocks.push({ text: narrationPrompt(activeTags.includes("video"), true), role: "system", depth: 0, order: 1006, marker: "Call narration" });
     }
 
     blocks.sort((a, b) => {

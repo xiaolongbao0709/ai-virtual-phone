@@ -20,6 +20,7 @@ import { CallSprite } from "./call-sprite";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
 import { BilingualTextBlock } from "./message-bubble";
 import { splitBilingualText } from "@/lib/bilingual-text";
+import { NarrationToggle } from "./narration-toggle";
 import { splitNarration } from "@/lib/call-narration";
 import type { Character } from "@/lib/character-types";
 import { useCallKeyboardOffsetStyle } from "./use-call-keyboard-offset";
@@ -710,6 +711,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                     message={[...subtitles].reverse().find(entry => entry.role === "assistant")}
                     onRestore={onRestore}
                 />
+                <NarrationToggle />
                 <TranscriptEditor hold={holdInput} />
             </>
         );
@@ -719,6 +721,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         <div className="absolute inset-0 z-[100] flex flex-col bg-black text-white overflow-hidden call-keyboard-shift" style={keyboardOffsetStyle}>
             <CallVolumeControl />
             <CallAmbience />
+            <NarrationToggle />
             <TranscriptEditor hold={holdInput} />
 
             {onMinimize && callState !== "ENDED" && (
