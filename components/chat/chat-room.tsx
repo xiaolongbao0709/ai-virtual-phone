@@ -42,6 +42,7 @@ import { CustomStatusFrame } from "@/components/chat/custom-status-frame";
 import { sendBrowserNotification } from "@/lib/browser-notification";
 import { playSound } from "@/lib/sound-effects";
 import { dispatchChatMessageNotice } from "@/lib/chat-notification-events";
+import { useWechatHoldVoice } from "./wechat-hold-voice";
 import { shouldSendChatInputOnEnter } from "@/lib/chat-input-keyboard";
 import { useChatBottomReserve } from "./use-chat-bottom-reserve";
 import ReactMarkdown from "react-markdown";
@@ -666,6 +667,8 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     onToggleOfflineMode: () => void;
     wechat: boolean;
     onToggleWechat: () => void;
+    onSendVoice: (text: string, audioDataUrl: string) => boolean;
+    onVoiceToast: (message: string) => void;
     onClosePanels: () => void;
     onToggleEmojiPanel: () => void;
     onToggleStickerPanel: () => void;
@@ -700,6 +703,8 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     onToggleOfflineMode,
     wechat,
     onToggleWechat,
+    onSendVoice,
+    onVoiceToast,
     onClosePanels,
     onToggleEmojiPanel,
     onToggleStickerPanel,
@@ -809,6 +814,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
         { icon: <Smile size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "表情", onClick: onToggleEmojiPanel },
         { icon: <Sticker size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "表情包", onClick: onToggleStickerPanel },
         { icon: <MapPin size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "线下模式", onClick: onToggleOfflineMode },
+        ...(wechat ? [{ icon: <MessageCircle size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "让对方回复", onClick: () => { onTriggerAIResponse(); onClosePanels(); } }] : []),
         { icon: <MessageCircle size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "微信界面", active: wechat, onClick: onToggleWechat },
         {
             icon: chatScheme === "dark"
@@ -818,6 +824,22 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
             onClick: toggleChatScheme,
         },
     ];
+
+    const holdVoice = useWechatHoldVoice({
+        enabled: wechat && !inputLocked && !isGenerating && !inputText,
+        characterId,
+        onSendVoice,
+        onUseText: text => {
+            setInputText(text);
+            requestAnimationFrame(() => {
+                const ta = textareaRef.current;
+                if (!ta) return;
+                ta.style.height = "auto";
+                ta.style.height = Math.min(ta.scrollHeight, 120) + "px";
+            });
+        },
+        onToast: onVoiceToast,
+    });
 
     return (
         <div className="chat-input-bar chat-room-main-pane flex flex-col" data-ui="input">
@@ -908,8 +930,10 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 disabled={inputLocked}
                 placeholder={inputLocked
                     ? (isSpectator ? "围观中，你不在这个群里" : `禁言中，剩余${Math.ceil(muteRemainingMs / 60000)}分钟`)
-                    : (theaterMode ? "写下番外指令..." : wechat ? "" : "iMessage 信息")}
+                    : (theaterMode ? "写下番外指令..." : wechat ? "可按住 转文字" : "iMessage 信息")}
+                {...holdVoice.inputProps}
             />
+            {holdVoice.overlay}
 
             <div className="chat-input-actions">
                 <button
@@ -930,6 +954,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 </button>
                 {!isGenerating && (
                     <button
+                        style={wechat ? { visibility: "hidden" } : undefined}
                         className="ui-bare-btn text-[var(--c-text)]"
                         title={!inputLocked && inputText.trim() ? "发送输入框内容并触发回复" : "触发 AI 主动回复"}
                         onClick={() => {
@@ -6562,6 +6587,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 onSendText={handleSendText}
                 onStopGeneration={clearStuckGeneration}
                 onTriggerAIResponse={triggerAIResponse}
+                onSendVoice={(text, audioDataUrl) => sendRichMessage("audio", { label: text }, "", audioDataUrl)}
+                onVoiceToast={showChatToast}
                 onSendSticker={(name, url) => { setShowStickerPanel(false); sendRichMessage("sticker", { label: name, stickerUrl: url }); }}
             />
             ))}

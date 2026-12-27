@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Toggle } from "../ui/form";
+import { ThemeSwitch } from "./theme-switch";
 import { loadSoundBlob, loadSoundConfig, playSound, resetSoundFile, saveSoundConfig, saveSoundFile, SOUND_CHANGED_EVENT, SOUND_MAX_MB, type SoundKind } from "@/lib/sound-effects";
 
 const ROWS: { kind: SoundKind; label: string; fallback: string }[] = [
@@ -10,6 +10,8 @@ const ROWS: { kind: SoundKind; label: string; fallback: string }[] = [
     { kind: "ringtone", label: "来电铃声", fallback: "未设置（只振动）" },
     { kind: "keepalive", label: "后台保活音频", fallback: "默认静音" },
 ];
+
+const hint = { fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--c-icon)", lineHeight: 1.4 };
 
 export function SoundSetting({ onNotice }: { onNotice: (text: string) => void }) {
     const [, setTick] = useState(0);
@@ -54,24 +56,23 @@ export function SoundSetting({ onNotice }: { onNotice: (text: string) => void })
 
     if (!ready) return null;
     return (
-        <div>
-            <h3 className="settings-menu-section-title">Sound</h3>
-            <p className="menu-group-desc">支持 mp3、wav、m4a。保活音频需要同时打开「后台保活」才会播放</p>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <p style={hint}>支持 mp3、wav、m4a。保活音频需要同时打开「后台保活」才会播放</p>
             {ROWS.map(({ kind, label, fallback }) => {
                 const config = loadSoundConfig(kind);
                 const custom = Boolean(config.name);
                 return (
-                    <div key={kind} className="app-card" style={{ marginTop: 8, padding: 14 }}>
+                    <div key={kind} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
                             <div style={{ minWidth: 0 }}>
-                                <div className="card-featured-label">{label}</div>
-                                <div className="card-featured-desc" style={{ overflowWrap: "anywhere" }}>{config.name || fallback}（上限 {SOUND_MAX_MB[kind]}MB）</div>
+                                <div style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text)" }}>{label}</div>
+                                <div style={{ ...hint, overflowWrap: "anywhere" }}>{config.name || fallback}（上限 {SOUND_MAX_MB[kind]}MB）</div>
                             </div>
-                            {kind !== "keepalive" && <Toggle checked={config.on} onChange={on => saveSoundConfig(kind, { on })} />}
+                            {kind !== "keepalive" && <ThemeSwitch label={label} checked={config.on} onChange={on => saveSoundConfig(kind, { on })} />}
                         </div>
-                        <input type="range" min={0} max={100} value={Math.round(config.volume * 100)} aria-label={`${label}音量`} style={{ width: "100%", marginTop: 8 }}
+                        <input type="range" min={0} max={100} value={Math.round(config.volume * 100)} aria-label={`${label}音量`} className="ui-slider" data-ui="slider"
                             onChange={e => saveSoundConfig(kind, { volume: Number(e.target.value) / 100 })} />
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                             <label className="ui-btn ui-btn-action" style={{ cursor: "pointer" }}>
                                 更换
                                 <input type="file" accept="audio/*,.mp3,.wav,.m4a" hidden onChange={e => void pick(kind, e.target)} />

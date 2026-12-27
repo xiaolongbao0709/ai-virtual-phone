@@ -58,6 +58,11 @@ import {
   installThemePackageFile,
   resetThemePackageState,
 } from "@/lib/theme-package";
+import { isShellOff, setShellOff } from "@/lib/shell-off";
+import { uiScaleSupported } from "@/lib/ui-scale";
+import { SoundSetting } from "@/components/settings/sound-setting";
+import { UiScaleSetting } from "@/components/settings/ui-scale-setting";
+import { ThemeSwitch } from "@/components/settings/theme-switch";
 
 type ThemeSection =
   | "menu"
@@ -202,6 +207,14 @@ export function PhoneThemeApp({
   const [showStatusBarAdjust, setShowStatusBarAdjust] = useState(false);
   const [systemBarShown, setSystemBarShown] = useState(() => typeof document !== "undefined" && readPwaDisplayPreference(document.cookie) === "standalone");
   const [showTextAdjust, setShowTextAdjust] = useState(false);
+  const [showSound, setShowSound] = useState(false);
+  const [showUiScale, setShowUiScale] = useState(false);
+  const [shellOff, setShellOffState] = useState(false);
+  const [scaleSupported, setScaleSupported] = useState(false);
+  useEffect(() => {
+    setShellOffState(isShellOff());
+    setScaleSupported(uiScaleSupported());
+  }, []);
   const [showThemeTransfer, setShowThemeTransfer] = useState(false);
   const [themeTransferBusy, setThemeTransferBusy] = useState(false);
   const [confirmThemeReset, setConfirmThemeReset] = useState(false);
@@ -362,6 +375,23 @@ export function PhoneThemeApp({
                     </span>
                   </button>
                 ))}
+                <button className="menu-item" type="button" onClick={() => setShowSound(true)}>
+                  <span className="card-icon card-icon-glass"><GlassIcon name="voice" /></span>
+                  <span className="menu-label appearance-menu-item-label">提示音</span>
+                  <span className="menu-right"><IconChevronRight /></span>
+                </button>
+                <div className="menu-item">
+                  <span className="card-icon card-icon-glass"><GlassIcon name="vn-assets" /></span>
+                  <span className="menu-label appearance-menu-item-label">全屏模式</span>
+                  <ThemeSwitch label="全屏模式" checked={shellOff} onChange={(off) => { setShellOff(off); setShellOffState(off); }} />
+                </div>
+                {scaleSupported && (
+                <button className="menu-item" type="button" onClick={() => setShowUiScale(true)}>
+                  <span className="card-icon card-icon-glass"><GlassIcon name="toolbox" /></span>
+                  <span className="menu-label appearance-menu-item-label">界面大小</span>
+                  <span className="menu-right"><IconChevronRight /></span>
+                </button>
+                )}
               </div>
             </div>
 
@@ -611,6 +641,18 @@ export function PhoneThemeApp({
               {"安卓部分浏览器不能全屏（底部被真实状态栏顶出屏幕）时调大：把整块画面上移、裁掉顶部状态栏占位，让底部栏回到屏幕内。调到刚好铺满即可（约等于真实状态栏高度）。iOS 能正常全屏，保持 0。"}
             </p>
           </div>
+        </ContentDialog>,
+        document.querySelector(".phone-shell") ?? document.body
+      )}
+      {showSound && createPortal(
+        <ContentDialog title="提示音" confirmLabel="确定" cancelLabel={undefined} onConfirm={() => setShowSound(false)} onCancel={() => setShowSound(false)}>
+          <SoundSetting onNotice={onNotice} />
+        </ContentDialog>,
+        document.querySelector(".phone-shell") ?? document.body
+      )}
+      {showUiScale && createPortal(
+        <ContentDialog title="界面大小" confirmLabel="确定" cancelLabel={undefined} onConfirm={() => setShowUiScale(false)} onCancel={() => setShowUiScale(false)}>
+          <UiScaleSetting />
         </ContentDialog>,
         document.querySelector(".phone-shell") ?? document.body
       )}

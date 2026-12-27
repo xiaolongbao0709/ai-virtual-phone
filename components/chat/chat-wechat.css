@@ -85,7 +85,7 @@
 .chat-wechat [data-role="assistant"] .wx-transfer[data-done]::before { background: #fbce9e; }
 
 /* 输入栏 */
-.chat-classic.chat-wechat .chat-input-bar { background: var(--wx-bar); border-top: 1px solid rgba(128,128,128,.22); padding: 7px 12px calc(env(safe-area-inset-bottom, 0px) + 10px); }
+.chat-classic.chat-wechat .chat-input-bar { background: var(--wx-bar); border-top: 1px solid rgba(128,128,128,.22); padding: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 28px); }
 .chat-wechat .chat-classic-row { align-items: center; gap: 11px; }
 .chat-wechat .wx-voice { order: 0; }
 .chat-classic.chat-wechat .chat-classic-box { order: 1; border: 0; border-radius: 6px; background: var(--wx-field) !important; box-shadow: none; }
@@ -140,3 +140,7 @@
 /* 顶栏和输入栏不要分隔线 */
 .chat-classic.chat-wechat :is(.page-header, .chat-input-bar) { border: 0; box-shadow: none; }
 .chat-classic.chat-wechat > .page-body { background: transparent; }
+
+/* 长按录音提示 */
+.wx-hold-tip { position: absolute; left: 50%; top: 45%; z-index: 60; transform: translate(-50%, -50%); width: max-content; max-width: 80%; padding: 18px 22px; border-radius: 10px; background: rgba(0,0,0,.76); color: #fff; font-size: calc(14px*var(--app-text-scale,1)); text-align: center; pointer-events: none; }
+.wx-hold-tip[data-cancel] { background: #c0392b; }

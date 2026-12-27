@@ -21,3 +21,9 @@
 .th-empty { padding: 40px 0; text-align: center; color: var(--th-sub); }
 @media (prefers-color-scheme: dark) { .th:not([data-scheme="light"]) { --th-bg: #111; --th-card: #1f1f1f; --th-text: #ddd; --th-sub: #777; --th-link: #7d90a9; } }
 .th[data-scheme="dark"] { --th-bg: #111; --th-card: #1f1f1f; --th-text: #ddd; --th-sub: #777; --th-link: #7d90a9; }
+
+/* 隐藏恋爱档案 */
+.th-title { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.th-love h3 { margin: 0 0 8px; font-weight: 600; }
+.th-love dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; }
+.th-love dd { margin: 0; text-align: right; }

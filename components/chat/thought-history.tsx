@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { loadChatMessages } from "@/lib/chat-storage";
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { loadDrafts } from "@/lib/live-draft";
+import { LoveArchive } from "./love-archive";
 import "./thought-history.css";
 
 const STARS = "thought-stars-v1";
@@ -16,6 +17,11 @@ export function ThoughtHistory({ sessionId, sender, name, scheme, onClose }: { s
     const [stars, setStars] = useState<string[]>(() => { try { return JSON.parse(kvGet(STARS) || "[]"); } catch { return []; } });
     const [onlyStarred, setOnlyStarred] = useState(false);
     const [query, setQuery] = useState("");
+
+    // 长按标题打开或收起恋爱档案
+    const [showLove, setShowLove] = useState(false);
+    const holdTimer = useRef(0);
+    const endHold = () => window.clearTimeout(holdTimer.current);
 
     const toggle = (id: string) => {
         const next = stars.includes(id) ? stars.filter(s => s !== id) : [...stars, id];
@@ -33,9 +39,11 @@ export function ThoughtHistory({ sessionId, sender, name, scheme, onClose }: { s
         <div className="th" data-scheme={scheme} role="dialog" aria-label={`${name}的心声记录`} onClick={e => e.stopPropagation()}>
             <header>
                 <button type="button" className="th-back" aria-label="返回" onClick={onClose}>‹</button>
-                <h2>{name}的心声</h2>
+                <h2 className="th-title" onContextMenu={e => e.preventDefault()} onPointerUp={endHold} onPointerLeave={endHold} onPointerCancel={endHold}
+                    onPointerDown={() => { endHold(); holdTimer.current = window.setTimeout(() => setShowLove(v => !v), 600); }}>{name}的心声</h2>
                 <button type="button" aria-pressed={onlyStarred} onClick={() => setOnlyStarred(!onlyStarred)}>{onlyStarred ? "看全部" : "看收藏"}</button>
             </header>
+            {showLove && <LoveArchive messages={loadChatMessages(sessionId).filter(m => m.role === "user" || m.senderCharacterId === sender)} />}
             {[...trends].some(([, v]) => v.length > 1) && <section className="th-trends">
             {[...trends].filter(([, values]) => values.length > 1).map(([label, values]) => (
                 <div className="th-trend" key={label}>

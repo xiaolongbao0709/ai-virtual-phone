@@ -171,3 +171,15 @@
 .chat-thought-drafts { margin-top: 10px; font-size: 12px; opacity: .7; }
 .chat-thought-drafts del { display: block; }
 .chat-thought-more { display: block; margin-top: 10px; padding: 6px 0; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; opacity: .75; }
+
+/* 加号面板跟随日夜间 */
+@media (prefers-color-scheme: dark) {
+.chat-classic:where(:not([data-scheme="light"])) .cc-vmenu { background: #2c2c2e; border-color: #3a3a3c; }
+.chat-classic:where(:not([data-scheme="light"])) .cc-vmenu-item:active { background: #3a3a3c; }
+.chat-classic:where(:not([data-scheme="light"])) .cc-vmenu-item :is(.cc-vmenu-icon, .cc-vmenu-icon svg, > span) { color: #f2f2f7; }
+.chat-classic:where(:not([data-scheme="light"])) .cc-vmenu-item[data-active] > span { color: #0a84ff; }
+}
+.chat-classic[data-scheme="dark"] .cc-vmenu { background: #2c2c2e; border-color: #3a3a3c; }
+.chat-classic[data-scheme="dark"] .cc-vmenu-item:active { background: #3a3a3c; }
+.chat-classic[data-scheme="dark"] .cc-vmenu-item :is(.cc-vmenu-icon, .cc-vmenu-icon svg, > span) { color: #f2f2f7; }
+.chat-classic[data-scheme="dark"] .cc-vmenu-item[data-active] > span { color: #0a84ff; }
