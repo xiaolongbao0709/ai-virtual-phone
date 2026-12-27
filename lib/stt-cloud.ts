@@ -8,6 +8,7 @@
 
 import { loadBindingConfig, loadVoiceConfigs, resolveBinding } from "./settings-storage";
 import type { VoiceApiConfig } from "./settings-types";
+import { kvGet, kvSet } from "./kv-db";
 
 export type CloudSttConfig = {
     baseUrl: string;
@@ -41,6 +42,9 @@ function toCloudSttConfig(config: VoiceApiConfig | undefined | null): CloudSttCo
  */
 export function resolveCloudSttConfig(characterId?: string): CloudSttConfig | null {
     const configs = loadVoiceConfigs();
+    // 手动选过的接口最优先；被删掉或停用时回到自动
+    const chosen = toCloudSttConfig(configs.find(c => c.id === getSttChoice()));
+    if (chosen) return chosen;
     // 单独添加的语音识别服务（SiliconFlow / Deepgram）优先于 OpenAI 配置
     for (const config of configs) {
         if (config.provider !== "SiliconFlow" && config.provider !== "Deepgram") continue;
@@ -218,4 +222,22 @@ export async function transcribeAudioBlob(blob: Blob, config: CloudSttConfig): P
     } finally {
         clearTimeout(timer);
     }
+}
+
+const STT_CHOICE = "stt-config-choice-v1";
+
+/** 空字符串 = 自动选择 */
+export function getSttChoice(): string {
+    return kvGet(STT_CHOICE) || "";
+}
+
+export function setSttChoice(id: string): void {
+    kvSet(STT_CHOICE, id);
+}
+
+export function listSttOptions(): { id: string; label: string }[] {
+    return loadVoiceConfigs().flatMap(c => {
+        const usable = toCloudSttConfig(c);
+        return usable ? [{ id: c.id, label: `${c.name || c.provider} · ${usable.model}` }] : [];
+    });
 }

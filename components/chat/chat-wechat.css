@@ -144,3 +144,15 @@
 /* 长按录音提示 */
 .wx-hold-tip { position: absolute; left: 50%; top: 45%; z-index: 60; transform: translate(-50%, -50%); width: max-content; max-width: 80%; padding: 18px 22px; border-radius: 10px; background: rgba(0,0,0,.76); color: #fff; font-size: calc(14px*var(--app-text-scale,1)); text-align: center; pointer-events: none; }
 .wx-hold-tip[data-cancel] { background: #c0392b; }
+
+/* 输入框文字居中：操作区浮在右侧，不占文字宽度 */
+.chat-classic.chat-wechat .chat-classic-box .chat-classic-line { position: relative; }
+.chat-classic.chat-wechat .chat-classic-box .chat-input-actions { position: absolute; right: 0; bottom: 0; }
+.chat-classic.chat-wechat .chat-input-bar .chat-classic-box .chat-input-textarea { width: 100%; padding: 8px 40px; line-height: 22px; text-align: center; }
+
+/* 「对方正在输入」文字本身居中，跳动的点挂在右侧不占宽度 */
+.chat-classic.chat-wechat .page-header .chat-typing-dots { position: absolute; left: 100%; bottom: .25em; white-space: nowrap; }
+.chat-classic.chat-wechat .page-header :has(> .chat-typing-dots) { position: relative; overflow: visible; }
+
+/* 虚拟状态栏隐藏时，聊天顶栏不再预留那段空白 */
+.phone-shell-wrap[data-hide-top-bar="1"] .chat-classic.chat-wechat { --page-header-safe-top: max(env(safe-area-inset-top, 0px), 8px); }

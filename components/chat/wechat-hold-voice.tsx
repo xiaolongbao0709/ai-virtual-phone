@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { resolveCloudSttConfig, startCallRecording, transcribeAudioBlob, type ActiveCallRecording } from "@/lib/stt-cloud";
+import { getSttChoice, listSttOptions, resolveCloudSttConfig, setSttChoice, startCallRecording, transcribeAudioBlob, type ActiveCallRecording } from "@/lib/stt-cloud";
 
 const HOLD_MS = 400;
 const MAX_MS = 55_000;
@@ -32,6 +32,7 @@ const toDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
 });
 
 export function useWechatHoldVoice(options: Options) {
+    const [sttId, setSttId] = useState("");
     const [phase, setPhase] = useState<Phase>({ kind: "idle" });
     const optionsRef = useRef(options);
     optionsRef.current = options;
@@ -41,6 +42,25 @@ export function useWechatHoldVoice(options: Options) {
         aliveRef.current = true;
         return () => { aliveRef.current = false; cleanupRef.current(); };
     }, []);
+
+    const recognize = async (blob: Blob) => {
+        const config = resolveCloudSttConfig(optionsRef.current.characterId);
+        if (!config) return { text: "", hint: "还没有配置语音识别，请手动输入内容" };
+        try {
+            const text = (await transcribeAudioBlob(blob, config)).trim();
+            return { text, hint: text ? "" : "没有识别出文字，请手动输入" };
+        } catch (err) {
+            return { text: "", hint: `识别失败：${err instanceof Error ? err.message : String(err)}` };
+        }
+    };
+    const retry = async () => {
+        if (phase.kind !== "edit") return;
+        const previous = phase;
+        setPhase({ kind: "working" });
+        const result = await recognize(await (await fetch(previous.audio)).blob());
+        // 这次没识别出来时保留原来的文字
+        if (aliveRef.current) setPhase({ ...previous, hint: result.hint, text: result.text || previous.text });
+    };
 
     const onPointerDown = (e: React.PointerEvent<HTMLTextAreaElement>) => {
         if (!optionsRef.current.enabled || phase.kind !== "idle" || e.button !== 0) return;
@@ -64,17 +84,12 @@ export function useWechatHoldVoice(options: Options) {
             if (!current) return; // 还没开始录：就是普通点击
             if (cancel) { current.cancel(); setPhase({ kind: "idle" }); return; }
             setPhase({ kind: "working" });
+            setSttId(getSttChoice());
             try {
                 const blob = await current.stop();
                 if (!blob) throw new Error("没有录到声音");
                 const audio = await toDataUrl(blob);
-                let text = "", hint = "";
-                const config = resolveCloudSttConfig(optionsRef.current.characterId);
-                if (!config) hint = "还没有配置语音识别，请手动输入内容";
-                else {
-                    try { text = (await transcribeAudioBlob(blob, config)).trim(); if (!text) hint = "没有识别出文字，请手动输入"; }
-                    catch (err) { hint = `识别失败：${err instanceof Error ? err.message : String(err)}`; }
-                }
+                const { text, hint } = await recognize(blob);
                 if (aliveRef.current) setPhase({ kind: "edit", text, audio, hint });
             } catch (err) {
                 if (!aliveRef.current) return;
@@ -121,6 +136,16 @@ export function useWechatHoldVoice(options: Options) {
                 <div className="modal-dialog" data-ui="modal-dialog">
                     <div className="modal-title text-center">语音消息</div>
                     {phase.hint && <p className="ts-12 text-[var(--c-icon)] mt-2">{phase.hint}</p>}
+                    {listSttOptions().length > 0 && (
+                        <div className="flex gap-2 w-full mt-3">
+                            <select className="ui-input flex-1 min-w-0 ts-12" aria-label="语音识别接口" value={sttId}
+                                onChange={e => { setSttId(e.target.value); setSttChoice(e.target.value); }}>
+                                <option value="">自动选择接口</option>
+                                {listSttOptions().map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                            </select>
+                            <button type="button" className="ui-btn ui-btn-ghost ui-btn-bordered-ghost" onClick={() => void retry()}>重新识别</button>
+                        </div>
+                    )}
                     <textarea className="voice-text-mode-input mt-3" rows={4} value={phase.text} placeholder="语音条内容..." aria-label="语音条内容"
                         onChange={e => setPhase({ ...phase, text: e.target.value })} />
                     <audio controls src={phase.audio} style={{ width: "100%", marginTop: 8 }} />
