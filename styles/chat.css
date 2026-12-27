@@ -3005,6 +3005,8 @@
   opacity: 0;
 }
 /* ── Voice message bubble ── */
+.wx-only { display: none; }
+
 .voice-msg-bubble {
   display: flex;
   align-items: center;

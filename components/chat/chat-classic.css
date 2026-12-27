@@ -166,3 +166,8 @@
   --c-icon-active: #f2f2f7; --c-icon: #8e8e93; --c-input: #2c2c30; --c-input-border: #3a3a3f; --c-bubble-other: #262629;
 }
 .chat-room-wrapper.chat-classic:where([data-scheme="dark"][data-has-bg-image]) { box-shadow: inset 0 0 0 200vmax rgba(0,0,0,.4); }
+
+/* 心声卡里的删改记录 */
+.chat-thought-drafts { margin-top: 10px; font-size: 12px; opacity: .7; }
+.chat-thought-drafts del { display: block; }
+.chat-thought-more { display: block; margin-top: 10px; padding: 6px 0; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; opacity: .75; }

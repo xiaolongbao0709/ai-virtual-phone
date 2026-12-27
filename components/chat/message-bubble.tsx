@@ -726,6 +726,18 @@ function TransferBubble({ msg, charName, userName, onShowDetail }: {
             className="chat-transfer-card w-[240px] rounded-xl overflow-hidden cursor-pointer"
             onClick={() => onShowDetail?.(msg)}
         >
+            <div className="wx-only wx-transfer" data-done={isReceived || isDeclined ? "" : undefined}>
+                <svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="22" cy="22" r="20" />
+                    <path d={isReceived ? "M13 22l6 6 12-12" : isDeclined ? "M18 14l-7 7 7 7M11 21h16a6 6 0 0 1 0 12" : "M12 18h19l-6-6M32 26H13l6 6"} />
+                </svg>
+                <div>
+                    <b>¥{d?.amount?.toFixed(2)}</b>
+                    <span>{d?.label || "转账"}</span>
+                    {(isReceived || isDeclined) && <em>{isReceived ? "已收款" : "已退回"}</em>}
+                </div>
+                <small>微信转账</small>
+            </div>
             <div className={`chat-transfer-body p-4 flex items-center gap-3 ${bgClass}`}>
                 <div className="ts-28 shrink-0">💰</div>
                 <div className="flex-1">
@@ -1125,6 +1137,13 @@ function GiftBubble({ msg }: { msg: ChatMessage }) {
         <div
             className="chat-gift-card w-[248px] rounded-none"
         >
+            <div className="wx-only wx-gift">
+                <svg width="40" height="62" viewBox="0 0 40 62" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                    <path d="M20 2v58M20 26C10 26 3 23 4 17s12-4 16 9c4-13 15-15 16-9s-6 9-16 9zM20 27L8 45M20 27l12 18" />
+                </svg>
+                <div><b>{title}</b><span>{msg.content && !msg.content.startsWith("[") ? msg.content : "送你一份特别的礼物"}</span></div>
+                <small>精选心意礼物</small>
+            </div>
             <div
                 className="chat-gift-card-body relative min-h-[338px] px-5 py-5"
             >
@@ -2413,6 +2432,9 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
         <div className="voice-msg-bubble" onClick={handlePlay}
             style={{ "--voice-min-width": `${Math.min(60 + duration * 8, 220)}px` } as React.CSSProperties}
         >
+            <svg className="wx-only wx-wave" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                <circle cx="3.5" cy="9" r="1.4" fill="currentColor" stroke="none" /><path d="M7 5.5a5 5 0 0 1 0 7M10.5 3a9 9 0 0 1 0 12" />
+            </svg>
             <div className="voice-msg-icon-shell">
                 <div className="voice-msg-icon">
                 {synthesizing ? (

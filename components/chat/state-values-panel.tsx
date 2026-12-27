@@ -29,9 +29,10 @@ function getColor(name: string): string {
 
 type Props = {
     stateValues: StateValue[];
+    previous?: StateValue[];
 };
 
-export function StateValuesPanel({ stateValues }: Props) {
+export function StateValuesPanel({ stateValues, previous }: Props) {
     if (!stateValues || stateValues.length === 0) return null;
 
     return (
@@ -39,6 +40,8 @@ export function StateValuesPanel({ stateValues }: Props) {
             {stateValues.map((sv) => {
                 const color = getColor(sv.name);
                 const isHigh = sv.value > 80;
+                const before = previous?.find(p => p.name === sv.name);
+                const delta = before ? Math.round(sv.value) - Math.round(before.value) : 0;
                 return (
                     <div key={sv.name} className="flex items-center gap-1.5">
                         <span className="w-12 text-right ts-10 text-[var(--c-text)] font-medium shrink-0 leading-none">
@@ -56,6 +59,9 @@ export function StateValuesPanel({ stateValues }: Props) {
                         </div>
                         <span className="w-[22px] text-right ts-10 font-mono text-[var(--c-text)] font-semibold shrink-0 leading-none">
                             {Math.round(sv.value)}
+                        </span>
+                        <span className="w-7 ts-10 font-mono text-[var(--c-text)] opacity-60 shrink-0 leading-none" aria-label={delta ? `较上次${delta > 0 ? "上升" : "下降"}${Math.abs(delta)}` : undefined}>
+                            {delta ? `${delta > 0 ? "↑" : "↓"}${Math.abs(delta)}` : ""}
                         </span>
                     </div>
                 );
