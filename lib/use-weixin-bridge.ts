@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { loadWeixinBots, loadKeepAlive, type WeixinBotConfig } from "./weixin-storage";
 import { runBotLoop } from "./weixin-bridge";
+import { loadSoundBlob, loadSoundConfig, SOUND_CHANGED_EVENT } from "./sound-effects";
 
 export type BotRunStatus = {
     status: "running" | "stopped" | "error";
@@ -32,6 +33,9 @@ let _keepAliveAudio: HTMLAudioElement | null = null;
 
 let _keepAliveWanted = false; // 标记：想要保活但还没获得用户手势
 let _suspendedForCall = false; // 标记：因语音/视频通话临时暂停了保活
+let _silentUrl = "";
+let _customUrl = "";
+let _sourceKey = "";
 
 function ensureAudioCreated() {
     if (_keepAliveAudio) return;
@@ -65,9 +69,23 @@ function ensureAudioCreated() {
         view.setInt16(44 + i * 2, i % 2 === 0 ? 1 : -1, true);
     }
     const blob = new Blob([buf], { type: "audio/wav" });
-    _keepAliveAudio.src = URL.createObjectURL(blob);
+    _silentUrl = URL.createObjectURL(blob);
     _keepAliveAudio.loop = true;
-    _keepAliveAudio.volume = 0.01;
+    applyKeepAliveSource();
+}
+
+/** 用户换过保活音频就放自己的，否则放静音；只在文件变化时换源，避免回前台时从头播 */
+function applyKeepAliveSource() {
+    if (!_keepAliveAudio) return;
+    const { name, volume } = loadSoundConfig("keepalive");
+    const custom = name ? loadSoundBlob("keepalive") : null;
+    const key = custom ? `${name}:${custom.size}` : "silent";
+    _keepAliveAudio.volume = custom ? volume : 0.01; // iOS 不支持网页调音量，按文件原音量播放
+    if (key === _sourceKey) return;
+    if (_customUrl) URL.revokeObjectURL(_customUrl);
+    _customUrl = custom ? URL.createObjectURL(custom) : "";
+    _keepAliveAudio.src = _customUrl || _silentUrl;
+    _sourceKey = key;
 }
 
 /** 用户触摸时尝试播放（浏览器要求音频必须在用户手势中启动） */
@@ -93,6 +111,7 @@ async function startKeepAlive() {
 
     // 准备音频
     ensureAudioCreated();
+    applyKeepAliveSource();
 
     // 先尝试直接播放（如果之前已有用户手势则可以成功）
     _keepAliveAudio!.play().catch(() => {
@@ -215,7 +234,13 @@ export function useWeixinBridge() {
             if (on) startKeepAlive(); else stopKeepAlive();
         };
         window.addEventListener("weixin-config-changed", onCfg);
+        const onSound = () => {
+            applyKeepAliveSource();
+            if (_keepAliveWanted && !_suspendedForCall && _keepAliveAudio?.paused) void _keepAliveAudio.play().catch(() => {});
+        };
+        window.addEventListener(SOUND_CHANGED_EVENT, onSound);
         return () => {
+            window.removeEventListener(SOUND_CHANGED_EVENT, onSound);
             window.removeEventListener("weixin-config-changed", onCfg);
             stopKeepAlive();
         };

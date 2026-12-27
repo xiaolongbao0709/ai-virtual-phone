@@ -2,6 +2,19 @@
 import { kvGet } from "./kv-db";
 
 export const SMS_STORE_KEY = "sms_threads_v1";
+export const SMS_UPDATED_EVENT = "sms-updated";
+export const SMS_NOTICE_EVENT = "sms-message-notice";
+export type SmsNoticeDetail = { key: string; title: string; body: string; avatar: string | null };
+
+// 全部未读条数；已删除角色留下的会话不计，避免角标消不掉
+export function smsUnreadTotal(characterIds: string[]): number {
+    try {
+        const store: Record<string, { unread?: number }> = JSON.parse(kvGet(SMS_STORE_KEY) || "{}");
+        return Object.entries(store).reduce((sum, [key, t]) => sum + (characterIds.includes(key.split("~")[0]) ? t.unread ?? 0 : 0), 0);
+    } catch {
+        return 0;
+    }
+}
 
 export type SmsSettings = {
     useMemory: boolean;    // 回短信时带入核心记忆和长期记忆

@@ -23,6 +23,7 @@ import { ModerationCenter } from "./settings/moderation-center";
 import { AgentComputerSettings } from "./settings/agent-computer-settings";
 import { AppLockSettings } from "./settings/app-lock-settings";
 import { ShellSetting } from "./settings/shell-setting";
+import { SoundSetting } from "./settings/sound-setting";
 import { UiScaleSetting } from "./settings/ui-scale-setting";
 import { isNativeApk } from "@/lib/app-lock";
 import { fetchIsAdmin } from "@/lib/moderation-client";
@@ -461,6 +462,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                 <Toggle checked={keepAlive} onChange={handleKeepAliveChange} className="settings-toggle-control" />
                             </div>
                         </div>
+                        <SoundSetting onNotice={onNotice} />
                         <ShellSetting />
                         <UiScaleSetting />
                         {isNativeApk() && (

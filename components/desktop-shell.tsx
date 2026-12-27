@@ -40,7 +40,9 @@ import { PhoneResourcesApp, type ResourceSubPage } from "@/components/phone-reso
 import { CheckPhoneApp } from "@/components/checkphone/checkphone-app";
 import { ShoppingApp } from "@/components/shopping/shopping-app";
 import { GameHubApp } from "@/components/game/game-hub-app";
-import { SmsApp } from "@/components/sms-app";
+import { installSoundUnlock, playSound } from "@/lib/sound-effects";
+import { SmsApp, openSmsThread } from "@/components/sms-app";
+import { SMS_NOTICE_EVENT, SMS_UPDATED_EVENT, smsUnreadTotal, type SmsNoticeDetail } from "@/lib/sms-context";
 import { TwitterApp } from "@/components/twitter/twitter-app";
 import { PhotoApp } from "@/components/photo-app";
 import { BeautifyApp } from "@/components/beautify-app";
@@ -1110,7 +1112,9 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     body: string;
     avatar: string | null;
     isGroup?: boolean;
+    smsKey?: string; // 有值时是短信通知
   } | null>(null);
+  const [smsUnread, setSmsUnread] = useState(0);
   const chatMessageNoticeTimerRef = useRef<number | null>(null);
   // Swipe-up-to-dismiss state for the chat message notice banner.
   const [noticeDragY, setNoticeDragY] = useState(0);
@@ -2535,8 +2539,44 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
 
   const handleNoticeClick = useCallback(() => {
     if (noticeDragRef.current.far) { noticeDragRef.current.far = false; return; }
-    if (chatMessageNotice) openChatSessionFromNotice(chatMessageNotice.sessionId);
+    if (!chatMessageNotice) return;
+    if (!chatMessageNotice.smsKey) { openChatSessionFromNotice(chatMessageNotice.sessionId); return; }
+    if (chatMessageNoticeTimerRef.current !== null) window.clearTimeout(chatMessageNoticeTimerRef.current);
+    chatMessageNoticeTimerRef.current = null;
+    setChatMessageNotice(null);
+    setShowMiniChat(false);
+    openSmsThread(chatMessageNotice.smsKey);
+    setActiveApp("sms" as IconId);
   }, [chatMessageNotice, openChatSessionFromNotice]);
+
+  // 提示音：聊天回复都会发这个事件（正在看的会话也一样响）
+  useEffect(() => {
+    const uninstall = installSoundUnlock();
+    const onReceive = () => playSound("receive");
+    window.addEventListener(CHAT_MESSAGE_NOTICE_EVENT, onReceive);
+    return () => { uninstall(); window.removeEventListener(CHAT_MESSAGE_NOTICE_EVENT, onReceive); };
+  }, []);
+
+  // 短信：弹横幅
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const { key, title, body, avatar } = (e as CustomEvent<SmsNoticeDetail>).detail;
+      noticeDragRef.current = { startY: 0, dy: 0, dragging: false, far: false };
+      setNoticeDragY(0);
+      setChatMessageNotice({ sessionId: "", smsKey: key, title, body, avatar });
+      armNoticeAutoDismiss();
+    };
+    window.addEventListener(SMS_NOTICE_EVENT, handler);
+    return () => window.removeEventListener(SMS_NOTICE_EVENT, handler);
+  }, [armNoticeAutoDismiss]);
+
+  // 短信：未读角标。启动时等本地数据载入完再数一次
+  useEffect(() => {
+    const refresh = () => setSmsUnread(smsUnreadTotal(loadCharacters().map(c => c.id)));
+    void hydrateKvDb().then(refresh);
+    window.addEventListener(SMS_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(SMS_UPDATED_EVENT, refresh);
+  }, []);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -4623,7 +4663,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                                 if (!folder) return null;
                                 const folderBadge = folder.icons.reduce((sum, memberId) => {
                                   const appId = customAppIdFromIconId(memberId);
-                                  return sum + (appId ? customAppBadges[appId] ?? 0 : 0);
+                                  return sum + (memberId === "sms" ? smsUnread : appId ? customAppBadges[appId] ?? 0 : 0);
                                 }, 0);
                                 return (
                                   <button
@@ -4659,7 +4699,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                                 : null;
                               const iconImageUrl = iconSkinUrl || customIconUrl;
                               const hasImageIcon = Boolean(iconImageUrl);
-                              const badgeCount = customApp ? customAppBadges[customApp.id] ?? 0 : 0;
+                              const badgeCount = iconId === "sms" ? smsUnread : customApp ? customAppBadges[customApp.id] ?? 0 : 0;
                               return (
                                 <button
                                   key={iconId}
@@ -4799,6 +4839,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                     const iconImageUrl = iconSkinUrl || customIconUrl;
                     const hasImageIcon = Boolean(iconImageUrl);
                     const isDragging = dragItem?.type === "icon" && dragItem.id === iconId;
+                    const dockBadge = iconId === "sms" ? smsUnread : customApp ? customAppBadges[customApp.id] ?? 0 : 0;
                     return (
                       <button
                         key={iconId}
@@ -4836,6 +4877,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                           ) : customIconUrl ? null : (
                             <CustomAppGlyph seed={customApp?.name || icon.label} className="icon-glyph" />
                           )}
+                          {dockBadge > 0 ? <span className="desktop-icon-badge" aria-label={`${dockBadge} 条未读`}>{dockBadge > 99 ? "99+" : dockBadge}</span> : null}
                         </span>
                         <span className="icon-label">{icon.label}</span>
                       </button>
@@ -5005,7 +5047,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                                 ? memberCustomApp.iconDataUrl ?? null
                                 : null;
                               const memberImageUrl = memberSkinUrl || memberCustomUrl;
-                              const memberBadge = memberCustomApp ? customAppBadges[memberCustomApp.id] ?? 0 : 0;
+                              const memberBadge = memberId === "sms" ? smsUnread : memberCustomApp ? customAppBadges[memberCustomApp.id] ?? 0 : 0;
                               return (
                                 <button
                                   key={memberId}

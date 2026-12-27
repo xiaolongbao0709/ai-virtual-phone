@@ -40,6 +40,7 @@ import { formatOfflineTurnXml as formatOfflineTurnXmlShared, buildOfflinePromptH
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-status-region";
 import { CustomStatusFrame } from "@/components/chat/custom-status-frame";
 import { sendBrowserNotification } from "@/lib/browser-notification";
+import { playSound } from "@/lib/sound-effects";
 import { dispatchChatMessageNotice } from "@/lib/chat-notification-events";
 import { shouldSendChatInputOnEnter } from "@/lib/chat-input-keyboard";
 import { useChatBottomReserve } from "./use-chat-bottom-reserve";
@@ -861,9 +862,14 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
             <div className="chat-classic-row">
                 {wechat && <button type="button" className="wx-icon wx-voice" aria-label="语音条" disabled={inputLocked} onClick={() => onOpenRichModal("voice_msg")}><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="15" cy="15" r="13" /><circle cx="10.5" cy="15" r="1.6" fill="currentColor" stroke="none" /><path d="M14 11.5a5 5 0 0 1 0 7M17.5 8.5a9.5 9.5 0 0 1 0 13" /></svg></button>}
                 {wechat && <button type="button" className="wx-icon wx-smile" aria-label="表情" disabled={inputLocked} onClick={onToggleEmojiPanel}><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="15" cy="15" r="13" /><path d="M11 11.5h.01M19 11.5h.01" strokeWidth="3.2" /><path d="M8.5 17h13a6.5 6 0 0 1-13 0z" strokeLinejoin="round" /></svg></button>}
-                <button type="button" onClick={onTogglePlusMenu} className="chat-classic-plus" aria-label="功能面板" aria-expanded={showPlusMenu}>
-                    {wechat ? <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="15" cy="15" r="13" /><path d="M15 8.5v13M8.5 15h13" /></svg> : <Plus size={24} strokeWidth={1.7} />}
-                </button>
+                {wechat && !isGenerating && !inputLocked && inputText.trim() ? (
+                    // preventDefault：点发送时输入框不失焦，手机键盘保持弹出（和微信一致）
+                    <button type="button" className="wx-send" onPointerDown={e => e.preventDefault()} onClick={handleSubmit}>发送</button>
+                ) : (
+                    <button type="button" onClick={onTogglePlusMenu} className="chat-classic-plus" aria-label="功能面板" aria-expanded={showPlusMenu}>
+                        {wechat ? <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="15" cy="15" r="13" /><path d="M15 8.5v13M8.5 15h13" /></svg> : <Plus size={24} strokeWidth={1.7} />}
+                    </button>
+                )}
                 <div className="chat-classic-box">
                     <input className="chat-classic-subject" value={subject} onChange={e => setSubject(e.target.value)} placeholder="主题" aria-label="主题（潜台词）" disabled={inputLocked} />
                     <div className="chat-classic-line">
@@ -3563,6 +3569,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 mediaData: { pokeSender, pokeTarget },
             });
             setMessages(prev => [...prev, sysMsg]);
+            playSound("send");
             setPendingGenerate(true);
             return true;
         }
@@ -3579,6 +3586,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             ...(mediaUrl ? { mediaUrl } : {}),
         });
         setMessages(prev => [...prev, newMsg]);
+        playSound("send");
         setPendingGenerate(true);
         return true;
     };
@@ -4104,6 +4112,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             });
 
             setMessages(prev => [...prev, newMsg]);
+            playSound("send");
             if (diceOnly) {
                 const diceAside = pushChatMessage({
                     sessionId: session.id,
@@ -4280,6 +4289,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         setShowStickerPanel(false);
         setRichModal(null);
         setPendingOfflineUserText(currentText);
+        if (currentText) playSound("send");
         offlineGenerationInputRef.current = currentText;
         setIsOfflineGenerating(true);
         offlineStreamAccumRef.current = "";
@@ -6365,7 +6375,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                     <div className="chat-thought-tape-right" />
                                     {/* Title */}
                                     <div className="chat-thought-title">
-                                        💭 内心独白
+                                        <span className="chat-thought-emoji">💭 </span>内心独白
                                     </div>
                                     {/* State values panel */}
                                     {cardStateValues && cardStateValues.length > 0 && (

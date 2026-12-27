@@ -62,5 +62,23 @@ export function buildBubbleCss(prefs: ChatPrefs, scope: string) {
             css += `${tail}{clip-path:inset(11px 0 0 0)}`;
         }
     }
+    // 微信皮肤有自己的默认色：只覆盖用户真正改过的那一侧，「经典」仍保持微信原色
+    const wx = `${root}.chat-wechat`;
+    const changed = preset !== "classic";
+    if (changed || isHex(prefs.meColor)) css += `${wx}{--wx-me:${c.me};--wx-me-text:${c.meText}}`;
+    if (changed || isHex(prefs.themColor)) {
+        css += `${wx}{--wx-them-bubble:${c.them};--wx-them-text:${c.themText}}`;
+        if (c.darkThem) {
+            const dark = `{--wx-them-bubble:${c.darkThem};--wx-them-text:${c.darkThemText}}`;
+            css += `@media (prefers-color-scheme: dark){${wx}:where(:not([data-scheme="light"]))${dark}}${wx}:where([data-scheme="dark"])${dark}`;
+        }
+    }
+    if (opacity < 100) {
+        for (const [role, color] of [["user", "var(--wx-me)"], ["assistant", "var(--wx-them-bubble,var(--wx-them))"]]) {
+            const bubble = `${wx} .chat-msg-wrapper .chat-bubble-role-${role}:not(.chat-bubble-media)`;
+            // 裁掉尾巴压进气泡的 1px，半透明时不叠色
+            css += `${bubble},${bubble}::after{background:color-mix(in srgb,${color} ${opacity}%,transparent)}${bubble}::after{clip-path:inset(0 0 0 1px)}`;
+        }
+    }
     return css;
 }

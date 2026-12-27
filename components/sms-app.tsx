@@ -25,10 +25,11 @@ import { ForwardSheet } from "@/components/chat/chat-record";
 import { formatCoreMemories, formatLongTermMemories } from "@/lib/memory-injector";
 import { loadChatSessions, loadChatMessages, loadChatAppSettings, pushChatMessage } from "@/lib/chat-storage";
 import { shouldSendChatInputOnEnter } from "@/lib/chat-input-keyboard";
-import { DEFAULT_SMS_SETTINGS, SMS_STORE_KEY, type SmsSettings } from "@/lib/sms-context";
+import { DEFAULT_SMS_SETTINGS, SMS_NOTICE_EVENT, SMS_STORE_KEY, SMS_UPDATED_EVENT, smsUnreadTotal, type SmsNoticeDetail, type SmsSettings } from "@/lib/sms-context";
 import { SmsSettingsPage } from "@/components/sms-settings";
 import { EmojiPanel, StickerPanel } from "@/components/chat/emoji-panel";
 import { getBlockState, setBlock, UNBLOCK_TAG } from "@/lib/chat-block";
+import { playSound } from "@/lib/sound-effects";
 import { sendBrowserNotification } from "@/lib/browser-notification";
 import { VISION_PRECISION, visionPrecision } from "@/lib/image-memory";
 import { relationPrompt } from "@/lib/relationship";
@@ -47,7 +48,13 @@ const UNMASK_TAG = "[掉马]";
 const MAX_CHAR_ALTS = 5;
 
 const KEY = SMS_STORE_KEY;
-const EVENT = "sms-updated";
+const EVENT = SMS_UPDATED_EVENT;
+const OPEN_EVENT = "sms-open-thread";
+let openRequest: string | null = null; // 点横幅时要打开的会话，短信应用挂载后读取
+export function openSmsThread(key: string) {
+    openRequest = key;
+    window.dispatchEvent(new Event(OPEN_EVENT));
+}
 const pending = new Set<string>(); // 模块级：退出短信后回复照常完成
 let openId: string | null = null;
 const aborters = new Map<string, AbortController>();
@@ -311,7 +318,15 @@ async function requestReply(c: Character, initiate = false, occasion = "", retry
         if (read()[key]) patch(key, t => ({ ...t, blocked: block ? "char" : t.blocked, alt: unmask ? { ...t.alt!, revealed: true } : t.alt, messages: [...t.messages, ...replies], unread: openId === key ? 0 : t.unread + replies.length }));
         aborters.delete(key);
         pending.delete(key);
-        if (initiate && lines.length) sendBrowserNotification(hidden && !unmask ? alt!.number : c.name, { body: lines[0] });
+        if (replies.length && read()[key]) playSound("receive");
+        // 正在看这个会话且页面在前台时不弹横幅
+        const last = replies.at(-1);
+        if (last && read()[key] && (openId !== key || document.hidden)) {
+            const from = hidden && !unmask ? alt!.number : c.name;
+            const avatar = hidden && !unmask ? null : c.avatar || null;
+            window.dispatchEvent(new CustomEvent<SmsNoticeDetail>(SMS_NOTICE_EVENT, { detail: { key, title: from, body: last.text, avatar } }));
+            sendBrowserNotification(from, { body: last.text.slice(0, 60), icon: avatar || undefined });
+        }
         void summarize(c, user, config, false, key);
         window.dispatchEvent(new Event(EVENT));
         // 等待期间又发了新消息：挪到回复之后，接着回
@@ -443,6 +458,20 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
         return () => { window.removeEventListener(EVENT, refresh); openId = null; };
     }, []);
 
+    // 从通知横幅点进来：直接打开对应会话
+    useEffect(() => {
+        if (!ready) return;
+        const consume = () => {
+            const k = openRequest;
+            openRequest = null;
+            const c = k && loadCharacters().find(x => x.id === k.split("~")[0]);
+            if (k && c && read()[k]) open(c, k);
+        };
+        consume();
+        window.addEventListener(OPEN_EVENT, consume);
+        return () => window.removeEventListener(OPEN_EVENT, consume);
+    }, [ready]);
+
     const store = ready ? read() : {};
     const key = altKey ?? active?.id ?? "";
     const thread = active ? store[key] : undefined;
@@ -468,6 +497,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
         } else {
             patch(key, t => ({ ...t, error: undefined, messages: [...t.messages, { ...newMsg(true, text), anon: t.anon, quote: quote ?? undefined, subtext: subject.trim() || undefined }] }));
             patch(key, t => ({ ...t, harassCount: 0 }));
+            playSound("send");
             reply(active);
         }
         if (!editing) { setSubject(""); drafts.delete(key); }
@@ -488,6 +518,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     const sendSticker = (name: string, url?: string) => {
         if (!active || !url) return;
         patch(key, t => ({ ...t, error: undefined, harassCount: 0, messages: [...t.messages, { ...newMsg(true, `[表情包：${name}]`), image: url, anon: t.anon }] }));
+        playSound("send");
         reply(active);
         setPanel(null);
     };
@@ -554,6 +585,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
         if (asWall) patch(k, t => ({ ...t, background: url }));
         else {
             patch(k, t => ({ ...t, error: undefined, messages: [...t.messages, { ...newMsg(true, "[图片]"), image: url, anon: t.anon }] }));
+            playSound("send");
             void requestReply(c, false, "", undefined, k);
         }
     };
@@ -590,6 +622,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     const accuse = () => {
         if (!active) return;
         patch(key, t => ({ ...t, error: undefined, messages: [...t.messages, newMsg(true, "别装了，我知道你是谁。")] }));
+        playSound("send");
         reply(active);
     };
 
@@ -603,6 +636,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
             // 只改过设置、从没发过短信的主号不占位
             return c && (t.messages.length || t.alt || t.error) && (!onlyUnread || t.unread) ? [{ c, k, t }] : [];
         });
+    const unreadTotal = ready ? smsUnreadTotal(characters.map(c => c.id)) : 0;
     const list = rows
         .filter(({ c, t }) => !q || title(c, t).toLowerCase().includes(q) || t?.messages.some(m => m.text.toLowerCase().includes(q)))
         .sort((a, b) => (b.t?.messages.at(-1)?.at ?? 0) - (a.t?.messages.at(-1)?.at ?? 0));
@@ -795,7 +829,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                     {masked(t) ? <span className="sms-avatar" style={{ width: 48, height: 48, fontSize: 20 }}>?</span> : <Avatar c={c} size={48} />}
                                     <span className="sms-text">
                                         <span><b>{title(c, t)}</b>{last && <time>{day(last.at) === "今天" ? clock(last.at) : day(last.at)}</time>}</span>
-                                        <em>{pending.has(k) ? "正在输入…" : drafts.get(k)?.trim() ? `[草稿] ${drafts.get(k)}` : last?.text ?? "发送第一条信息"}</em>
+                                        <span><em>{pending.has(k) ? "正在输入…" : drafts.get(k)?.trim() ? `[草稿] ${drafts.get(k)}` : last?.text ?? "发送第一条信息"}</em>{t?.unread ? <strong className="sms-badge">{t.unread > 99 ? "99+" : t.unread}</strong> : null}</span>
                                     </span>
                                 </button>
                             );
@@ -807,7 +841,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                             <button className="sms-glass sms-pill sms-del" disabled={!selected.length} onClick={() => { selected.forEach(id => { stopReply(id); drafts.delete(id); patch(id, () => null); }); setSelected(null); }}>删除所选（{selected.length}）</button>
                         ) : <>
                             <div className="sms-glass sms-tabs">
-                                <button className={tab === "msg" ? "on" : ""} onClick={() => setTab("msg")}><MessageCircle size={22} />信息</button>
+                                <button className={tab === "msg" ? "on" : ""} onClick={() => setTab("msg")}><MessageCircle size={22} />信息{unreadTotal > 0 && <strong className="sms-badge">{unreadTotal > 99 ? "99+" : unreadTotal}</strong>}</button>
                                 <button className={tab === "people" ? "on" : ""} onClick={() => setTab("people")}><Users size={22} />联系人</button>
                             </div>
                             <button className="sms-glass sms-round sms-big" aria-label="搜索" onClick={() => setQuery(query === null ? "" : null)}>{query === null ? <Search /> : <X />}</button>
@@ -832,6 +866,10 @@ const CSS = `
 .sms .sms-row{display:flex;align-items:center;gap:10px;width:100%;padding:0 12px 0 6px;text-align:left}
 .sms-dot,.sms-check{width:10px;height:10px;border-radius:50%;flex:none}
 .sms-dot.on{background:#007aff}
+.sms-badge{flex:none;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#ff3b30;color:#fff;font-size:11px;line-height:18px;text-align:center;font-weight:600}
+.sms-text em{flex:1;min-width:0}
+.sms .sms-tabs button{position:relative}
+.sms-tabs .sms-badge{position:absolute;top:0;right:16px}
 .sms-check{width:20px;height:20px;border:1.5px solid #c7c7cc;display:grid;place-items:center;color:#fff}
 .sms-check.on{background:#007aff;border-color:#007aff}
 .sms-avatar{border-radius:50%;overflow:hidden;flex:none;display:grid;place-items:center;background:linear-gradient(#a5abb9,#858994);color:#fff}

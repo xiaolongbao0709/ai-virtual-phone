@@ -1,18 +1,23 @@
-.th { position: fixed; inset: 0; z-index: 1000; overflow-y: auto; padding: calc(env(safe-area-inset-top, 0px) + 8px) 14px calc(env(safe-area-inset-bottom, 0px) + 20px); background: #f4f4f4; color: #111; font-size: calc(14px*var(--app-text-scale,1)); }
-.th header { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; text-align: center; }
-.th h2 { font-size: 17px; font-weight: 700; }
-.th button { min-height: 44px; color: inherit; }
-.th input { width: 100%; margin: 10px 0; padding: 9px 12px; border: 0; border-radius: 6px; background: #fff; color: inherit; }
-.th article { margin-bottom: 10px; padding: 4px 14px 12px; border-radius: 8px; background: #fff; }
+.th { --th-bg: #ededed; --th-card: #fff; --th-text: #111; --th-sub: #888; --th-link: #576b95; position: fixed; inset: 0; z-index: 1000; overflow-y: auto; padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 20px); background: var(--th-bg); color: var(--th-text); font-size: calc(14px*var(--app-text-scale,1)); }
+.th header { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; margin: 0 -12px; padding: env(safe-area-inset-top, 0px) 12px 0; background: var(--th-bg); text-align: center; }
+.th h2 { font-size: 17px; font-weight: 600; }
+.th button { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; }
+.th header .th-back { justify-self: start; width: 32px; font-size: 32px; font-weight: 300; line-height: 1; }
+.th header button:last-child { justify-self: end; font-size: 14px; }
+.th input { width: 100%; margin: 4px 0 10px; padding: 9px 12px; border: 0; border-radius: 6px; background: var(--th-card); color: inherit; text-align: center; }
+.th-trends { margin-bottom: 10px; padding: 6px 14px; border-radius: 8px; background: var(--th-card); }
+.th-trend { display: flex; align-items: center; gap: 12px; padding: 6px 0; font-size: 12px; }
+.th-trend span { width: 48px; color: var(--th-sub); }
+.th-trend svg { flex: 1; min-width: 0; height: 24px; fill: none; stroke: #07c160; stroke-width: 1.5; }
+.th-trend polyline { vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.th-trend b { width: 26px; text-align: right; font-variant-numeric: tabular-nums; }
+.th article { margin-bottom: 8px; padding: 2px 14px 12px; border-radius: 8px; background: var(--th-card); }
 .th article p { line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
-.th-meta { display: flex; justify-content: space-between; align-items: center; font-size: 12px; opacity: .6; }
-.th-meta button[aria-pressed="true"] { color: #07a35a; font-weight: 700; }
-.th blockquote, .th del { display: block; margin-top: 8px; font-size: 12px; opacity: .55; }
-.th-trend { display: flex; align-items: center; gap: 10px; padding: 4px 2px; font-size: 12px; }
-.th-trend span { width: 48px; }
-.th-trend svg { flex: 1; height: 24px; fill: none; stroke: #07a35a; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.th-trend b { width: 26px; text-align: right; }
-.th-empty { padding: 40px 0; text-align: center; opacity: .55; }
-@media (prefers-color-scheme: dark) { .th:not([data-scheme="light"]) { background: #111; color: #ddd; } .th:not([data-scheme="light"]) :is(article, input) { background: #252525; } }
-.th[data-scheme="dark"] { background: #111; color: #ddd; }
-.th[data-scheme="dark"] :is(article, input) { background: #252525; }
+.th-meta { display: flex; justify-content: space-between; align-items: center; color: var(--th-sub); font-size: 12px; }
+.th .th-meta button { color: var(--th-link); }
+.th .th-meta button[aria-pressed="true"] { color: #07c160; font-weight: 600; }
+.th blockquote, .th del { display: block; margin-top: 8px; color: var(--th-sub); font-size: 12px; }
+.th blockquote { padding: 6px 9px; border-radius: 5px; background: rgba(128,128,128,.12); }
+.th-empty { padding: 40px 0; text-align: center; color: var(--th-sub); }
+@media (prefers-color-scheme: dark) { .th:not([data-scheme="light"]) { --th-bg: #111; --th-card: #1f1f1f; --th-text: #ddd; --th-sub: #777; --th-link: #7d90a9; } }
+.th[data-scheme="dark"] { --th-bg: #111; --th-card: #1f1f1f; --th-text: #ddd; --th-sub: #777; --th-link: #7d90a9; }

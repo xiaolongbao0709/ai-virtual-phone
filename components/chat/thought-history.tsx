@@ -32,10 +32,11 @@ export function ThoughtHistory({ sessionId, sender, name, scheme, onClose }: { s
     return createPortal(
         <div className="th" data-scheme={scheme} role="dialog" aria-label={`${name}的心声记录`} onClick={e => e.stopPropagation()}>
             <header>
-                <button type="button" onClick={onClose}>返回</button>
+                <button type="button" className="th-back" aria-label="返回" onClick={onClose}>‹</button>
                 <h2>{name}的心声</h2>
                 <button type="button" aria-pressed={onlyStarred} onClick={() => setOnlyStarred(!onlyStarred)}>{onlyStarred ? "看全部" : "看收藏"}</button>
             </header>
+            {[...trends].some(([, v]) => v.length > 1) && <section className="th-trends">
             {[...trends].filter(([, values]) => values.length > 1).map(([label, values]) => (
                 <div className="th-trend" key={label}>
                     <span>{label}</span>
@@ -45,6 +46,7 @@ export function ThoughtHistory({ sessionId, sender, name, scheme, onClose }: { s
                     <b>{Math.round(values[values.length - 1])}</b>
                 </div>
             ))}
+            </section>}
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索心声" aria-label="搜索心声" />
             {shown.length === 0 && <p className="th-empty">{onlyStarred ? "还没有收藏。点一条心声右上角的「收藏」。" : "没有找到心声。"}</p>}
             {shown.map(m => (
