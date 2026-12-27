@@ -1241,10 +1241,10 @@ export function ChatSettingsPanel({
                     <div className="menu-item cs-presets-item">
                         <div className="menu-label-group"><span className="menu-label">聊天室美化</span><span className="menu-desc">仅应用于当前聊天</span></div>
                         <div className="cs-presets">
-                            {([["classic", "经典", "#38acfc", "#e9e9eb"], ["glass", "原生玻璃", "#46B7FA", "#E9E9EA"], ["wechat", "微信", "#95ec69", "#fff"]] as const).map(([id, name, me, them]) => (
+                            {([["classic", "经典", "#38acfc", "#e9e9eb"], ["glass", "原生玻璃", "#46B7FA", "#E9E9EA"], ["wechat", "微信", "#95ec69", "#fff"], ["paper", "简白", "#f1f1f1", "#fff"]] as const).map(([id, name, me, them]) => (
                                 <button key={id} type="button" className="cs-preset" aria-pressed={(prefs.skin || "classic") === id} onClick={() => savePrefs({ skin: id })}>
                                     <span className="cs-preset-them" style={{ background: them, color: "#000", borderRadius: id === "glass" ? 20 : undefined }}>你好</span>
-                                    <span className="cs-preset-me" style={{ background: me, color: "#fff", borderRadius: id === "glass" ? 20 : undefined }}>在呢</span>
+                                    <span className="cs-preset-me" style={{ background: me, color: id === "paper" ? "#333" : "#fff", borderRadius: id === "glass" ? 20 : undefined }}>在呢</span>
                                     <span className="cs-preset-name">{name}</span>
                                 </button>
                             ))}

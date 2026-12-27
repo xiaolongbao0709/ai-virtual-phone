@@ -53,3 +53,75 @@ export function resolveDouyin(cfg: DouyinConfig) {
     clientSecret: cfg.clientSecret || (useEnvKeys ? process.env.DOUYIN_CLIENT_SECRET || "" : ""),
   };
 }
+
+// ---- 登录会话：三个 httpOnly cookie，access_token 过期后用 refresh_token 续 ----
+type Cookies = { get(name: string): { value: string } | undefined };
+type ResCookies = { set(name: string, value: string, options: object): unknown; delete(name: string): unknown };
+type Req = { headers: Headers; url: string; cookies: Cookies };
+export type DouyinTokens = { access_token: string; open_id: string; expires_in?: number; refresh_token?: string; refresh_expires_in?: number };
+
+const DAY = 60 * 60 * 24;
+export const SESSION_COOKIES = ["dy_token", "dy_openid", "dy_refresh"] as const;
+
+export function setSession(req: Req, cookies: ResCookies, t: DouyinTokens, renewing = false) {
+  const opts = cookieOptions(req);
+  const long = t.refresh_expires_in || (t.refresh_token ? 30 * DAY : t.expires_in || 15 * DAY);
+  cookies.set("dy_token", t.access_token, { ...opts, maxAge: t.expires_in || 15 * DAY });
+  if (renewing) return;
+  cookies.set("dy_openid", t.open_id, { ...opts, maxAge: long });
+  if (t.refresh_token) cookies.set("dy_refresh", t.refresh_token, { ...opts, maxAge: long });
+  else cookies.delete("dy_refresh");
+}
+
+/** 调抖音的 token 接口；失败时抛出带原因的错误 */
+async function tokenRequest(url: string, body: Record<string, string>): Promise<DouyinTokens> {
+  const problem = urlProblem(url);
+  if (problem) throw new Error(`换取 token 地址：${problem}`);
+  let data;
+  try {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(body),
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+    });
+    ({ data } = await r.json());
+  } catch {
+    throw new Error("换取 token 地址没有返回有效数据，请检查地址");
+  }
+  if (!data?.access_token) throw new Error(data?.description || "接口没有返回 access_token");
+  return data;
+}
+
+export function exchangeCode(req: Req, code: string) {
+  const dy = resolveDouyin(readConfig(req.cookies.get(CONFIG_COOKIE)?.value));
+  return tokenRequest(dy.token, { client_key: dy.clientKey, client_secret: dy.clientSecret, code, grant_type: "authorization_code" });
+}
+
+/** 取当前登录状态；access_token 过期就自动续，续到的新 token 放在 renewed 里，调用方要写回 cookie */
+export async function getSession(req: Req): Promise<{ token: string; openId: string; renewed?: DouyinTokens } | null> {
+  const token = req.cookies.get("dy_token")?.value;
+  const openId = req.cookies.get("dy_openid")?.value;
+  if (token && openId) return { token, openId };
+  const refresh = req.cookies.get("dy_refresh")?.value;
+  if (!refresh) return null;
+  const dy = resolveDouyin(readConfig(req.cookies.get(CONFIG_COOKIE)?.value));
+  const url = dy.token.replace(/access_token(\/?)$/, "refresh_token$1");
+  if (url === dy.token) return null;
+  try {
+    const data = await tokenRequest(url, { client_key: dy.clientKey, grant_type: "refresh_token", refresh_token: refresh });
+    // 续期不会延长 refresh_token 本身的有效期，所以不重写它
+    return { token: data.access_token, openId: data.open_id || openId || "", renewed: data };
+  } catch {
+    return null;
+  }
+}
+
+/** 授权后回到浏览器看到的结果页（直接打开接口时不再显示一串 JSON） */
+export function resultPage(title: string, detail: string, status = 200) {
+  const esc = (s: string) => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+  return new Response(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
+<style>:root{color-scheme:light dark}body{font:15px/1.7 system-ui,sans-serif;max-width:22em;margin:0 auto;padding:20vh 24px;text-align:center;overflow-wrap:anywhere}a{display:inline-block;margin-top:16px;padding:8px 28px;border:1px solid;border-radius:99px;color:inherit;text-decoration:none}</style>
+<h3>${esc(title)}</h3><p>${esc(detail)}</p><a href="/">返回应用</a></html>`, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+}

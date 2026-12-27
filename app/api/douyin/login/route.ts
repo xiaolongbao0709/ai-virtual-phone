@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { CONFIG_COOKIE, cookieOptions, readConfig, resolveDouyin, urlProblem } from "../../../../lib/douyin";
+import { CONFIG_COOKIE, cookieOptions, readConfig, resolveDouyin, resultPage, urlProblem } from "../../../../lib/douyin";
 
+/** 默认跳去抖音授权页；?format=json 只返回链接，给“复制授权链接”用 */
 export async function GET(req: NextRequest) {
+  const json = req.nextUrl.searchParams.get("format") === "json";
+  const fail = (error: string) => json ? NextResponse.json({ error }, { status: 400 }) : resultPage("无法登录抖音", error, 400);
   const dy = resolveDouyin(readConfig(req.cookies.get(CONFIG_COOKIE)?.value));
-  if (!dy.clientKey || !dy.clientSecret)
-    return NextResponse.json({ error: "缺少 Client Key 或 Client Secret，请在“抖音评论 → 接入设置”里填写" }, { status: 400 });
+  if (!dy.clientKey || !dy.clientSecret) return fail("缺少 Client Key 或 Client Secret，请先在抖音接入设置里填写");
   const problem = urlProblem(dy.authorize);
-  if (problem) return NextResponse.json({ error: `授权地址：${problem}` }, { status: 400 });
+  if (problem) return fail(`授权地址：${problem}`);
   const state = crypto.randomUUID();
   const url = new URL(dy.authorize);
   url.search = new URLSearchParams({
@@ -16,7 +18,7 @@ export async function GET(req: NextRequest) {
     redirect_uri: dy.redirectUri || new URL("/api/douyin/callback", req.url).href,
     state,
   }).toString();
-  const res = NextResponse.redirect(url);
+  const res = json ? NextResponse.json({ url: url.href }) : NextResponse.redirect(url);
   res.cookies.set("dy_state", state, { ...cookieOptions(req), maxAge: 600 });
   return res;
 }

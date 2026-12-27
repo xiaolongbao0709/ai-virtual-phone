@@ -78,7 +78,7 @@ import { useKeyboardDismissAutoSend } from "@/components/chat/use-keyboard-dismi
 import { cancelBailoutKey } from "@/lib/push-bailout-client";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
 import type { UserIdentity } from "@/components/settings/user-identity";
-import { UserX, Ellipsis, Volume2, MessageCircle, Plus, Smile, Sticker, MapPin, Video, AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X, Sun, Moon, Star } from "lucide-react";
+import { UserX, Ellipsis, Volume2, MessageCircle, Plus, Smile, Sticker, MapPin, Video, AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X, Sun, Moon, Star, ChevronDown, SlidersHorizontal, AudioLines } from "lucide-react";
 import { setDebugChatState } from "@/lib/debug-store";
 import { BLOCK_TAG, getBlockState, setBlock } from "@/lib/chat-block";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
@@ -119,6 +119,7 @@ import { ChatPluginSlot } from "@/components/chat/chat-plugin-slot";
 import "./chat-classic.css";
 import "./chat-glass.css";
 import "./chat-wechat.css";
+import "./chat-paper.css";
 import { ThoughtHistory } from "./thought-history";
 import { loadDrafts } from "@/lib/live-draft";
 import { CHAT_PREFS_EVENT, getChatPrefs, setChatPrefs } from "@/lib/chat-prefs";
@@ -666,6 +667,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     onClearQuote: () => void;
     onToggleOfflineMode: () => void;
     wechat: boolean;
+    paperName?: string;
     onToggleWechat: () => void;
     onSendVoice: (text: string, audioDataUrl: string, seconds: number) => boolean;
     onVoiceToast: (message: string) => void;
@@ -702,6 +704,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     onClearQuote,
     onToggleOfflineMode,
     wechat,
+    paperName,
     onToggleWechat,
     onSendVoice,
     onVoiceToast,
@@ -881,6 +884,9 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                     onClose={() => setSuggestClosed(true)}
                 />
             )}
+            {paperName !== undefined && (
+                <button type="button" className="paper-from" onClick={onTogglePlusMenu} aria-label="功能面板" aria-expanded={showPlusMenu}>FROM / {paperName}</button>
+            )}
             <div className="chat-classic-row">
                 {wechat && <button type="button" className="wx-icon wx-voice" aria-label="语音条" disabled={inputLocked} onClick={() => onOpenRichModal("voice_msg")}><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="15" cy="15" r="13" /><circle cx="10.5" cy="15" r="1.6" fill="currentColor" stroke="none" /><path d="M14 11.5a5 5 0 0 1 0 7M17.5 8.5a9.5 9.5 0 0 1 0 13" /></svg></button>}
                 {wechat && <button type="button" className="wx-icon wx-smile" aria-label="表情" disabled={inputLocked} onClick={onToggleEmojiPanel}><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="15" cy="15" r="13" /><path d="M11 11.5h.01M19 11.5h.01" strokeWidth="3.2" /><path d="M8.5 17h13a6.5 6 0 0 1-13 0z" strokeLinejoin="round" /></svg></button>}
@@ -930,12 +936,15 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 disabled={inputLocked}
                 placeholder={inputLocked
                     ? (isSpectator ? "围观中，你不在这个群里" : `禁言中，剩余${Math.ceil(muteRemainingMs / 60000)}分钟`)
-                    : (theaterMode ? "写下番外指令..." : wechat ? "可按住 转文字" : "iMessage 信息")}
+                    : (theaterMode ? "写下番外指令..." : wechat ? "可按住 转文字" : paperName !== undefined ? "TYPING" : "iMessage 信息")}
                 {...holdVoice.inputProps}
             />
             {holdVoice.overlay}
 
             <div className="chat-input-actions">
+                {paperName !== undefined && !isGenerating && !inputText.trim() && (
+                    <button type="button" className="ui-bare-btn paper-voice" aria-label="语音条" disabled={inputLocked} onClick={() => onOpenRichModal("voice_msg")}><AudioLines size={20} strokeWidth={1.6} /></button>
+                )}
                 <button
                     onClick={handleSubmit}
                     disabled={!isGenerating && (inputLocked || !inputText.trim())}
@@ -5627,7 +5636,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     } : undefined;
 
     return (
-        <div ref={wrapperRef} data-scheme={chatScheme} className={`session-${session.id} chat-room-wrapper chat-classic ${chatSkin === "glass" ? "chat-glass" : chatSkin === "wechat" ? "chat-wechat" : ""} ${session.isGroup ? "chat-classic-group" : ""} page-shell inset-0 flex flex-col z-20`} style={chatRoomBackgroundStyle} onTouchStart={handleSwipeStart} onTouchMove={handleSwipeMove} onTouchEnd={() => handleSwipeEnd(projectedMessages.find(m => m.id === swipeRef.current?.id))} onTouchCancel={() => handleSwipeEnd(undefined)} {...(bubbleCSS ? { "data-bubble-custom": "" } : {})} {...(bgLoading ? { "data-loading": "" } : {})} {...(bgImageResolved ? { "data-has-bg-image": "" } : {})} {...(showSettings ? { "data-settings-open": "" } : {})}>
+        <div ref={wrapperRef} data-scheme={chatScheme} className={`session-${session.id} chat-room-wrapper chat-classic ${chatSkin === "glass" ? "chat-glass" : chatSkin === "wechat" ? "chat-wechat" : chatSkin === "paper" ? "chat-paper" : ""} ${session.isGroup ? "chat-classic-group" : ""} page-shell inset-0 flex flex-col z-20`} style={chatRoomBackgroundStyle} onTouchStart={handleSwipeStart} onTouchMove={handleSwipeMove} onTouchEnd={() => handleSwipeEnd(projectedMessages.find(m => m.id === swipeRef.current?.id))} onTouchCancel={() => handleSwipeEnd(undefined)} {...(bubbleCSS ? { "data-bubble-custom": "" } : {})} {...(bgLoading ? { "data-loading": "" } : {})} {...(bgImageResolved ? { "data-has-bg-image": "" } : {})} {...(showSettings ? { "data-settings-open": "" } : {})}>
             {/* 气泡预设与颜色；放在自定义 CSS 之前，让自定义 CSS 仍可覆盖 */}
             {bubbleCSS && <style dangerouslySetInnerHTML={{ __html: bubbleCSS }} />}
             {/* 美化室导入的点九气泡 */}
@@ -5672,6 +5681,33 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         )}
                     </span>
                 </div>
+                {chatSkin === "paper" && (() => {
+                    const peer = session.isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || "对方");
+                    const faces = (session.isGroup ? groupCharacters.map(c => c.avatar) : [character?.avatar, userIdentity?.avatarUrl, character?.avatar]).slice(0, 3);
+                    const lastReply = [...messages].reverse().find(m => m.role === "assistant" && m.content && !m.isRetracted);
+                    return (
+                        <div className="paper-head">
+                            <div className="paper-top">
+                                <button type="button" className="paper-avatar" aria-label="返回" onClick={onBack}>
+                                    {!session.isGroup && character?.avatar ? <img src={character.avatar} alt="" /> : <ChatFallbackAvatar />}
+                                    <span className="paper-badge"><User size={11} fill="currentColor" /></span>
+                                </button>
+                                <span className="paper-online">ONLINE</span>
+                                <button type="button" className="paper-name" onClick={() => setShowSettings(true)}>{peer}<ChevronDown size={18} strokeWidth={1.4} /></button>
+                            </div>
+                            <div className="paper-title">
+                                <span lang="ja">{peer}のメッセージ</span>
+                                <button type="button" aria-label="聊天设置" onClick={() => setShowSettings(true)}><SlidersHorizontal size={17} strokeWidth={1.4} /></button>
+                            </div>
+                            <div className="paper-follow">
+                                <span className="paper-faces">{faces.map((src, i) => <span key={i}>{src && <img src={src} alt="" />}</span>)}</span>
+                                <span className="paper-follow-label">followers</span>
+                                <button type="button" disabled={isGenerating} onClick={() => { void triggerAIResponse(); }} lang="ja">入力中</button>
+                                <button type="button" disabled={!lastReply} onClick={() => { if (lastReply) void translateBubble(lastReply); }} lang="ja">翻訳</button>
+                            </div>
+                        </div>
+                    );
+                })()}
                 {!session.isGroup && <ChatPlacesBar sessionId={session.id} />}
                 {chatSkin === "wechat" && !session.isGroup && getBlockState(session.id).byCharacter && (
                     <button type="button" className="wx-banner" onClick={() => setShowSettings(true)}>
@@ -6330,6 +6366,12 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                             </div>}
                                             <MessageDecor message={target} />
                                         </div>
+                                        {chatSkin === "paper" && msg.role === "assistant" && !hasNextInGroup && (
+                                            <div className="paper-meta">
+                                                <span lang="ja">取り出した{new Date(msg.createdAt).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit" })}</span>
+                                                <button type="button" aria-label="引用回复" onClick={e => { e.stopPropagation(); setQuotingMessage(target); }}>SEND</button>
+                                            </div>
+                                        )}
                                         </div>}
                                         {msg.role !== "user" && !isSilentThought && !isEmptyBubble && hasFoldedPanel && (
                                             <button
@@ -6572,6 +6614,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 customPlusActions={customPlusActions}
                 onClearQuote={() => setQuotingMessage(null)}
                 wechat={chatSkin === "wechat"}
+                paperName={chatSkin === "paper" ? (session.isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || "对方")) : undefined}
                 onToggleWechat={() => { setChatPrefs(session.id, { skin: chatSkin === "wechat" ? "classic" : "wechat" }); setShowPlusMenu(false); }}
                 onToggleOfflineMode={toggleOfflineMode}
                 onClosePanels={() => { setShowEmojiPanel(false); setShowStickerPanel(false); setShowPlusMenu(false); }}

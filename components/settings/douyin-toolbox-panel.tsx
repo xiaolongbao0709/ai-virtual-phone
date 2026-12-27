@@ -1,10 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Input, Textarea, Toggle } from "@/components/ui/form";
 import { loadDouyinDrafts, saveDouyinDrafts, sendDouyinDraft, type DouyinDraft } from "@/lib/douyin-tool";
 
-const FIELDS = [
+const BASIC = [
     ["clientKey", "Client Key"],
     ["clientSecret", "Client Secret"],
+] as const;
+const ADVANCED = [
     ["redirectUri", "回调地址"],
     ["scope", "权限 scope"],
     ["authorize", "授权地址"],
@@ -12,16 +15,19 @@ const FIELDS = [
     ["videos", "作品列表地址"],
     ["list", "评论列表地址"],
     ["reply", "回复评论地址"],
-    ["accessToken", "access_token（可选，填了就不用网页登录）"],
+    ["accessToken", "access_token（填了就不用扫码）"],
     ["openId", "open_id（和 access_token 一起填）"],
 ] as const;
 
-/** 接入设置：地址和密钥自己填，留空用默认值 */
+/** 抖音登录：填密钥 → 扫码授权；跳到别的浏览器时可粘贴回调地址完成 */
 function DouyinAccess() {
     const [form, setForm] = useState<Record<string, string>>({});
     const [defaults, setDefaults] = useState<Record<string, string>>({});
     const [state, setState] = useState({ hasSecret: false, loggedIn: false });
+    const [pasted, setPasted] = useState("");
+    const [link, setLink] = useState("");
     const [note, setNote] = useState("");
+    const [busy, setBusy] = useState(false);
 
     async function load() {
         try {
@@ -31,42 +37,91 @@ function DouyinAccess() {
             setState({ hasSecret: data.hasSecret, loggedIn: data.loggedIn });
         } catch { setNote("读取设置失败，当前部署可能没有服务端接口"); }
     }
-    useEffect(() => { void load(); }, []);
+    // 从授权页切回来时刷新登录状态
+    useEffect(() => {
+        void load();
+        const back = () => { if (!document.hidden) void fetch("/api/douyin/config", { cache: "no-store" }).then(r => r.json()).then(d => setState({ hasSecret: d.hasSecret, loggedIn: d.loggedIn })).catch(() => {}); };
+        document.addEventListener("visibilitychange", back);
+        return () => document.removeEventListener("visibilitychange", back);
+    }, []);
 
-    async function save() {
-        setNote("保存中…");
-        try {
-            const r = await fetch("/api/douyin/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(form) });
-            const data = await r.json();
-            if (!r.ok) return setNote(data.error || "保存失败");
-            await load();
-            setNote("已保存");
-        } catch { setNote("保存失败，请检查网络"); }
+    async function call(url: string, init?: RequestInit) {
+        const r = await fetch(url, init);
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error || "请求失败");
+        return data;
     }
+    const post = (url: string, body: object) => call(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    async function run(task: () => Promise<void>) {
+        setBusy(true); setNote("");
+        try { await task(); } catch (err) { setNote(err instanceof Error ? err.message : "请检查网络"); }
+        setBusy(false);
+    }
+    const save = () => post("/api/douyin/config", form);
+
+    const field = ([key, label]: readonly [string, string]) => (
+        <label key={key} className="menu-desc flex flex-col gap-1">
+            {label}
+            <Input
+                type={key === "clientSecret" || key === "accessToken" ? "password" : "text"}
+                autoComplete="off" autoCapitalize="off" spellCheck={false}
+                value={form[key] || ""}
+                placeholder={key === "clientSecret" && state.hasSecret ? "已保存，留空不改" : defaults[key] || ""}
+                onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
+            />
+        </label>
+    );
 
     return (
         <>
-            <details>
-                <summary className="menu-label">接入设置（留空用默认值）</summary>
-                <div className="flex flex-col gap-2 pt-2">
-                    {FIELDS.map(([key, label]) => (
-                        <label key={key} className="menu-desc flex flex-col gap-1">
-                            {label}
-                            <input
-                                className="ui-input"
-                                type={key === "clientSecret" || key === "accessToken" ? "password" : "text"}
-                                autoComplete="off" autoCapitalize="off" spellCheck={false}
-                                value={form[key] || ""}
-                                placeholder={key === "clientSecret" && state.hasSecret ? "已保存，留空不改" : defaults[key] || ""}
-                                onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
-                            />
-                        </label>
-                    ))}
-                    <button type="button" className="ui-btn" onClick={save}>保存设置</button>
+            <div className="ui-group-card">
+                <div className="flex items-center justify-between gap-3">
+                    <span className="menu-label">抖音账号</span>
+                    <span className="ui-badge">{state.loggedIn ? "已登录" : "未登录"}</span>
                 </div>
+                {BASIC.map(field)}
+                <button type="button" className="ui-btn ui-btn-primary" disabled={busy}
+                    onClick={() => run(async () => { await save(); location.href = "/api/douyin/login"; })}>
+                    {state.loggedIn ? "重新扫码登录" : "扫码登录"}
+                </button>
+                <span className="menu-desc">抖音网页授权只支持扫码，授权页最好开在另一台设备上。</span>
+                {state.loggedIn && (
+                    <button type="button" className="ui-link-btn self-center" data-variant="muted" disabled={busy}
+                        onClick={() => run(async () => { await call("/api/douyin/config", { method: "DELETE" }); await load(); setNote("已退出登录"); })}>
+                        退出登录
+                    </button>
+                )}
+            </div>
+
+            <details className="ui-group-card">
+                <summary className="menu-label cursor-pointer">在别的设备或浏览器授权</summary>
+                <span className="menu-desc">复制授权链接，在那边打开并扫码。跳回来的页面提示没完成时，把它的完整地址粘到这里。10 分钟内有效。</span>
+                <button type="button" className="ui-btn ui-btn-outline" disabled={busy}
+                    onClick={() => run(async () => {
+                        await save();
+                        const { url } = await call("/api/douyin/login?format=json", { cache: "no-store" });
+                        setLink(url);
+                        await navigator.clipboard?.writeText(url).then(() => setNote("授权链接已复制"), () => {});
+                    })}>
+                    复制授权链接
+                </button>
+                {link && <Input readOnly value={link} aria-label="授权链接" onFocus={e => e.target.select()} />}
+                <Input value={pasted} placeholder="粘贴回调地址" autoCapitalize="off" spellCheck={false} onChange={e => setPasted(e.target.value)} />
+                <button type="button" className="ui-btn ui-btn-primary" disabled={busy || !pasted.trim()}
+                    onClick={() => run(async () => { await post("/api/douyin/callback", { url: pasted }); setPasted(""); setLink(""); await load(); setNote("登录成功"); })}>
+                    完成登录
+                </button>
             </details>
-            {note && <span className="menu-desc">{note}</span>}
-            <a className="menu-label" href="/api/douyin/login">{state.loggedIn ? "重新登录抖音账号" : "登录抖音账号"}</a>
+
+            <details className="ui-group-card">
+                <summary className="menu-label cursor-pointer">高级设置（留空用默认值）</summary>
+                {ADVANCED.map(field)}
+                <button type="button" className="ui-btn ui-btn-outline" disabled={busy}
+                    onClick={() => run(async () => { await save(); await load(); setNote("已保存"); })}>
+                    保存设置
+                </button>
+            </details>
+            {note && <span className="menu-desc" role="status">{note}</span>}
         </>
     );
 }
@@ -91,14 +146,17 @@ export function DouyinToolboxPanel({ enabled, onToggle }: { enabled: boolean; on
 
     return (
         <div className="flex flex-col gap-3">
-            <label className="menu-desc"><input type="checkbox" checked={enabled} onChange={e => onToggle(e.target.checked)} /> 允许角色使用</label>
+            <div className="flex items-center justify-between gap-3">
+                <span className="menu-label">允许角色使用</span>
+                <Toggle className="flex-none" checked={enabled} onChange={onToggle} />
+            </div>
             <DouyinAccess />
             {drafts.length === 0 && <span className="menu-desc">暂无待确认的回复</span>}
             {drafts.map(d => (
                 <div key={d.id} className="ui-group-card">
-                    <textarea value={d.content} onChange={e => update(drafts.map(x => x.id === d.id ? { ...x, content: e.target.value } : x))} />
-                    <button type="button" disabled={!!busy || !d.content.trim()} onClick={() => send(d)}>{busy === d.id ? "发送中…" : "确认发送"}</button>
-                    <button type="button" disabled={!!busy} onClick={() => update(drafts.filter(x => x.id !== d.id))}>删除</button>
+                    <Textarea value={d.content} onChange={e => update(drafts.map(x => x.id === d.id ? { ...x, content: e.target.value } : x))} />
+                    <button type="button" className="ui-btn ui-btn-primary" disabled={!!busy || !d.content.trim()} onClick={() => send(d)}>{busy === d.id ? "发送中…" : "确认发送"}</button>
+                    <button type="button" className="ui-link-btn self-center" data-variant="muted" disabled={!!busy} onClick={() => update(drafts.filter(x => x.id !== d.id))}>删除</button>
                 </div>
             ))}
             {message && <span className="menu-desc">{message}</span>}

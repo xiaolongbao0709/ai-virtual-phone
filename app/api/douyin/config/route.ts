@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { CONFIG_COOKIE, CONFIG_KEYS, DY, URL_KEYS, cookieOptions, readConfig, urlProblem, type DouyinConfig } from "../../../../lib/douyin";
+import { CONFIG_COOKIE, CONFIG_KEYS, DY, SESSION_COOKIES, URL_KEYS, cookieOptions, readConfig, setSession, urlProblem, type DouyinConfig } from "../../../../lib/douyin";
 
 const YEAR = 60 * 60 * 24 * 365;
 
@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     config,
     hasSecret: Boolean(clientSecret),
-    loggedIn: Boolean(req.cookies.get("dy_token") && req.cookies.get("dy_openid")),
+    loggedIn: Boolean(req.cookies.get("dy_openid") && (req.cookies.get("dy_token") || req.cookies.get("dy_refresh"))),
     defaults: DY,
   });
 }
@@ -41,8 +41,16 @@ export async function POST(req: NextRequest) {
   const openId = typeof body.openId === "string" ? body.openId.trim() : "";
   if (token || openId) {
     if (!token || !openId) return NextResponse.json({ error: "access_token 和 open_id 要一起填" }, { status: 400 });
-    res.cookies.set("dy_token", token, opts);
-    res.cookies.set("dy_openid", openId, opts);
+    setSession(req, res.cookies, { access_token: token, open_id: openId });
   }
+  return res;
+}
+
+/** 退出登录（保留接入设置） */
+export async function DELETE(req: NextRequest) {
+  if (req.headers.get("sec-fetch-site") === "cross-site")
+    return NextResponse.json({ error: "来源不合法" }, { status: 403 });
+  const res = NextResponse.json({ ok: true });
+  SESSION_COOKIES.forEach(name => res.cookies.delete(name));
   return res;
 }

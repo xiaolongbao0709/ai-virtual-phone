@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { CONFIG_COOKIE, readConfig, resolveDouyin, urlProblem } from "../../../../lib/douyin";
+import { CONFIG_COOKIE, getSession, readConfig, resolveDouyin, setSession, urlProblem } from "../../../../lib/douyin";
 
 async function call(req: NextRequest, base: string, query: Record<string, string>, body?: object) {
-  const token = req.cookies.get("dy_token")?.value;
-  const openId = req.cookies.get("dy_openid")?.value;
-  if (!token || !openId) return NextResponse.json({ error: "请先登录抖音" }, { status: 401 });
+  const session = await getSession(req);
+  if (!session) return NextResponse.json({ error: "请先登录抖音" }, { status: 401 });
+  const { token, openId, renewed } = session;
   const problem = urlProblem(base);
   if (problem) return NextResponse.json({ error: `接口地址：${problem}` }, { status: 400 });
   const url = new URL(base);
@@ -17,7 +17,10 @@ async function call(req: NextRequest, base: string, query: Record<string, string
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
     });
-    return NextResponse.json(await r.json(), { status: r.status });
+    const res = NextResponse.json(await r.json(), { status: r.status });
+    // 续期拿到的新 access_token 写回去
+    if (renewed) setSession(req, res.cookies, renewed, true);
+    return res;
   } catch {
     return NextResponse.json({ error: "接口地址没有返回有效数据，请检查地址" }, { status: 502 });
   }

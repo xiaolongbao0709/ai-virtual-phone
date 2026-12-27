@@ -190,6 +190,8 @@ export function ToolboxSettings() {
             return next;
         });
     }
+    const [presetsOpen, setPresetsOpen] = useState(false);
+    const [openHint, setOpenHint] = useState<string | null>(null);
     function persistMcp(servers: McpServerConfig[]) { setMcpServers(servers); saveMcpServers(servers); }
     function persistInternal(items: InternalCapabilityConfig[]) { setInternalCapabilities(items); saveInternalCapabilities(items); }
 
@@ -1246,23 +1248,47 @@ export function ToolboxSettings() {
                 </div>
             )}
 
-            <details className="ui-group-card mt-2">
-                <summary className="menu-label cursor-pointer">内置 MCP（{MCP_PRESETS.length}）</summary>
-                {MCP_PRESETS.map(p => {
-                    const added = mcpServers.some(s => s.name === p.name);
-                    return (
-                        <div key={p.name} className="flex items-center justify-between gap-3 py-2">
-                            <div className="min-w-0 flex flex-col gap-1">
-                                <span className="menu-label">{p.name}</span>
-                                <span className="menu-desc !mt-0">{p.description}。{p.hint}</span>
+            {/* 内置清单：和上面的服务器、套件用同一套卡片 */}
+            <div className="flex flex-col gap-1.5">
+                <div className="ui-group-card !flex-row !items-center">
+                    <button type="button" onClick={() => setPresetsOpen(v => !v)} aria-expanded={presetsOpen}
+                        className="flex-1 min-w-0 bg-none border-none cursor-pointer py-2 px-0 text-left flex items-center gap-2 overflow-hidden">
+                        <span className="shrink-0 text-gray-500">
+                            {presetsOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                        </span>
+                        <div className="flex-1 flex flex-col gap-1 min-w-0">
+                            <div className="flex items-center gap-[6px] min-w-0">
+                                <span className="menu-label truncate min-w-0">内置 MCP</span>
+                                <span className="ui-badge shrink-0">{MCP_PRESETS.length} 个</span>
                             </div>
-                            <button type="button" className="ui-link-btn shrink-0" disabled={added} onClick={() => addMcpPreset(p)}>
-                                {added ? "已添加" : "添加"}
-                            </button>
+                            <span className="menu-desc !mt-0 truncate">点添加后确认配置即可保存</span>
                         </div>
-                    );
-                })}
-            </details>
+                    </button>
+                </div>
+                {presetsOpen && (
+                    <div className="ml-3 flex flex-col gap-1.5 border-l border-[var(--c-border)] pl-3">
+                        {MCP_PRESETS.map(p => {
+                            const added = mcpServers.some(s => s.name === p.name);
+                            const showHint = openHint === p.name;
+                            return (
+                                <div key={p.name} className="ui-group-card !flex-row !items-center py-2">
+                                    <button type="button" onClick={() => setOpenHint(showHint ? null : p.name)} aria-expanded={showHint}
+                                        className="flex-1 min-w-0 bg-none border-none cursor-pointer py-1 px-0 text-left flex items-center gap-2 overflow-hidden">
+                                        <div className="flex-1 flex flex-col gap-1 min-w-0">
+                                            <span className="menu-label truncate min-w-0">{p.name}</span>
+                                            <span className="menu-desc !mt-0 truncate">{p.description}</span>
+                                            {showHint && <span className="menu-desc !mt-0 break-all">{p.hint}</span>}
+                                        </div>
+                                    </button>
+                                    <button type="button" className="ui-link-btn shrink-0" {...(added ? { "data-variant": "muted" } : {})} disabled={added} onClick={() => addMcpPreset(p)}>
+                                        {added ? "已添加" : "添加"}
+                                    </button>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
 
             {/* ── REST package edit modal ── */}
             {editRestPackage && (() => {
@@ -1598,6 +1624,7 @@ export function ToolboxSettings() {
                             <div className="flex flex-col gap-1">
                                 <label className="menu-desc ml-1">服务器 URL</label>
                                 <Input value={editMcp.url} placeholder="https://mcp-server.example.com" onChange={e => setM({ url: e.target.value })} />
+                                {MCP_PRESETS.find(p => p.name === editMcp.name) && <span className="menu-desc ml-1 break-all">{MCP_PRESETS.find(p => p.name === editMcp.name)?.hint}</span>}
                             </div>
                             <div className="flex items-center justify-between gap-3">
                                 <span className="menu-desc">直连模式（浏览器直接请求，本机/内网 MCP 必开；需服务器允许 CORS，仅支持 Streamable HTTP）</span>

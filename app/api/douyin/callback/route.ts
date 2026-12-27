@@ -1,39 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
-import { CONFIG_COOKIE, cookieOptions, readConfig, resolveDouyin, urlProblem } from "../../../../lib/douyin";
+import { exchangeCode, resultPage, setSession } from "../../../../lib/douyin";
 
-const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
+async function finish(req: NextRequest, q: URLSearchParams) {
+  const code = q.get("code");
+  const state = q.get("state");
+  if (!code || !state) throw new Error("地址里没有授权码，请重新登录");
+  if (state !== req.cookies.get("dy_state")?.value)
+    throw new Error("校验没通过。如果是在别的浏览器里授权的，请复制本页完整地址，回到应用里粘贴完成登录；超过 10 分钟请重新开始");
+  return exchangeCode(req, code);
+}
 
 export async function GET(req: NextRequest) {
-  const q = req.nextUrl.searchParams;
-  const state = q.get("state");
-  if (!q.get("code") || !state || state !== req.cookies.get("dy_state")?.value)
-    return fail("授权校验失败。请确认回调地址和你打开本应用的域名一致，再重新登录", 400);
-  const dy = resolveDouyin(readConfig(req.cookies.get(CONFIG_COOKIE)?.value));
-  const problem = urlProblem(dy.token);
-  if (problem) return fail(`换取 token 地址：${problem}`, 400);
-  let data;
   try {
-    const r = await fetch(dy.token, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_key: dy.clientKey,
-        client_secret: dy.clientSecret,
-        code: q.get("code")!,
-        grant_type: "authorization_code",
-      }),
-      redirect: "error",
-      signal: AbortSignal.timeout(15_000),
-    });
-    ({ data } = await r.json());
-  } catch {
-    return fail("换取 token 地址没有返回有效数据，请检查地址", 502);
+    const tokens = await finish(req, req.nextUrl.searchParams);
+    const page = resultPage("抖音登录成功", "可以回到应用了");
+    const res = new NextResponse(page.body, page);
+    setSession(req, res.cookies, tokens);
+    res.cookies.delete("dy_state");
+    return res;
+  } catch (err) {
+    return resultPage("抖音登录没有完成", err instanceof Error ? err.message : "请重新登录", 400);
   }
-  if (!data?.access_token) return fail(`登录失败：${data?.description || "接口没有返回 access_token"}`, 502);
-  const res = NextResponse.redirect(new URL("/", req.url));
-  const opts = { ...cookieOptions(req), maxAge: data.expires_in };
-  res.cookies.set("dy_token", data.access_token, opts);
-  res.cookies.set("dy_openid", data.open_id, opts);
-  res.cookies.delete("dy_state");
-  return res;
+}
+
+/** 粘贴回调地址完成登录 */
+export async function POST(req: NextRequest) {
+  if (req.headers.get("sec-fetch-site") === "cross-site")
+    return NextResponse.json({ error: "来源不合法" }, { status: 403 });
+  try {
+    const { url } = await req.json();
+    const tokens = await finish(req, new URL(String(url).trim()).searchParams);
+    const res = NextResponse.json({ ok: true });
+    setSession(req, res.cookies, tokens);
+    res.cookies.delete("dy_state");
+    return res;
+  } catch (err) {
+    const message = err instanceof TypeError || err instanceof SyntaxError ? "请粘贴完整的回调地址" : err instanceof Error ? err.message : "登录失败";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
 }
