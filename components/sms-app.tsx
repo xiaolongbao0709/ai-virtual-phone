@@ -3,7 +3,7 @@
 import { RetryNoteDialog } from "@/components/chat/retry-note-dialog";
 import { buildRetryNote } from "@/lib/retry-note";
 import { useEffect, useRef, useState } from "react";
-import { Plus, Image as ImageIcon, Wallpaper, Camera, Check, ChevronLeft, ArrowUp, ListFilter, MessageCircle, Smile, VenetianMask, Ban, Sticker as StickerIcon, Brain, Search, SquarePen, Users, X } from "lucide-react";
+import { Plus, Image as ImageIcon, Wallpaper, Camera, Check, ChevronLeft, ArrowUp, ListFilter, MessageCircle, Smile, VenetianMask, Ban, Phone, Video, Sticker as StickerIcon, Brain, Search, SquarePen, Users, X } from "lucide-react";
 import { hydrateKvDb, kvGet, kvSet } from "@/lib/kv-db";
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
@@ -23,7 +23,7 @@ import { maybeRunCoreMemoryPipeline } from "@/lib/core-memory-builder";
 import { generateEmbedding, resolveEmbeddingModel } from "@/lib/memory-embedding";
 import { ForwardSheet } from "@/components/chat/chat-record";
 import { formatCoreMemories, formatLongTermMemories } from "@/lib/memory-injector";
-import { loadChatSessions, loadChatMessages, loadChatAppSettings, pushChatMessage } from "@/lib/chat-storage";
+import { createOrGetSession, loadChatSessions, loadChatMessages, loadChatAppSettings, pushChatMessage } from "@/lib/chat-storage";
 import { shouldSendChatInputOnEnter } from "@/lib/chat-input-keyboard";
 import { DEFAULT_SMS_SETTINGS, SMS_NOTICE_EVENT, SMS_STORE_KEY, SMS_UPDATED_EVENT, smsUnreadTotal, type SmsNoticeDetail, type SmsSettings } from "@/lib/sms-context";
 import { SmsSettingsPage } from "@/components/sms-settings";
@@ -36,6 +36,7 @@ import { relationPrompt } from "@/lib/relationship";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import { IosMessageMenu, MessageDecor } from "@/components/chat/ios-message-menu";
 import "@/components/chat/chat-classic.css";
+import { startSmsCall } from "@/components/sms-call-host";
 import { useWechatHoldVoice } from "@/components/chat/wechat-hold-voice";
 
 type Sticker = { name: string; url: string };
@@ -131,7 +132,7 @@ async function summarize(c: Character, user: string, config: Parameters<typeof s
     const thread = read()[key];
     if (masked(thread)) return ""; // 还没掉马的小号不写记忆
     const settings = settingsOf(read()[c.id]);
-    const fresh = (thread?.messages.filter(m => !m.retracted && !m.anon && m.at > (thread.summarizedAt ?? 0)) ?? []).slice(-200);
+    const fresh = (thread?.messages.filter(m => !m.retracted && !m.anon && m.at > (thread.summarizedAt ?? 0)) ?? []).slice(-Math.max(200, settings.every)); // 间隔设得比 200 大时也要能攒够
     if (summarizing.has(key)) return "正在总结中";
     if (!fresh.length) return "没有新的短信需要总结";
     if (!force && (!settings.autoSummarize || fresh.length < settings.every)) return "";
@@ -415,6 +416,9 @@ export function BlockedSmsScheduler() {
     return null;
 }
 
+// 对方的号码：TA 的小号用小号号码，其余是角色本人的手机号
+const numberOf = (c: Character, t?: Thread) => (t?.alt?.by === "char" ? t.alt.number : c.wechatID ?? "").replace(/^(\d{3})(\d{4})(\d{4})$/, "$1 $2 $3");
+
 const clock = (at: number) => new Date(at).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
 const day = (at: number) => new Date(at).toDateString() === new Date().toDateString() ? "今天" : new Date(at).toLocaleDateString("zh-CN", { month: "long", day: "numeric" });
 
@@ -640,6 +644,20 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
         reply(active);
     };
 
+    const dial = (type: "voice" | "video") => {
+        if (!active) return;
+        const t = read()[key];
+        if (t?.anon) { window.alert("匿名中打电话会暴露身份，请先公开身份或结束匿名"); return; }
+        if (t?.blocked) { window.alert(t.blocked === "me" ? "你已拉黑这个号码，解除后才能拨打" : "无法接通：对方拉黑了这个号码"); return; }
+        const session = createOrGetSession(active.id);
+        if (getBlockState(session.id).blocked) { window.alert("无法接通：聊天软件里处于拉黑状态，暂时不能通话"); return; }
+        // 陌生小号一打通就知道是谁了
+        if (masked(t)) patch(key, x => ({ ...x, alt: { ...x.alt!, revealed: true } }));
+        setPanel(null);
+        input.current?.blur();
+        startSmsCall({ type, session, character: active });
+    };
+
     const enterToSend = ready && loadChatAppSettings().enterToSendEnabled === true;
     const q = (query ?? "").trim().toLowerCase();
     const characters = ready ? loadCharacters() : [];
@@ -669,8 +687,9 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                     <span className="page-title">
                                         <span className="chat-classic-avatar">{masked(thread) ? <span className="sms-avatar" style={{ width: 56, height: 56, fontSize: 24 }}>?</span> : active.avatar ? <img src={active.avatar} alt="" /> : <Avatar c={active} size={56} />}</span>
                                         <span className="chat-classic-name">{typing ? <>对方正在输入<span className="chat-typing-dots"><i /><i /><i /></span></> : title(active, thread)}</span>
+                                        {!masked(thread) && <small className="sms-number">{numberOf(active, thread)}</small>}
                                     </span>
-                                    <span className="page-header-right"><button className="page-back-btn" type="button" aria-label="短信设置" onClick={() => setShowSettings(true)}><Brain size={21} strokeWidth={1.5} /></button></span>
+                                    <span className="page-header-right"><button className="page-back-btn" type="button" aria-label="拨打电话" onClick={() => dial("voice")}><Phone size={20} strokeWidth={1.5} /></button><button className="page-back-btn" type="button" aria-label="短信设置" onClick={() => setShowSettings(true)}><Brain size={21} strokeWidth={1.5} /></button></span>
                                 </div>
                             </header>
                             <div className="page-body chat-room-main-pane flex flex-col gap-4">
@@ -759,6 +778,8 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                                     ...(thread?.alt ? [] : [[thread?.anon ? "结束匿名" : "匿名发送", <VenetianMask key="a" />, toggleAnon] as const]),
                                                     ["开小号", <SquarePen key="n" />, openAlt],
                                                     ...(thread?.alt?.by === "me" ? [] : [[thread?.blocked === "me" ? "解除拉黑" : "拉黑号码", <Ban key="k" />, toggleBlock] as const]),
+                                                    ["语音通话", <Phone key="t" />, () => dial("voice")],
+                                                    ["视频通话", <Video key="v" />, () => dial("video")],
                                                     ["照片", <ImageIcon key="i" />, () => { setPanel(null); photo.current?.click(); }],
                                                     ["相机", <Camera key="c" />, () => { setPanel(null); camera.current?.click(); }],
                                                     ["表情", <Smile key="s" />, () => setPanel("emoji")],
@@ -845,6 +866,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                     {masked(t) ? <span className="sms-avatar" style={{ width: 48, height: 48, fontSize: 20 }}>?</span> : <Avatar c={c} size={48} />}
                                     <span className="sms-text">
                                         <span><b>{title(c, t)}</b>{last && <time>{day(last.at) === "今天" ? clock(last.at) : day(last.at)}</time>}</span>
+                                        {!masked(t) && <small className="sms-number">{numberOf(c, t)}</small>}
                                         <span><em>{pending.has(k) ? "正在输入…" : drafts.get(k)?.trim() ? `[草稿] ${drafts.get(k)}` : last?.text ?? "发送第一条信息"}</em>{t?.unread ? <strong className="sms-badge">{t.unread > 99 ? "99+" : t.unread}</strong> : null}</span>
                                     </span>
                                 </button>
@@ -870,6 +892,11 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
 }
 
 const CSS = `
+.sms-number{display:block;font-size:12px;color:#8e8e93;font-weight:400;font-variant-numeric:tabular-nums}
+.sms .chat-classic .page-header-content{grid-template-columns:96px 1fr 96px;padding-left:16px;padding-right:16px}
+.sms .chat-classic .page-header-right{gap:8px}
+.sms .sms-set-count{display:flex;align-items:center;gap:6px;flex:none}
+.sms .sms-set-count input{width:88px;height:auto;border:0;border-radius:10px;padding:6px 10px;background:rgba(128,128,128,.14);color:inherit;font-size:16px;text-align:right}
 .sms{position:absolute;inset:0;z-index:50;display:flex;flex-direction:column;background:#fff;color:#000;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
 :where(.sms) button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
 .sms .sms-glass{background:rgba(255,255,255,.72);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(0,0,0,.08);box-shadow:0 6px 24px rgba(0,0,0,.08);border-radius:999px}

@@ -56,7 +56,7 @@ export function recentSmsForChat(characterId: string, characterName: string, use
             .filter(([k]) => k === characterId || k.startsWith(`${characterId}~`))
             .flatMap(([, t]) => (t.messages ?? []).filter(m => !m.retracted && !m.anon).map(m => ({
                 ...m,
-                tag: !t.alt ? "" : t.alt.by === "char" && !t.alt.revealed ? `（你用小号发的，${userName}还不知道是你，别主动说漏）` : "（小号）",
+                tag: !t.alt ? "" : t.alt.by === "char" && !t.alt.revealed ? `（你用小号发的，${userName}还不知道是你，别主动说漏）` : t.alt.by === "char" ? `（你用小号发的，${userName}已经知道是你了）` : "（小号）",
             })))
             .sort((a, b) => a.at - b.at)
             .slice(-count)

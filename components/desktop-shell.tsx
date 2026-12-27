@@ -1,5 +1,6 @@
 "use client";
 
+import { SmsCallHost } from "@/components/sms-call-host";
 import { useSyncExternalStore, Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 
 import { updateStatusBarTone } from "@/lib/bg-tone";
@@ -4383,6 +4384,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                   ))}
                 </div>
               ) : null}
+
+              <SmsCallHost />
 
               {/* Incoming call bar — global overlay */}
               {incomingCall && (

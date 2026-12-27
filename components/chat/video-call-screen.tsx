@@ -20,6 +20,7 @@ import { CallSprite } from "./call-sprite";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
 import { BilingualTextBlock } from "./message-bubble";
 import { splitBilingualText } from "@/lib/bilingual-text";
+import { splitNarration } from "@/lib/call-narration";
 import type { Character } from "@/lib/character-types";
 import { useCallKeyboardOffsetStyle } from "./use-call-keyboard-offset";
 import { CallSttWarningDialog, hideCallSttWarningPermanently, isCallSttWarningHidden } from "./call-stt-warning-dialog";
@@ -39,7 +40,7 @@ type CallState =
 
 type SubtitleEntry = {
     id: string;
-    role: "user" | "assistant";
+    role: "user" | "assistant" | "narration";
     text: string;
 };
 
@@ -83,6 +84,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
     const hasConnectedRef = useRef(false);
     const [callDuration, setCallDuration] = useState(0);
     const [subtitles, setSubtitles] = useState<SubtitleEntry[]>([]);
+    const [pending, setPending] = useState(0); // 还没让对方回复的条数
     const [interimText, setInterimText] = useState("");
     const [isMuted, setIsMuted] = useState(false);
     const [isSpeakerMuted, setIsSpeakerMuted] = useState(false);
@@ -485,14 +487,20 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         return { cleanParts, stateValues };
     }, [session.id, session.contactId]);
 
+    // 可以连着发多条；点「让对方回复」后角色才一起回
+    const say = useCallback((text: string) => {
+        const userMsg = pushChatMessage({ sessionId: session.id, role: "user", content: text });
+        messagesRef.current = [...messagesRef.current, userMsg];
+        setSubtitles(prev => [...prev, { id: userMsg.id, role: "user", text }]);
+        setPending(n => n + 1);
+        setInterimText("");
+        setCallState("IDLE");
+    }, [session.id]);
+
     // ── Full conversation turn ──────────────────────
 
-    const runConversationTurn = useCallback(async (userText?: string) => {
-        if (userText) {
-            const userMsg = pushChatMessage({ sessionId: session.id, role: "user", content: userText });
-            messagesRef.current = [...messagesRef.current, userMsg];
-            setSubtitles(prev => [...prev, { id: userMsg.id, role: "user", text: userText }]);
-        }
+    const runConversationTurn = useCallback(async () => {
+        setPending(0);
         setCallState("PROCESSING");
         setInterimText("");
 
@@ -505,38 +513,36 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             if (stateRef.current === "ENDED") return;
 
             const { cleanParts } = processAIResponse(aiResponseText);
-            const displayText = cleanParts.join("\n");
-            const speechText = stripBilingualForSpeech(displayText);
-
-            if (!displayText) { setCallState("IDLE"); return; }
-
-            setSubtitles(prev => [...prev, { id: `ai-${Date.now()}`, role: "assistant", text: displayText }]);
-
-            // 缩小为悬浮窗期间收到的回复：只静默记录文字，不播放语音
-            if (minimizedRef.current) {
-                setCallState("IDLE");
-                return;
-            }
-
-            setCallState("AI_SPEAKING");
-
             const voiceConfig = resolveVoiceConfig(session.contactId);
-            if (voiceConfig && !isSpeakerMutedRef.current) {
-                try {
-                    const audioBlob = await synthesizeSpeech(speechText, voiceConfig);
-                    if (stateRef.current === "ENDED") return;
-                    if (audioBlob && !isSpeakerMutedRef.current) {
-                        const { promise, abort } = playCallAudio(audioBlob);
-                        audioAbortRef.current = abort;
-                        await promise;
-                        audioAbortRef.current = null;
-                    }
-                } catch (e) { console.warn("[VideoCall] TTS failed:", e); }
+            const lines = cleanParts.flatMap(splitNarration);
+            for (let i = 0; i < lines.length; i++) {
+                if (stateRef.current === "ENDED") return;
+                setSubtitles(prev => [...prev, { id: `ai-${Date.now()}-${i}`, role: lines[i].narration ? "narration" : "assistant", text: lines[i].text }]);
+
+                // 缩小为悬浮窗期间收到的回复：只静默记录文字，不播放语音
+                if (minimizedRef.current) continue;
+
+                setCallState("AI_SPEAKING");
+                if (!lines[i].narration && voiceConfig && !isSpeakerMutedRef.current) {
+                    try {
+                        const audioBlob = await synthesizeSpeech(stripBilingualForSpeech(lines[i].text), voiceConfig);
+                        if ((stateRef.current as CallState) === "ENDED") return;
+                        if (audioBlob && !minimizedRef.current && !isSpeakerMutedRef.current) {
+                            const { promise, abort } = playCallAudio(audioBlob);
+                            audioAbortRef.current = abort;
+                            await promise;
+                            audioAbortRef.current = null;
+                        }
+                    } catch (e) { console.warn("[VideoCall] TTS failed:", e); }
+                } else if (i < lines.length - 1) {
+                    await new Promise(done => setTimeout(done, 900));
+                }
             }
 
             if (stateRef.current !== "ENDED") setCallState("IDLE");
         } catch (error: any) {
             if (stateRef.current !== "ENDED") {
+                setPending(1);
                 setSubtitles(prev => [...prev, { id: `err-${Date.now()}`, role: "assistant", text: `⚠️ ${error?.message || "发送失败"}` }]);
                 setCallState("IDLE");
             }
@@ -561,7 +567,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             },
             onFinal: (text) => {
                 sttRef.current = null;
-                if (text.trim()) runConversationTurn(text.trim());
+                if (text.trim()) say(text.trim());
                 else { setInterimText(""); setCallState("IDLE"); }
             },
             onError: () => {
@@ -580,7 +586,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                 sttRef.current = null;
                 if (stateRef.current === "USER_SPEAKING" || stateRef.current === "IDLE") {
                     const fallback = interimTextRef.current;
-                    if (fallback.trim()) runConversationTurn(fallback.trim());
+                    if (fallback.trim()) say(fallback.trim());
                     else { setInterimText(""); setCallState("IDLE"); }
                 }
             },
@@ -592,7 +598,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             sttRef.current = null;
             showSttCompatibilityWarning();
         }
-    }, [androidTextInputOnly, holdToTalk, runConversationTurn, session.contactId, showSttCompatibilityWarning]);
+    }, [androidTextInputOnly, holdToTalk, say, session.contactId, showSttCompatibilityWarning]);
 
     useEffect(() => {
         if (holdToTalk) return; // 按住说话模式无自动监听
@@ -606,7 +612,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             return () => clearTimeout(timer);
         }
         if (isMuted && sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
-    }, [androidTextInputOnly, holdToTalk, callState, isMuted, inputMode, minimized, startListening]);
+    }, [androidTextInputOnly, holdToTalk, callState, isMuted, inputMode, minimized, pending, startListening]);
 
     const handleInputModeToggle = useCallback(() => {
         if (androidTextInputOnly) {
@@ -631,15 +637,8 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         if (!text || callState !== "IDLE") return;
         if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
         setTypedText("");
-        runConversationTurn(text);
-    }, [typedText, callState, runConversationTurn]);
-
-    // 输入框左侧的"重回"键：不发送新内容，直接让对方基于当前上下文重新回复一次
-    const handleRegenerate = useCallback(() => {
-        if (callState !== "IDLE") return;
-        if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
-        runConversationTurn();
-    }, [callState, runConversationTurn]);
+        say(text);
+    }, [typedText, callState, say]);
 
     // 按住说话（非 iOS）：按下录音，松开转写后走对话轮
     const holdInput = useHoldToTalk({
@@ -653,13 +652,21 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         onTranscribeStart: () => {
             if (stateRef.current === "USER_SPEAKING") setCallState("PROCESSING");
         },
-        onTranscript: (text) => { void runConversationTurn(text); },
+        onTranscript: (text) => { void say(text); },
         onError: () => {
             if (stateRef.current === "USER_SPEAKING" || stateRef.current === "PROCESSING") {
                 setCallState("IDLE");
             }
         },
     });
+
+    const askReply = () => {
+        if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
+        interimTextRef.current = "";
+        holdInput.discard();
+        if (typedText.trim()) { say(typedText.trim()); setTypedText(""); }
+        void runConversationTurn();
+    };
 
     // ── Hangup ──────────────────────────────────────
 
@@ -841,6 +848,9 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                     {callState !== "CONNECTING" && callState !== "ENDED" ? `${formatTime(callDuration)} · ` : ""}
                     {stateLabel()}
                 </div>
+                {pending > 0 && (callState === "IDLE" || callState === "USER_SPEAKING") && (
+                    <button type="button" className="call-reply-btn" onClick={askReply}>让对方回复</button>
+                )}
             </div>
 
             {/* Subtitle log — scrollable */}
@@ -854,7 +864,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                         className="call-subtitle"
                         data-role={sub.role}
                     >
-                        <BilingualTextBlock text={sub.text} mode="plain" className="call-subtitle-bilingual" defaultExpanded={session.collapseBilingualTranslation !== false ? false : true} />
+                        {sub.role === "narration" ? sub.text : <BilingualTextBlock text={sub.text} mode="plain" className="call-subtitle-bilingual" defaultExpanded={session.collapseBilingualTranslation !== false ? false : true} />}
                     </div>
                 ))}
                 {interimText && callState === "USER_SPEAKING" && (
@@ -881,11 +891,11 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                 >
                     <button
                         type="button"
-                        onClick={handleRegenerate}
+                        onClick={askReply}
                         className="call-regenerate-btn"
                         disabled={callState !== "IDLE"}
-                        aria-label="让对方重新回复"
-                        title="让对方重新回复"
+                        aria-label="让对方回复"
+                        title="让对方回复"
                     >
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M23 4v6h-6" />

@@ -16,6 +16,7 @@ import { CallMiniWindow } from "./call-mini-window";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
 import { BilingualTextBlock } from "./message-bubble";
 import { splitBilingualText } from "@/lib/bilingual-text";
+import { splitNarration } from "@/lib/call-narration";
 import type { Character } from "@/lib/character-types";
 import { useCallKeyboardOffsetStyle } from "./use-call-keyboard-offset";
 import { isAndroidBrowser, isIOSDevice } from "./voice-input-platform";
@@ -34,7 +35,7 @@ type CallState =
 
 type SubtitleEntry = {
     id: string;
-    role: "user" | "assistant";
+    role: "user" | "assistant" | "narration";
     text: string;
     senderName?: string;
     senderCharacterId?: string;
@@ -78,6 +79,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
     const hasConnectedRef = useRef(false);
     const [callDuration, setCallDuration] = useState(0);
     const [subtitles, setSubtitles] = useState<SubtitleEntry[]>([]);
+    const [pending, setPending] = useState(0); // 还没让对方回复的条数
     const [interimText, setInterimText] = useState("");
     const [isMuted, setIsMuted] = useState(false);
     const [inputMode, setInputMode] = useState<"voice" | "text">(() => androidTextInputOnly ? "text" : "voice");
@@ -220,15 +222,18 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
     };
 
     // ── Conversation turn ────────────────────────────
-    const runConversationTurn = useCallback(async (userText?: string) => {
-        if (userText) {
-            const userMsg = pushChatMessage({
-                sessionId: session.id, role: "user", content: userText,
-            });
-            messagesRef.current = [...messagesRef.current, userMsg];
-            setSubtitles(prev => [...prev, { id: userMsg.id, role: "user", text: userText }]);
-        }
+    // 可以连着发多条；点「让对方回复」后角色才一起回
+    const say = useCallback((text: string) => {
+        const userMsg = pushChatMessage({ sessionId: session.id, role: "user", content: text, });
+        messagesRef.current = [...messagesRef.current, userMsg];
+        setSubtitles(prev => [...prev, { id: userMsg.id, role: "user", text }]);
+        setPending(n => n + 1);
+        setInterimText("");
+        setCallState("IDLE");
+    }, [session.id]);
 
+    const runConversationTurn = useCallback(async () => {
+        setPending(0);
         setCallState("PROCESSING");
         setInterimText("");
 
@@ -248,7 +253,8 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                 );
                 const textParts = parts.filter(p => !p.mediaType && p.content.trim());
                 const displayText = textParts.map(p => p.content).join("\n");
-                const speechText = stripBilingualForSpeech(displayText);
+                const lines = splitNarration(displayText);
+                const speechText = stripBilingualForSpeech(lines.filter(l => !l.narration).map(l => l.text).join("\n"));
 
                 if (!displayText && !(statusPanel || innerMonologue)) continue;
 
@@ -268,12 +274,13 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                 });
                 messagesRef.current = [...messagesRef.current, aiMsg];
 
-                setSubtitles(prev => [...prev, {
-                    id: aiMsg.id, role: "assistant",
-                    text: displayText,
-                    senderName: r.characterName,
+                setSubtitles(prev => [...prev, ...lines.map((line, i) => ({
+                    id: `${aiMsg.id}-${i}`,
+                    role: line.narration ? "narration" as const : "assistant" as const,
+                    text: line.text,
+                    senderName: line.narration ? undefined : r.characterName,
                     senderCharacterId: r.characterId,
-                }]);
+                }))]);
 
                 // TTS with this character's own voice config
                 setCallState("AI_SPEAKING");
@@ -300,6 +307,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
         } catch (error: any) {
             console.error("[GroupCall] Error:", error);
             if (stateRef.current !== "ENDED") {
+                setPending(1);
                 setSubtitles(prev => [...prev, {
                     id: `err-${Date.now()}`, role: "assistant",
                     text: `⚠️ ${error?.message || "发送失败"}`,
@@ -328,7 +336,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
             },
             onFinal: (text) => {
                 sttRef.current = null;
-                if (text.trim()) runConversationTurn(text.trim());
+                if (text.trim()) say(text.trim());
                 else { setInterimText(""); setCallState("IDLE"); }
             },
             onError: (error) => {
@@ -347,7 +355,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                 sttRef.current = null;
                 if (stateRef.current === "USER_SPEAKING" || stateRef.current === "IDLE") {
                     const fallback = interimTextRef.current;
-                    if (fallback.trim()) runConversationTurn(fallback.trim());
+                    if (fallback.trim()) say(fallback.trim());
                     else { setInterimText(""); setCallState("IDLE"); }
                 }
             },
@@ -355,7 +363,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
 
         sttRef.current = stt;
         if (stt.isSupported) stt.start();
-    }, [androidTextInputOnly, holdToTalk, runConversationTurn, characters]);
+    }, [androidTextInputOnly, holdToTalk, say, characters]);
 
     useEffect(() => {
         if (holdToTalk) return; // 按住说话模式无自动监听
@@ -371,7 +379,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
             return () => clearTimeout(timer);
         }
         if (isMuted && sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
-    }, [androidTextInputOnly, holdToTalk, callState, isMuted, inputMode, startListening]);
+    }, [androidTextInputOnly, holdToTalk, callState, isMuted, inputMode, pending, startListening]);
 
     const handleInputModeToggle = useCallback(() => {
         if (androidTextInputOnly) {
@@ -396,8 +404,8 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
         if (!text || callState !== "IDLE") return;
         if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
         setTypedText("");
-        runConversationTurn(text);
-    }, [typedText, callState, runConversationTurn]);
+        say(text);
+    }, [typedText, callState, say]);
 
     // 按住说话（非 iOS）：按下录音，松开转写后走对话轮。群聊无单角色绑定，
     // 识别配置取第一个可用的 OpenAI 兼容语音配置。
@@ -411,14 +419,22 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
         onTranscribeStart: () => {
             if (stateRef.current === "USER_SPEAKING") setCallState("PROCESSING");
         },
-        onTranscript: (text) => { void runConversationTurn(text); },
+        onTranscript: (text) => { void say(text); },
         onError: (message) => {
-            setSubtitles(prev => [...prev, { id: `stt-err-${Date.now()}`, role: "assistant", text: `⚠️ ${message}` }]);
+            if (message) setSubtitles(prev => [...prev, { id: `stt-err-${Date.now()}`, role: "assistant", text: `⚠️ ${message}` }]);
             if (stateRef.current === "USER_SPEAKING" || stateRef.current === "PROCESSING") {
                 setCallState("IDLE");
             }
         },
     });
+
+    const askReply = () => {
+        if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
+        interimTextRef.current = "";
+        holdInput.discard();
+        if (typedText.trim()) { say(typedText.trim()); setTypedText(""); }
+        void runConversationTurn();
+    };
 
     // ── Hangup ──────────────────────────────────────
     const handleHangup = useCallback(() => {
@@ -725,6 +741,9 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                         {callState !== "CONNECTING" && callState !== "ENDED" ? `${formatTime(callDuration)} · ` : ""}
                         {stateLabel()}
                     </div>
+                    {pending > 0 && (callState === "IDLE" || callState === "USER_SPEAKING") && (
+                        <button type="button" className="call-reply-btn" onClick={askReply}>让对方回复</button>
+                    )}
                 </div>
 
                 {/* Subtitle overlay at bottom */}
@@ -736,7 +755,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                             data-role={sub.role}
                         >
                             {sub.senderName && <div className="call-subtitle-sender">{sub.senderName}</div>}
-                            <BilingualTextBlock text={sub.text} mode="plain" className="call-subtitle-bilingual" defaultExpanded={session.collapseBilingualTranslation !== false ? false : true} />
+                            {sub.role === "narration" ? sub.text : <BilingualTextBlock text={sub.text} mode="plain" className="call-subtitle-bilingual" defaultExpanded={session.collapseBilingualTranslation !== false ? false : true} />}
                         </div>
                     ))}
                     {interimText && callState === "USER_SPEAKING" && (
@@ -795,6 +814,9 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                         {callState !== "CONNECTING" && callState !== "ENDED" ? `${formatTime(callDuration)} · ` : ""}
                         {stateLabel()}
                     </div>
+                    {pending > 0 && (callState === "IDLE" || callState === "USER_SPEAKING") && (
+                        <button type="button" className="call-reply-btn" onClick={askReply}>让对方回复</button>
+                    )}
                 </div>
 
                 {/* Participant grid */}
@@ -850,7 +872,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                     {subtitles.map((sub) => (
                         <div key={sub.id} className="gcall-subtitle-bubble" data-role={sub.role}>
                             {sub.senderName && <div className="gcall-subtitle-sender">{sub.senderName}</div>}
-                            <BilingualTextBlock text={sub.text} mode="plain" className="call-subtitle-bilingual" defaultExpanded={session.collapseBilingualTranslation !== false ? false : true} />
+                            {sub.role === "narration" ? sub.text : <BilingualTextBlock text={sub.text} mode="plain" className="call-subtitle-bilingual" defaultExpanded={session.collapseBilingualTranslation !== false ? false : true} />}
                         </div>
                     ))}
                     {interimText && callState === "USER_SPEAKING" && (

@@ -1139,7 +1139,7 @@ function GiftBubble({ msg }: { msg: ChatMessage }) {
         >
             <div className="wx-only wx-gift">
                 <svg width="40" height="62" viewBox="0 0 40 62" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
-                    <path d="M20 2v58M20 26C10 26 3 23 4 17s12-4 16 9c4-13 15-15 16-9s-6 9-16 9zM20 27L8 45M20 27l12 18" />
+                    <path d="M20 26C10 26 3 23 4 17s12-4 16 9c4-13 15-15 16-9s-6 9-16 9zM20 27L8 45M20 27l12 18" />
                 </svg>
                 <div><b>{title}</b><span>{msg.content && !msg.content.startsWith("[") ? msg.content : "送你一份特别的礼物"}</span></div>
                 <small>精选心意礼物</small>

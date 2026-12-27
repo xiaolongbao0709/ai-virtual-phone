@@ -27,11 +27,14 @@ export function SmsSettingsPage({ characterId, name, settings, onChange, onSumma
     const toggle = (key: "useMemory" | "autoSummarize", label: string) => (
         <label className="sms-set-row">{label}<input type="checkbox" checked={settings[key]} onChange={e => onChange({ [key]: e.target.checked })} /></label>
     );
-    const select = (key: "chatLog" | "context" | "every" | "shareToChat", label: string, values: number[]) => (
-        <label className="sms-set-row">{label}
-            <select value={settings[key]} onChange={e => onChange({ [key]: Number(e.target.value) })}>
-                {values.map(v => <option key={v} value={v}>{v ? `${v} 条` : "不带入"}</option>)}
-            </select>
+    // 条数自定义输入：输入合法整数时保存，离开输入框时显示回已保存的值
+    const count = (key: "chatLog" | "context" | "every" | "shareToChat", label: string, min: 0 | 1) => (
+        <label className="sms-set-row"><span>{label}{min === 0 && <small>填 0 为不带入</small>}</span>
+            <span className="sms-set-count">
+                <input type="number" inputMode="numeric" min={min} step={1} defaultValue={settings[key]}
+                    onChange={e => { const v = Number(e.target.value); if (e.target.value && Number.isInteger(v) && v >= min) onChange({ [key]: v }); }}
+                    onBlur={e => { e.target.value = String(settings[key]); }} />条
+            </span>
         </label>
     );
 
@@ -65,14 +68,14 @@ export function SmsSettingsPage({ characterId, name, settings, onChange, onSumma
                 <p>回短信时</p>
                 <section>
                     {toggle("useMemory", "带入核心记忆和长期记忆")}
-                    {select("context", "最近短信", [10, 20, 30, 50, 100])}
-                    {select("chatLog", "聊天软件里的对话", [0, 6, 12, 20, 40])}
+                    {count("context", "最近短信", 1)}
+                    {count("chatLog", "聊天软件里的对话", 0)}
                 </section>
                 <p>写入记忆</p>
                 <section>
                     {toggle("autoSummarize", "自动总结短信到记忆库")}
-                    {settings.autoSummarize && select("every", "每攒够", [4, 10, 20, 40, 80])}
-                    {select("shareToChat", "聊天室里带上最近短信", [0, 5, 10, 20, 40])}
+                    {settings.autoSummarize && count("every", "每攒够", 1)}
+                    {count("shareToChat", "聊天室里带上最近短信", 0)}
                     <button type="button" className="sms-set-row" disabled={busy} onClick={async () => {
                         setBusy(true); setStatus("总结中…");
                         setStatus(await onSummarize());

@@ -5101,6 +5101,16 @@
   align-self: flex-start;
   background: color-mix(in srgb, var(--c-overlay) 70%, transparent);
 }
+.call-subtitle[data-role="narration"] {
+  align-self: center;
+  flex-shrink: 0;
+  max-width: 90%;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.86);
+  background: rgba(0, 0, 0, 0.34);
+  border-radius: 14px;
+  font-size: calc(12px * var(--app-text-scale, 1));
+}
 .call-subtitle[data-interim] {
   align-self: flex-end;
   opacity: 0.7;
@@ -5149,6 +5159,20 @@
 }
 
 /* ── 左上角返回键（缩小通话为悬浮窗） ── */
+.call-reply-btn {
+  display: block;
+  position: relative;
+  z-index: 2;
+  margin: 8px auto 0;
+  padding: 7px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff !important;
+  font-size: calc(14px * var(--app-text-scale, 1));
+  pointer-events: auto;
+}
+
 .call-back-btn {
   position: absolute;
   top: max(14px, env(safe-area-inset-top));

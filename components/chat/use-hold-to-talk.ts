@@ -42,6 +42,8 @@ export type HoldToTalkHandle = {
     setDraft: (text: string) => void;
     sendDraft: () => void;
     cancelDraft: () => void;
+    /** 丢弃正在录的这一段（不关免提） */
+    discard: () => void;
     /** 铺到按钮上的指针事件（含防止长按弹菜单） */
     pressHandlers: {
         onPointerDown: (e: React.PointerEvent) => void;
@@ -160,6 +162,7 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalkHandle {
         error,
         draft,
         setDraft,
+        discard,
         sendDraft: () => {
             const text = draft?.trim();
             setDraft(null);
