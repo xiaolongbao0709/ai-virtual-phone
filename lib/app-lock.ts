@@ -4,7 +4,15 @@ import { loadCharacters } from "./character-storage";
 import { loadChatSessions } from "./chat-storage";
 import { askCharacter, recentChat } from "./character-voice";
 import { replyInChat } from "./companion";
-export type LockStatus = { enabled: boolean; packages: string[]; endsAt: number; attempts?: number; version?: number };
+import { markReleased } from "./lock-directive";
+export type LockStatus = { enabled: boolean; packages: string[]; endsAt: number; attempts?: number; version?: number;
+    source?: string; schedule?: LockSchedule; style?: LockStyle; history?: LockHistory[];
+    mode?: string; pomodoro?: LockPomodoro; limits?: Record<string, number>; used?: Record<string, number>;
+    running?: boolean; batteryOk?: boolean; seenPkg?: string; seenAt?: number; phone?: string };
+export type LockPomodoro = { start: number; focus: number; rest: number; rounds: number; end: number };
+export type LockSchedule = { enabled: boolean; start: number; end: number; days: number; sessionId: string };
+export type LockStyle = { theme: string; textScale: number };
+export type LockHistory = { start: number; end: number; attempts: number; completed: boolean; source: string };
 export type LockLook = { name: string; avatar: string; lines: string[] };
 export type InstalledApp = { pkg: string; label: string };
 
@@ -14,9 +22,15 @@ type AppLockPlugin = {
     setPackages(options: { packages: string[] }): Promise<LockStatus>;
     start(options: { minutes: number } & LockLook): Promise<LockStatus>;
     preview(options: LockLook): Promise<void>;
+    setSchedule(options: LockSchedule & LockLook): Promise<LockStatus>;
+    setMode(options: { mode: string }): Promise<LockStatus>;
+    startPomodoro(options: { focus: number; rest: number; rounds: number } & LockLook): Promise<LockStatus>;
+    setLimit(options: { pkg: string; minutes: number }): Promise<LockStatus>;
+    setStyle(options: LockStyle & { photo?: string }): Promise<LockStatus>;
     stop(): Promise<LockStatus>;
     openAccessibility(): Promise<void>;
     openAppDetails(): Promise<void>;
+    openBattery(): Promise<void>;
 };
 
 type CapacitorWindow = Window & {
@@ -102,6 +116,53 @@ export async function finishLock(completed: boolean, attempts: number): Promise<
     const record = getLockRecord();
     if (!record) return;
     setLockRecord(null);
+    if (!completed) markReleased();
     await replyInChat(record.sessionId,
         `（系统提示：你刚才应对方的请求锁住了 TA 的手机应用监督专注，原定 ${record.minutes} 分钟，${completed ? "TA 坚持到了时间结束" : "提前解锁了"}，期间 TA 试图打开被锁应用 ${attempts} 次。按你的性格在私聊里说几句，只说上面给出的事实。）`);
+}
+
+export function shrinkImage(src: string, maxSide: number): Promise<string> {
+    return new Promise(resolve => {
+        const image = new Image();
+        image.onerror = () => resolve("");
+        image.onload = () => {
+            const ratio = Math.min(1, maxSide / Math.max(image.width, image.height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(image.width * ratio);
+            canvas.height = Math.round(image.height * ratio);
+            canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", 0.82).split(",")[1] ?? "");
+        };
+        image.src = src;
+    });
+}
+
+/** TA 在聊天里发起的锁机。权限没开、名单为空或已经在锁定时忽略 */
+export async function startPartnerLock(sessionId: string, minutes: number): Promise<void> {
+    const lock = getAppLock();
+    if (!lock) return;
+    const ready = async () => {
+        const status = await lock.status();
+        return status.enabled && (status.mode === "white" || status.packages.length > 0) && status.endsAt <= Date.now();
+    };
+    if (!await ready()) return;
+    const look = await partnerLook(sessionId);
+    try { look.lines = await partnerLines(sessionId, minutes, "你刚刚在聊天里决定锁住 TA"); }
+    catch (e) { console.warn("[AppLock]", e); }
+    if (!await ready()) return;
+    const next = await lock.start({ minutes, ...look });
+    setLockRecord({ sessionId, minutes, endsAt: next.endsAt });
+}
+
+/** 定时锁机是原生自己开始的，结束后在这里补让角色回应 */
+const REPORTED_KEY = "app-lock-reported-v1";
+export async function reportScheduled(status: LockStatus): Promise<void> {
+    const last = status.history?.at(-1);
+    const sessionId = status.schedule?.sessionId;
+    if (!last || !sessionId || last.source !== "schedule" || !last.completed || last.end <= Number(kvGet(REPORTED_KEY) || 0)) return;
+    kvSet(REPORTED_KEY, String(last.end));
+    // 太久以前的不再提起
+    if (Date.now() - last.end > 12 * 3600_000) return;
+    setLockRecord({ sessionId, minutes: Math.round((last.end - last.start) / 60_000), endsAt: last.end });
+    await finishLock(true, last.attempts);
 }

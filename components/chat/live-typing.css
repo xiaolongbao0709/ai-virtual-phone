@@ -1,0 +1,31 @@
+.lt { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; gap: 10px; background: #fff; color: #111; font-family: "Noto Serif SC", "Songti SC", serif; padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px calc(env(safe-area-inset-bottom, 0px) + 12px); }
+.lt button { font: inherit; color: inherit; }
+.lt-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; padding-bottom: 10px; border-bottom: 1px solid #111; }
+.lt-head button { height: 44px; font-size: 22px; }
+.lt-head h2 { font-size: 19px; font-weight: 700; letter-spacing: .2em; }
+.lt-head small { font-size: 11px; letter-spacing: .2em; opacity: .5; }
+.lt-card { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid #111; border-radius: 4px; padding: 16px; background: #f7f7f5; }
+.lt-card.me { background: #111; color: #f5f5f2; }
+.lt-who { display: flex; align-items: center; gap: 12px; }
+.lt-who img, .lt-face { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; filter: grayscale(1); border: 1px solid currentColor; display: flex; align-items: center; justify-content: center; }
+.lt-who b { display: block; font-size: 17px; }
+.lt-who small { display: block; font-size: 12px; opacity: .55; }
+.lt-no { margin-left: auto; font: 11px/1 Georgia, serif; letter-spacing: .25em; opacity: .5; }
+.lt-pill { border: 1px solid currentColor; border-radius: 99px; padding: 5px 14px; font-size: 13px !important; }
+.lt-stage { flex: 1; min-height: 0; overflow-y: auto; display: flex; text-align: center; font-size: 26px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.lt-stage > p { margin: auto; }
+.lt-pinyin { opacity: .5; text-decoration: underline; text-underline-offset: 6px; }
+.lt-caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -.12em; background: currentColor; animation: lt-blink 1s steps(1) infinite; }
+@keyframes lt-blink { 50% { opacity: 0; } }
+.lt-card textarea { flex: 1; min-height: 0; width: 100%; resize: none; border: 0; outline: 0; background: transparent; color: inherit; font: 26px/1.6 inherit; text-align: center; padding: 12px 0; }
+.lt-card textarea::placeholder { color: currentColor; opacity: .35; }
+.lt-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; }
+.lt-foot > span { opacity: .55; }
+.lt-last { max-width: 62%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border: 1px solid rgba(128,128,128,.45); border-radius: 4px; padding: 8px 12px; }
+.lt-send { background: #f5f5f2; color: #111 !important; border-radius: 99px; padding: 8px 24px; }
+.lt-send:disabled { opacity: .35; }
+.lt-history { position: absolute; inset: 0; overflow-y: auto; padding: 16px; background: inherit; border-radius: inherit; }
+.lt-history p { padding: 10px 0; border-bottom: 1px solid rgba(128,128,128,.3); white-space: pre-wrap; }
+@media (prefers-reduced-motion: reduce) { .lt-caret { animation: none; } }
+.lt-ghost { display: block; font-size: .6em; opacity: .35; filter: blur(.3px); animation: lt-develop 1.6s ease-out; }
+@keyframes lt-develop { from { opacity: 0; filter: blur(6px); } }

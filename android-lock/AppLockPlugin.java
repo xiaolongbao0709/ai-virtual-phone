@@ -1,11 +1,15 @@
 package com.weiguzhi.floatapp;
 
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
+import android.os.Build;
+import android.os.PowerManager;
 import android.provider.Settings;
+import android.util.Base64;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -14,6 +18,12 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -21,14 +31,45 @@ import java.util.Set;
 public class AppLockPlugin extends Plugin {
     @PluginMethod
     public void status(PluginCall call) {
+        AppLockStore.settle(getContext());
+        SharedPreferences prefs = AppLockStore.prefs(getContext());
+        JSObject schedule = new JSObject();
+        schedule.put("enabled", prefs.getBoolean("s_enabled", false));
+        schedule.put("start", prefs.getInt("s_start", 23 * 60));
+        schedule.put("end", prefs.getInt("s_end", 7 * 60));
+        schedule.put("days", prefs.getInt("s_days", 127));
+        schedule.put("sessionId", prefs.getString("s_session", ""));
+        JSObject style = new JSObject();
+        style.put("theme", prefs.getString("theme", "purple"));
+        style.put("textScale", (double) prefs.getFloat("textScale", 1f));
         JSArray packages = new JSArray();
-        for (String pkg : AppLockStore.packages(getContext())) packages.put(pkg);
+        for (String pkg : AppLockStore.list(getContext())) packages.put(pkg);
+        JSObject pomodoro = new JSObject();
+        pomodoro.put("start", prefs.getLong("p_start", 0L));
+        pomodoro.put("focus", prefs.getInt("p_focus", 25));
+        pomodoro.put("rest", prefs.getInt("p_break", 5));
+        pomodoro.put("rounds", prefs.getInt("p_rounds", 4));
+        pomodoro.put("end", AppLockStore.pomodoroEnd(getContext()));
         JSObject out = new JSObject();
         out.put("enabled", AppLockStore.serviceEnabled(getContext()));
         out.put("packages", packages);
-        out.put("endsAt", AppLockStore.endsAt(getContext()));
+        out.put("endsAt", AppLockStore.effectiveEnd(getContext()));
+        out.put("source", prefs.getString("curSource", ""));
+        out.put("schedule", schedule);
+        out.put("style", style);
+        out.put("history", AppLockStore.history(getContext()));
         out.put("attempts", AppLockStore.prefs(getContext()).getInt("attempts", 0));
-        out.put("version", 2);
+        PowerManager power = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        out.put("version", 5);
+        out.put("running", AppLockService.instance != null);
+        out.put("batteryOk", power.isIgnoringBatteryOptimizations(getContext().getPackageName()));
+        out.put("seenPkg", prefs.getString("seenPkg", ""));
+        out.put("seenAt", prefs.getLong("seenAt", 0L));
+        out.put("phone", Build.MANUFACTURER + " " + Build.MODEL + " / Android " + Build.VERSION.RELEASE);
+        out.put("mode", prefs.getString("mode", "black"));
+        out.put("pomodoro", pomodoro);
+        out.put("limits", AppLockStore.json(getContext(), "limits"));
+        out.put("used", AppLockStore.usedToday(getContext()));
         call.resolve(out);
     }
 
@@ -64,7 +105,8 @@ public class AppLockPlugin extends Plugin {
             String pkg = input.optString(i, "").trim();
             if (!pkg.isEmpty() && !skip.contains(pkg)) packages.add(pkg);
         }
-        AppLockStore.prefs(getContext()).edit().putStringSet("packages", packages).apply();
+        AppLockStore.prefs(getContext()).edit()
+                .putStringSet(AppLockStore.whitelist(getContext()) ? "allow" : "packages", packages).apply();
         status(call);
     }
 
@@ -75,7 +117,7 @@ public class AppLockPlugin extends Plugin {
             call.reject("请先开启无障碍权限");
             return;
         }
-        if (AppLockStore.packages(getContext()).isEmpty()) {
+        if (!AppLockStore.hasTargets(getContext())) {
             call.reject("请先添加要锁的应用");
             return;
         }
@@ -83,8 +125,11 @@ public class AppLockPlugin extends Plugin {
             call.reject("时长要在 1 到 720 分钟之间");
             return;
         }
-        saveLook(call).putInt("attempts", 0)
-                .putLong("endsAt", System.currentTimeMillis() + minutes * 60000L).apply();
+        AppLockStore.settle(getContext());
+        long end = System.currentTimeMillis() + minutes * 60000L;
+        saveLook(call).putLong("endsAt", end).apply();
+        AppLockStore.settle(getContext());
+        AppLockStore.prefs(getContext()).edit().putString("curSource", "manual").apply();
         status(call);
     }
 
@@ -113,13 +158,124 @@ public class AppLockPlugin extends Plugin {
 
     @PluginMethod
     public void stop(PluginCall call) {
-        AppLockStore.prefs(getContext()).edit().remove("endsAt").apply();
+        AppLockStore.stop(getContext());
+        status(call);
+    }
+
+    @PluginMethod
+    public void setMode(PluginCall call) {
+        if (AppLockStore.locked(getContext())) {
+            call.reject("锁定中不能切换模式");
+            return;
+        }
+        AppLockStore.prefs(getContext()).edit()
+                .putString("mode", "white".equals(call.getString("mode", "black")) ? "white" : "black").apply();
+        status(call);
+    }
+
+    @PluginMethod
+    public void startPomodoro(PluginCall call) {
+        int focus = call.getInt("focus", 25);
+        int rest = call.getInt("rest", 5);
+        int rounds = call.getInt("rounds", 4);
+        if (!AppLockStore.serviceEnabled(getContext()) || !AppLockStore.hasTargets(getContext())) {
+            call.reject("请先开启无障碍权限并添加要锁的应用");
+            return;
+        }
+        if (AppLockStore.locked(getContext())) {
+            call.reject("正在锁定中");
+            return;
+        }
+        if (focus < 1 || focus > 120 || rest < 1 || rest > 60 || rounds < 1 || rounds > 8) {
+            call.reject("番茄钟设置超出范围");
+            return;
+        }
+        AppLockStore.settle(getContext());
+        saveLook(call).putLong("p_start", System.currentTimeMillis()).putInt("p_focus", focus)
+                .putInt("p_break", rest).putInt("p_rounds", rounds).apply();
+        AppLockStore.settle(getContext());
+        status(call);
+    }
+
+    @PluginMethod
+    public void setLimit(PluginCall call) {
+        if (AppLockStore.locked(getContext())) {
+            call.reject("锁定中不能修改限时");
+            return;
+        }
+        String pkg = call.getString("pkg", "");
+        int minutes = call.getInt("minutes", 0);
+        if (pkg.isEmpty() || AppLockStore.protectedPackages(getContext()).contains(pkg)) {
+            call.reject("这个应用不能限时");
+            return;
+        }
+        JSONObject limits = AppLockStore.json(getContext(), "limits");
+        try {
+            if (minutes > 0) limits.put(pkg, Math.min(minutes, 1440));
+            else limits.remove(pkg);
+        } catch (JSONException e) {
+            call.reject("保存失败");
+            return;
+        }
+        AppLockStore.prefs(getContext()).edit().putString("limits", limits.toString()).apply();
+        status(call);
+    }
+
+    @PluginMethod
+    public void setSchedule(PluginCall call) {
+        if (AppLockStore.locked(getContext())) {
+            call.reject("锁定中不能修改定时");
+            return;
+        }
+        boolean enabled = call.getBoolean("enabled", false);
+        int start = call.getInt("start", 0);
+        int end = call.getInt("end", 0);
+        int length = (end - start + 1440) % 1440;
+        if (enabled && (length < 1 || length > 720)) {
+            call.reject("定时时段要在 1 分钟到 12 小时之间");
+            return;
+        }
+        if (enabled && (!AppLockStore.serviceEnabled(getContext()) || !AppLockStore.hasTargets(getContext()))) {
+            call.reject("请先开启无障碍权限并添加要锁的应用");
+            return;
+        }
+        AppLockStore.prefs(getContext()).edit()
+                .putBoolean("s_enabled", enabled).putInt("s_start", start).putInt("s_end", end)
+                .putInt("s_days", call.getInt("days", 127))
+                .putString("s_session", call.getString("sessionId", ""))
+                .putString("s_name", call.getString("name", ""))
+                .putString("s_avatar", call.getString("avatar", ""))
+                .putString("s_lines", call.getArray("lines", new JSArray()).toString())
+                .remove("skipUntil").apply();
+        status(call);
+    }
+
+    @PluginMethod
+    public void setStyle(PluginCall call) {
+        String photo = call.getString("photo", "");
+        if (!photo.isEmpty()) {
+            try (FileOutputStream out = new FileOutputStream(new File(getContext().getFilesDir(), "lock_bg.jpg"))) {
+                out.write(Base64.decode(photo, Base64.DEFAULT));
+            } catch (IOException | IllegalArgumentException e) {
+                call.reject("背景图保存失败");
+                return;
+            }
+        }
+        float scale = call.getFloat("textScale", 1f);
+        AppLockStore.prefs(getContext()).edit()
+                .putString("theme", call.getString("theme", "purple"))
+                .putFloat("textScale", Math.max(0.8f, Math.min(1.3f, scale))).apply();
         status(call);
     }
 
     @PluginMethod
     public void openAccessibility(PluginCall call) {
         open(call, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+    }
+
+    @PluginMethod
+    public void openBattery(PluginCall call) {
+        open(call, new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
     }
 
     @PluginMethod

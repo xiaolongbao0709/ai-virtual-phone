@@ -5,6 +5,11 @@ import {
     finishLock, getAppLock, getBoundSession, getLockRecord, lockPartners, partnerLines, partnerLook, pleadWithPartner,
     setBoundSession, setLockRecord, type InstalledApp, type LockStatus,
 } from "@/lib/app-lock";
+import { markReleased } from "@/lib/lock-directive";
+import { AppLockExtras } from "./app-lock-extras";
+import { AppLockMore } from "./app-lock-more";
+import { AppLockCheck } from "./app-lock-check";
+import { AppLockPresets, AppLockReport } from "./app-lock-quick";
 
 const PACKAGE_NAME = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/;
 
@@ -37,7 +42,8 @@ export function AppLockSettings({ onNotice }: { onNotice: (msg: string) => void 
         // 从系统设置返回时刷新权限状态
         document.addEventListener("visibilitychange", refresh);
         const tick = window.setInterval(() => setNow(Date.now()), 1000);
-        return () => { document.removeEventListener("visibilitychange", refresh); window.clearInterval(tick); };
+        const poll = window.setInterval(refresh, 10000);
+        return () => { document.removeEventListener("visibilitychange", refresh); window.clearInterval(tick); window.clearInterval(poll); };
     }, [lock, run]);
 
     if (!lock) return <div className="page-menu"><p className="menu-group-desc">这个安装包还没有锁机功能。请按更新说明修改 Build APK 工作流，重新打包并安装。</p></div>;
@@ -58,23 +64,30 @@ export function AppLockSettings({ onNotice }: { onNotice: (msg: string) => void 
     const row = { display: "flex", alignItems: "center", gap: 8 } as const;
     const card = { padding: 16, borderRadius: 20, border: "1px solid rgba(128,128,128,.22)", background: "rgba(128,128,128,.07)" } as const;
     const partner = partners.find(p => p.sessionId === bound);
-    const record = locked ? getLockRecord() : null;
+    // 定时锁没有网页记录，用定时里绑定的角色补一份
+    const stored = locked ? getLockRecord() : null;
+    const record = stored ?? (locked && status.source === "schedule" && status.schedule?.sessionId
+        ? { sessionId: status.schedule.sessionId, minutes: (status.schedule.end - status.schedule.start + 1440) % 1440, endsAt: status.endsAt }
+        : null);
     const supportsPartner = (status.version ?? 1) >= 2;
 
     const choose = (sessionId: string) => { setBound(sessionId); setBoundSession(sessionId); };
-    const start = () => run(async () => {
+    const start = (preset?: { minutes: number; sessionId: string; task: string }) => run(async () => {
+        const { minutes: length, sessionId, task: goal } = preset ?? { minutes, sessionId: bound, task };
+        const supervisor = partners.find(p => p.sessionId === sessionId);
+        if (preset) { setMinutes(length); choose(supervisor ? sessionId : ""); setTask(goal); }
         setConfirmStop(false);
         setAnswer("");
         try {
-            setBusy(partner ? `${partner.character.name}正在想要说什么…` : "正在开启…");
-            const look = await partnerLook(bound);
-            if (partner) {
-                try { look.lines = await partnerLines(bound, minutes, task.trim()); }
+            setBusy(supervisor ? `${supervisor.character.name}正在想要说什么…` : "正在开启…");
+            const look = await partnerLook(sessionId);
+            if (supervisor) {
+                try { look.lines = await partnerLines(sessionId, length, goal.trim()); }
                 catch (e) { onNotice(`台词没写成，先用默认的：${e instanceof Error ? e.message : e}`); }
             }
-            const next = await lock.start({ minutes, ...look });
+            const next = await lock.start({ minutes: length, ...look });
             // 上一次还没来得及回应的记录直接覆盖
-            setLockRecord(partner ? { sessionId: bound, minutes, endsAt: next.endsAt } : null);
+            setLockRecord(supervisor ? { sessionId, minutes: length, endsAt: next.endsAt } : null);
             setStatus(next);
             onNotice("开始锁定");
         } finally { setBusy(""); }
@@ -83,6 +96,8 @@ export function AppLockSettings({ onNotice }: { onNotice: (msg: string) => void 
         const attempts = status.attempts ?? 0;
         setStatus(await lock.stop());
         setConfirmStop(false);
+        markReleased();
+        if (record) setLockRecord(record);
         await finishLock(false, attempts);
     });
     const plead = () => run(async () => {
@@ -93,7 +108,7 @@ export function AppLockSettings({ onNotice }: { onNotice: (msg: string) => void 
             const result = await pleadWithPartner(record, reason.trim(), attempts);
             setAnswer(result.reply);
             setReason("");
-            if (result.agreed) { setStatus(await lock.stop()); await finishLock(false, attempts); }
+            if (result.agreed) { setStatus(await lock.stop()); setLockRecord(record); await finishLock(false, attempts); }
         } finally { setBusy(""); }
     });
 
@@ -159,8 +174,15 @@ export function AppLockSettings({ onNotice }: { onNotice: (msg: string) => void 
                 </section>
             )}
 
+            {!locked && <AppLockPresets current={{ minutes, sessionId: bound, task: task.trim() }} disabled={!!busy} onStart={preset => void start(preset)} />}
+
             <section style={card}>
-                <p>锁定名单（{status.packages.length}）</p>
+                <p>{status.mode === "white" ? "白名单：锁定时只能用这些" : "锁定名单"}（{status.packages.length}）</p>
+                {!locked && (status.version ?? 1) >= 4 && <div style={{ ...row, margin: "8px 0" }}>
+                    {[["black", "锁名单里的"], ["white", "只留名单里的"]].map(([mode, label]) => (
+                        <button key={mode} type="button" aria-pressed={(status.mode ?? "black") === mode} className={`ui-btn ${(status.mode ?? "black") === mode ? "ui-btn-action" : "ui-btn-ghost"}`} onClick={() => void run(async () => setStatus(await lock.setMode({ mode })))}>{label}</button>
+                    ))}
+                </div>}
                 {status.packages.map(pkg => (
                     <div key={pkg} style={{ ...row, padding: "6px 0" }}>
                         <span style={{ flex: 1, minWidth: 0, wordBreak: "break-all" }}>{apps.find(a => a.pkg === pkg)?.label ?? pkg}<br /><small style={{ opacity: .6 }}>{pkg}</small></span>
@@ -184,6 +206,14 @@ export function AppLockSettings({ onNotice }: { onNotice: (msg: string) => void 
                     ))}
                 </>}
             </section>
+
+            <AppLockReport history={status.history ?? []} sessionId={bound} onNotice={onNotice} />
+
+            <AppLockCheck status={status} apps={apps} onStatus={setStatus} onNotice={onNotice} />
+
+            <AppLockMore status={status} apps={apps} onStatus={setStatus} onNotice={onNotice} />
+
+            <AppLockExtras status={status} onStatus={setStatus} onNotice={onNotice} />
 
             <p className="menu-group-desc">桌面、电话、系统设置和本应用不会被锁。关闭无障碍权限即可立刻解除。部分手机需要给本应用开启自启动、关闭省电限制，否则后台会被系统关掉。</p>
         </div>

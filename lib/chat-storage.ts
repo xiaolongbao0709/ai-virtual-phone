@@ -1,4 +1,6 @@
 import { extractReactions, REACTION_EVENT } from "./chat-reactions";
+import { takeLockDirective } from "./lock-directive";
+import { takeDrafts } from "./live-draft";
 import { applyRelationChange, extractRelationDirectives } from "./relationship";
 import { findCustomStickerByName, resolveCustomStickerUrl } from "./custom-sticker-storage";
 // lib/chat-storage.ts
@@ -1235,6 +1237,9 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
     }
 
     if (newMsg.role === "assistant") newMsg = applyRelationDirectives(applyAiReactions(newMsg));
+
+    if (newMsg.role === "assistant") newMsg = { ...newMsg, content: takeLockDirective(newMsg.content, newMsg.sessionId, newMsg.createdAt) };
+    if (newMsg.role === "assistant") newMsg = { ...newMsg, content: takeDrafts(newMsg.content, newMsg.sessionId, newMsg.id) };
 
     _messagesCache.push(newMsg);
     dbPutMessage(newMsg);
