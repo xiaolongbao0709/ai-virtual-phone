@@ -183,3 +183,14 @@
 .chat-classic[data-scheme="dark"] .cc-vmenu-item:active { background: #3a3a3c; }
 .chat-classic[data-scheme="dark"] .cc-vmenu-item .cc-vmenu-icon, .chat-classic[data-scheme="dark"] .cc-vmenu-item .cc-vmenu-icon svg, .chat-classic[data-scheme="dark"] .cc-vmenu-item > span { color: #f2f2f7; }
 .chat-classic[data-scheme="dark"] .cc-vmenu-item[data-active] > span { color: #0a84ff; }
+
+/* 语音条：按钮、波形、时长跟随气泡文字颜色；玻璃、微信皮肤有自己的样式 */
+.chat-classic .chat-msg-wrapper .voice-msg-bubble { gap: 10px; padding: 2px 4px 2px 0; }
+.chat-classic .chat-msg-wrapper .voice-msg-icon-shell { width: 28px; height: 28px; background: color-mix(in srgb, currentColor 14%, transparent); box-shadow: none; }
+.chat-classic .chat-msg-wrapper .voice-msg-icon { color: inherit; }
+.chat-classic .chat-msg-wrapper .voice-msg-icon svg { width: 14px; height: 14px; }
+.chat-classic .chat-msg-wrapper .voice-msg-bar { background: currentColor; opacity: .7; }
+.chat-classic .chat-msg-wrapper .voice-msg-bars[data-playing] .voice-msg-bar { background: currentColor; opacity: 1; }
+.chat-classic .chat-msg-wrapper .voice-msg-dur { color: inherit; opacity: .85; font-size: calc(13px*var(--app-text-scale,1)); font-variant-numeric: tabular-nums; }
+/* 我方彩色气泡：白底播放键更清楚 */
+.chat-classic:not(.chat-paper, .chat-glass, .chat-wechat) .chat-msg-wrapper .chat-bubble-role-user .voice-msg-icon-shell { background: var(--cc-me-text, #fff); color: var(--cc-me); }
