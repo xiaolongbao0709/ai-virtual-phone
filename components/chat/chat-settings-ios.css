@@ -77,6 +77,15 @@
 .cs-panel .menu-item + .menu-item::before{left:16px}
 .cs-profile{display:flex;flex-direction:column;align-items:center;gap:10px;margin:-44px 0 26px}
 .cs-profile img,.cs-profile i{width:62px;height:62px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#dfe3e8;font-style:normal}
+.cs-avatar{position:relative;display:block;cursor:pointer}
+.cs-avatar-badge{position:absolute;right:-3px;bottom:-3px;width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:var(--c-card,#fff);color:var(--c-text,#000);box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.cs-avatar:focus-within{outline:2px solid #0a84ff;outline-offset:3px;border-radius:50%}
+.cs-name{border:0;background:none;padding:0 12px;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.cs-avatar-history{display:flex;align-items:center;gap:8px;font-size:12px;color:#8e8e93}
+.cs-avatar-history button{border:0;padding:0;background:none;cursor:pointer}
+.cs-profile .cs-avatar-history img{width:30px;height:30px}
+.cs-avatars{display:flex;gap:22px}
+.cs-text-input{min-width:0;width:55%;border:0;background:none;color:inherit;text-align:right;font-size:16px}
 .cs-label{margin:20px 16px 6px;font-size:13px;color:#8e8e93}
 .cs-select{border:0;border-radius:12px;padding:10px 16px;background:color-mix(in srgb,var(--c-text,#000) 7%,transparent);color:inherit;font-size:15px}
 .cs-colors{display:flex;flex-wrap:wrap;gap:14px;font-size:14px}
@@ -91,4 +100,5 @@
 .cs-preset-them,.cs-preset-me{padding:3px 8px;border-radius:10px;font-size:11px;line-height:1.3}
 .cs-preset-them{align-self:flex-start}
 .cs-preset-me{align-self:flex-end}
+.cs-preset-paper .cs-preset-them,.cs-preset-paper .cs-preset-me{border:1px solid #d2d2d2}
 .cs-preset-name{font-size:12px;text-align:center}

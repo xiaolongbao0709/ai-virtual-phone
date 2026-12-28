@@ -1,5 +1,6 @@
 // 角色从用户发来的图片里挑头像（仅单聊）
 import { loadCharacters, saveCharacters } from "./character-storage";
+import { recordAvatarChange } from "./avatar-history";
 import type { Character } from "./character-types";
 import type { ChatMessage } from "./chat-storage";
 
@@ -38,6 +39,7 @@ export async function applyAvatarPick(
         const source = await resolveImage(ref);
         if (!source) return { text: cleaned };
         const avatar = await toSquare(source);
+        recordAvatarChange(characterId, loadCharacters().find(c => c.id === characterId)?.avatar, avatar);
         const chars = loadCharacters().map(c => c.id === characterId ? { ...c, avatar } : c);
         saveCharacters(chars);
         return { text: cleaned, character: chars.find(c => c.id === characterId) };

@@ -966,7 +966,8 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 {!isGenerating && (
                     <button
                         style={wechat ? { visibility: "hidden" } : undefined}
-                        className="ui-bare-btn text-[var(--c-text)]"
+                        className="ui-bare-btn chat-ai-reply text-[var(--c-text)]"
+                        aria-label="让对方回复"
                         title={!inputLocked && inputText.trim() ? "发送输入框内容并触发回复" : "触发 AI 主动回复"}
                         onClick={() => {
                             const trimmed = inputText.trim();
@@ -1201,12 +1202,14 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         const apply = () => {
             const prefs = getChatPrefs(session.id);
             setChatSkin(prefs.skin);
+            setPaperText(prefs);
             setBubbleCSS(buildBubbleCss(prefs, `.session-${session.id}`));
         };
         apply();
         window.addEventListener(CHAT_PREFS_EVENT, apply);
         return () => window.removeEventListener(CHAT_PREFS_EVENT, apply);
     }, [session.id]);
+    const [paperText, setPaperText] = useState(() => getChatPrefs(session.id));
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [transientMessages, setTransientMessages] = useState<ChatMessage[]>([]);
     const [stickerReady, setStickerReady] = useState(false);
@@ -5685,25 +5688,25 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 </div>
                 {chatSkin === "paper" && (() => {
                     const peer = session.isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || "对方");
-                    const faces = (session.isGroup ? groupCharacters.map(c => c.avatar) : [character?.avatar, userIdentity?.avatarUrl, character?.avatar]).slice(0, 3);
+                    const faces = (session.isGroup ? groupCharacters.map(c => c.avatar) : [character?.avatar, userIdentity?.avatarUrl]).slice(0, 3);
                     const lastReply = [...messages].reverse().find(m => m.role === "assistant" && m.content && !m.isRetracted);
                     return (
                         <div className="paper-head">
                             <div className="paper-top">
                                 <button type="button" className="paper-avatar" aria-label="返回" onClick={onBack}>
-                                    {!session.isGroup && character?.avatar ? <img src={character.avatar} alt="" /> : <ChatFallbackAvatar />}
+                                    {(session.isGroup ? groupCharacters[0]?.avatar : character?.avatar) ? <img src={(session.isGroup ? groupCharacters[0]?.avatar : character?.avatar)!} alt="" /> : <ChatFallbackAvatar />}
                                     <span className="paper-badge"><User size={11} fill="currentColor" /></span>
                                 </button>
-                                <span className="paper-online">ONLINE</span>
+                                <span className="paper-online">{paperText.paperStatus || "ONLINE"}</span>
                                 <button type="button" className="paper-name" onClick={() => setShowSettings(true)}>{peer}<ChevronDown size={18} strokeWidth={1.4} /></button>
                             </div>
                             <div className="paper-title">
-                                <span lang="ja">{peer}のメッセージ</span>
+                                <span lang="ja">{paperText.paperTitle || `${peer}のメッセージ`}</span>
                                 <button type="button" aria-label="聊天设置" onClick={() => setShowSettings(true)}><SlidersHorizontal size={17} strokeWidth={1.4} /></button>
                             </div>
                             <div className="paper-follow">
                                 <span className="paper-faces">{faces.map((src, i) => <span key={i}>{src && <img src={src} alt="" />}</span>)}</span>
-                                <span className="paper-follow-label">followers</span>
+                                <span className="paper-follow-label">{paperText.paperFollow || "followers"}</span>
                                 <button type="button" disabled={isGenerating} onClick={() => { void triggerAIResponse(); }} lang="ja">入力中</button>
                                 <button type="button" disabled={!lastReply} onClick={() => { if (lastReply) void translateBubble(lastReply); }} lang="ja">翻訳</button>
                             </div>
@@ -5731,6 +5734,17 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 className="page-body chat-room-main-pane flex flex-col gap-4 chat-scroll-anchored"
                 onScroll={(e) => {
                     if (activeMessageId || activeOfflineTarget) closeContextMenu();
+                    // 简白：往上翻时顶部收成一行；回到底部或顶端时展开
+                    const el = e.currentTarget;
+                    wrapperRef.current?.toggleAttribute("data-paper-compact",
+                        chatSkin === "paper" && el.scrollTop > 140 && el.scrollHeight - el.scrollTop - el.clientHeight > 160);
+                }}
+                onClickCapture={(e) => {
+                    // 简白：点文字气泡显示/收起时间；长按弹出菜单时不触发
+                    const hit = e.target as HTMLElement;
+                    if (chatSkin !== "paper" || activeMessageId || hit.closest("a, button, input, select, img")) return;
+                    if (!hit.closest(".chat-bubble-role-user, .chat-bubble-role-assistant")) return;
+                    hit.closest(".chat-msg-content-wrap")?.toggleAttribute("data-show-time");
                 }}
                 onPointerDown={(e) => {
                     if (activeMessageId || activeOfflineTarget) closeContextMenu();
@@ -6287,6 +6301,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                         {!isSilentThought && !isEmptyBubble && <div
                                             className={`chat-msg-content-wrap flex flex-col min-w-0 max-w-[70%] ${isStandaloneHtmlPreview ? "chat-msg-content-wrap-html" : ""}`}
                                             {...(isStandaloneHtmlPreview ? { "data-html": "true" } : {})}
+                                            {...(chatSkin === "paper" ? { "data-time": formatChatUiTime(msg.createdAt) } : {})}
                                         >
                                             {session.isGroup && msg.role !== "user" && (
                                                 <span className="chat-group-sender-name">{msg.senderName || ""}{renderGroupRoleBadge(msg.senderCharacterId)}</span>
@@ -6676,6 +6691,9 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         session={session}
                         onClose={() => {
                             setShowSettings(false);
+                            // 设置页里可能换过头像
+                            setUserIdentity(resolveUserIdentity(session.contactId, "chat"));
+                            setCharacter(loadCharacters().find(c => c.id === session.contactId) || null);
                             // Reload messages in case history was cleared
                             syncMessagesFromStorage();
                         }}

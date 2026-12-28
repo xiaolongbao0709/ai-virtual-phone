@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin } from "lucide-react";
+import { Camera, MapPin } from "lucide-react";
 import { ChatPlacesSettings } from "./chat-places-settings";
 import { exportChat, importChat } from "@/lib/chat-transfer";
 import "./chat-settings-ios.css";
@@ -43,10 +43,12 @@ import {
 import { clearChatOfflineTurns } from "@/lib/chat-offline-storage";
 import { removeChatSessionCompletely } from "@/lib/chat-session-remove";
 import { triggerDeleteFriendReaction } from "@/lib/friend-request-engine";
-import { loadCharacters } from "@/lib/character-storage";
+import { loadCharacters, saveCharacters } from "@/lib/character-storage";
+import { compressImage } from "@/lib/chat-image-utils";
+import { loadAvatarHistory, recordAvatarChange } from "@/lib/avatar-history";
 import { isAgentComputerConfigured } from "@/lib/agent-computer";
 import { CharacterComputerPage } from "./character-computer-page";
-import { resolveUserIdentity, loadBindingConfig, loadPresets, resolveBinding } from "@/lib/settings-storage";
+import { resolveUserIdentity, loadUserIdentities, saveUserIdentities, loadBindingConfig, loadPresets, resolveBinding } from "@/lib/settings-storage";
 import { getBlockState, setBlock } from "@/lib/chat-block";
 import { cancelFollowUp } from "@/lib/follow-up-service";
 import { getStatusRegionConfig, saveStatusRegionConfig, presetSupportsStatusRegion, isCustomStatusRegionActive, STATUS_REGION_SCHEME_TARGET, STATUS_REGION_UPDATED_EVENT, type StatusRegionConfig } from "@/lib/chat-status-region";
@@ -752,6 +754,48 @@ export function ChatSettingsPanel({
         }
     };
 
+    const applyAvatar = (avatar: string) => {
+        const chars = loadCharacters();
+        recordAvatarChange(session.contactId, chars.find(c => c.id === session.contactId)?.avatar, avatar);
+        saveCharacters(chars.map(c => c.id === session.contactId ? { ...c, avatar } : c));
+        setRosterVersion(v => v + 1);
+    };
+
+    // 自己的头像：和聊天室用同一套身份解析，避免改到别的身份上
+    const myIdentity = resolveUserIdentity(session.contactId, "chat");
+    const handleMyAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const input = e.currentTarget;
+        const file = input.files?.[0];
+        input.value = "";
+        if (!file || !myIdentity) return;
+        try {
+            const avatarUrl = await compressImage(file, 384, true);
+            if (!avatarUrl.startsWith("data:image/jpeg")) throw new Error("unsupported image");
+            saveUserIdentities(loadUserIdentities().map(i => i.id === myIdentity.id ? { ...i, avatarUrl } : i));
+            setRosterVersion(v => v + 1);
+        } catch (error) {
+            console.error("Failed to save user avatar", error);
+            alert("头像更换失败，请换一张图片试试");
+        }
+    };
+
+    // 点设置页顶部头像直接换头像（仅单聊；改的是角色本身的头像）
+    const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const input = e.currentTarget;
+        const file = input.files?.[0];
+        input.value = "";
+        if (!file) return;
+        try {
+            const avatar = await compressImage(file, 384, true);
+            // 浏览器解不开的图片会原样返回，这里拦掉，避免存进一张裂图
+            if (!avatar.startsWith("data:image/jpeg")) throw new Error("unsupported image");
+            applyAvatar(avatar);
+        } catch (error) {
+            console.error("Failed to save avatar", error);
+            alert("头像更换失败，请换一张图片试试");
+        }
+    };
+
     // Group video: per-participant background upload
     const [groupVideoBgs, setGroupVideoBgs] = useState<Record<string, string>>(session.groupVideoBackgrounds || {});
     const handleGroupVideoBgUpload = async (e: React.ChangeEvent<HTMLInputElement>, participantKey: string) => {
@@ -898,10 +942,38 @@ export function ChatSettingsPanel({
         <PageShell title="" onBack={onClose} className="absolute inset-0 z-[100] cs-panel">
             <div className="page-menu chat-info-menu">
                 {/* Basic Info & Search */}
-                <div className="cs-profile" role="button" tabIndex={0} onClick={() => setEditingAlias(true)}>
-                    {!session.isGroup && loadCharacters().find(c => c.id === session.contactId)?.avatar
-                        ? <img src={loadCharacters().find(c => c.id === session.contactId)!.avatar!} alt="" /> : <i>{session.isGroup ? "群" : "友"}</i>}
-                    <strong>{session.isGroup ? (groupName || "群聊") : (alias || loadCharacters().find(c => c.id === session.contactId)?.name || "聊天")}</strong>
+                <div className="cs-profile">
+                    {session.isGroup ? (
+                        <i>群</i>
+                    ) : (
+                        <div className="cs-avatars">
+                        <label className="cs-avatar" aria-label="更换对方头像">
+                            {character?.avatar ? <img src={character.avatar} alt="" /> : <i>友</i>}
+                            <span className="cs-avatar-badge"><Camera size={12} /></span>
+                            <input type="file" accept="image/*" onChange={handleAvatarUpload} className="sr-only" />
+                        </label>
+                        {myIdentity && (
+                            <label className="cs-avatar" aria-label="更换我的头像">
+                                {myIdentity.avatarUrl ? <img src={myIdentity.avatarUrl} alt="" /> : <i>我</i>}
+                                <span className="cs-avatar-badge"><Camera size={12} /></span>
+                                <input type="file" accept="image/*" onChange={handleMyAvatarUpload} className="sr-only" />
+                            </label>
+                        )}
+                        </div>
+                    )}
+                    <button type="button" className="cs-name" onClick={() => setEditingAlias(true)}>
+                        {session.isGroup ? (groupName || "群聊") : (alias || character?.name || "聊天")}
+                    </button>
+                    {!session.isGroup && loadAvatarHistory(session.contactId).length > 0 && (
+                        <div className="cs-avatar-history">
+                            <span>换回以前的</span>
+                            {loadAvatarHistory(session.contactId).map((src, i) => (
+                                <button key={src} type="button" aria-label={`换回以前的头像 ${i + 1}`} onClick={() => applyAvatar(src)}>
+                                    <img src={src} alt="" />
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
 
 
@@ -1242,7 +1314,7 @@ export function ChatSettingsPanel({
                         <div className="menu-label-group"><span className="menu-label">聊天室美化</span><span className="menu-desc">仅应用于当前聊天</span></div>
                         <div className="cs-presets">
                             {([["classic", "经典", "#38acfc", "#e9e9eb"], ["glass", "原生玻璃", "#46B7FA", "#E9E9EA"], ["wechat", "微信", "#95ec69", "#fff"], ["paper", "简白", "#f1f1f1", "#fff"]] as const).map(([id, name, me, them]) => (
-                                <button key={id} type="button" className="cs-preset" aria-pressed={(prefs.skin || "classic") === id} onClick={() => savePrefs({ skin: id })}>
+                                <button key={id} type="button" className={`cs-preset cs-preset-${id}`} aria-pressed={(prefs.skin || "classic") === id} onClick={() => savePrefs({ skin: id })}>
                                     <span className="cs-preset-them" style={{ background: them, color: "#000", borderRadius: id === "glass" ? 20 : undefined }}>你好</span>
                                     <span className="cs-preset-me" style={{ background: me, color: id === "paper" ? "#333" : "#fff", borderRadius: id === "glass" ? 20 : undefined }}>在呢</span>
                                     <span className="cs-preset-name">{name}</span>
@@ -1250,6 +1322,12 @@ export function ChatSettingsPanel({
                             ))}
                         </div>
                     </div>
+                    {prefs.skin === "paper" && ([["paperStatus", "在线状态", "ONLINE"], ["paperTitle", "顶部标题", `${alias || character?.name || groupName || "对方"}のメッセージ`], ["paperFollow", "头像旁文字", "followers"]] as const).map(([field, label, fallback]) => (
+                        <label key={field} className="menu-item">
+                            <div className="menu-label-group"><span className="menu-label">{label}</span></div>
+                            <input className="cs-text-input" maxLength={20} value={prefs[field] || ""} placeholder={fallback} onChange={e => savePrefs({ [field]: e.target.value })} />
+                        </label>
+                    ))}
                     <div className="menu-item cs-presets-item">
                         <div className="menu-label-group"><span className="menu-label">美化预设</span><span className="menu-desc">仅应用于当前聊天，选择后会替换自选颜色</span></div>
                         <div className="cs-presets">

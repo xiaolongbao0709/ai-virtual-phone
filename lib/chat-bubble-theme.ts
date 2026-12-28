@@ -73,6 +73,21 @@ export function buildBubbleCss(prefs: ChatPrefs, scope: string) {
             css += `@media (prefers-color-scheme: dark){${wx}:where(:not([data-scheme="light"]))${dark}}${wx}:where([data-scheme="dark"])${dark}`;
         }
     }
+    // 简白同理：默认灰白，换了预设或自选颜色的那一侧才覆盖
+    const paper = `${root}.chat-paper`;
+    if (changed || isHex(prefs.meColor)) css += `${paper}{--paper-me:${c.me};--paper-me-text:${c.meText}}`;
+    if (changed || isHex(prefs.themColor)) css += `${paper}{--paper-them:${c.them};--paper-them-text:${c.themText}}`;
+    if (changed || isHex(prefs.themColor)) {
+        // 夜间用预设的深色气泡；「跟随主题」没有深色配色，退回简白自己的深灰
+        const dark = c.darkThem ? `{--paper-them:${c.darkThem};--paper-them-text:${c.darkThemText}}` : `{--paper-them:#1f1f21;--paper-them-text:#dcdcde}`;
+        css += `@media (prefers-color-scheme: dark){${paper}:where(:not([data-scheme="light"]))${dark}}${paper}:where([data-scheme="dark"])${dark}`;
+    }
+    if (opacity < 100) {
+        // 放在通用透明度规则之后，否则简白会被换成经典的蓝色
+        for (const [role, color] of [["user", "--paper-me"], ["assistant", "--paper-them"]]) {
+            css += `${paper} .chat-msg-wrapper .chat-bubble-role-${role}:not(.chat-bubble-media){background:color-mix(in srgb,var(${color}) ${opacity}%,transparent)}`;
+        }
+    }
     if (opacity < 100) {
         for (const [role, color] of [["user", "var(--wx-me)"], ["assistant", "var(--wx-them-bubble,var(--wx-them))"]]) {
             const bubble = `${wx} .chat-msg-wrapper .chat-bubble-role-${role}:not(.chat-bubble-media)`;
