@@ -64,7 +64,15 @@
 .chat-wechat .chat-img-stack-card[data-depth="2"] { transform: translateX(-22px) rotate(-5deg) scale(.9); }
 .chat-wechat .chat-img-stack-count { display: none; }
 .chat-wechat .chat-img-stack-expand { display: block; padding: 4px 11px; border: 0; border-radius: 99px; background: rgba(128,128,128,.12); color: #777; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.chat-wechat .chat-img-stack-open { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 160px; }
+.chat-wechat .chat-img-stack-open { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 160px; }
+/* 展开后图片限制在这一列里，原来单图最宽 240px，会撑出去盖住头像 */
+.chat-wechat .chat-img-stack-open .chat-photo-card-image { max-width: 160px; }
+.chat-wechat .chat-img-stack-open .chat-photo-card { max-width: 160px; }
+/* 我发的：按钮放左边，图片靠右对齐头像 */
+.chat-wechat .chat-bubble-role-user .chat-img-stack { padding: 0; gap: 30px; justify-content: flex-end; }
+.chat-wechat .chat-bubble-role-user .chat-img-stack-expand { order: -1; }
+.chat-wechat .chat-bubble-role-user .chat-img-stack-open { align-items: flex-end; margin-left: auto; }
+.chat-wechat .chat-bubble-role-user .chat-img-stack-open .chat-img-stack-expand { position: absolute; top: 0; right: calc(100% + 10px); }
 
 /* 礼物与转账 */
 .chat-wechat :is(.chat-gift-card-body, .chat-transfer-card > :not(.wx-transfer)) { display: none; }

@@ -12,3 +12,6 @@
 .chat-notes.chat-notes.chat-thought-card .chat-thought-sig { color: var(--note-dim); font-style: normal; }
 .chat-room-wrapper[data-scheme="dark"] .chat-notes.chat-notes.chat-thought-card { --note-bg: #1c1c1e; --note-ink: #f2f2f7; --note-gold: #ffd60a; }
 @media (prefers-color-scheme: dark) { .chat-room-wrapper:not([data-scheme="light"]) .chat-notes.chat-notes.chat-thought-card { --note-bg: #1c1c1e; --note-ink: #f2f2f7; --note-gold: #ffd60a; } }
+.chat-notes-speed { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; font-size: 11px; color: var(--note-dim); }
+.chat-notes-speed input { flex: 1; min-width: 0; height: 24px; accent-color: var(--note-gold); touch-action: none; }
+.chat-notes-speed output { width: 30px; text-align: right; font-variant-numeric: tabular-nums; }
