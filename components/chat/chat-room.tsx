@@ -6426,7 +6426,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                             ))}
                             {/* Voice message: text transcription bubble */}
                             {renderMsg.mediaType === "audio" && voiceTextIds.has(msg.id) && renderMsg.mediaData?.label && (
-                                <div className={`chat-msg-wrapper`} data-role={uiRole(msg)}>
+                                <div className={`chat-msg-wrapper`} data-role={uiRole(msg)} data-voice-text="">
                                     {msg.role !== "user" && <div className="w-[40px] shrink-0" />}
                                     <div className="voice-msg-text-bubble">
                                         <BilingualTextBlock

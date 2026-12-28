@@ -194,3 +194,9 @@
 .chat-classic .chat-msg-wrapper .voice-msg-dur { color: inherit; opacity: .85; font-size: calc(13px*var(--app-text-scale,1)); font-variant-numeric: tabular-nums; }
 /* 我方彩色气泡：白底播放键更清楚 */
 .chat-classic:not(.chat-paper, .chat-glass, .chat-wechat) .chat-msg-wrapper .chat-bubble-role-user .voice-msg-icon-shell { background: var(--cc-me-text, #fff); color: var(--cc-me); }
+
+/* 语音转文字贴着语音条 */
+.chat-classic .chat-msg-wrapper[data-voice-text] { margin-top: -10px; }
+.chat-classic.chat-glass .chat-msg-wrapper[data-voice-text] { margin-top: -3px; }
+/* 简白：转文字展开时收起中间的日期和 SEND，免得把两者隔开 */
+.chat-classic.chat-paper .chat-msg-wrapper:has(+ [data-voice-text]) .paper-meta { display: none; }
