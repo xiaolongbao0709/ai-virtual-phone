@@ -2,7 +2,8 @@
 // 小卷 LLM 引擎：双协议（原生工具 + 文本协议），agent 循环由 UI 层驱动。
 
 import { resolveAuxiliaryApiConfig } from "./settings-storage";
-import { getMascotPersonaPrompt } from "./mascot-settings";
+import { getMascotPersonaPrompt, getMascotSettingsSnapshot } from "./mascot-settings";
+import { syncIdentity } from "./pet-desktop";
 import type { MascotPageContext } from "./mascot-context";
 import {
     buildMascotToolsListPrompt,
@@ -521,6 +522,7 @@ async function callMascotText(
     options?: { signal?: AbortSignal; callbacks?: MascotChatStreamCallbacks },
 ): Promise<MascotToolResponse> {
     const apiConfig = requireMascotApiConfig();
+    syncIdentity();
 
     // 构造系统提示词。
     // 套件详细说明（usageGuide）不在这里注入：当 LLM 调用 [获取指令:套件名] 时
@@ -595,6 +597,7 @@ async function callMascotNative(
     options?: { signal?: AbortSignal; callbacks?: MascotChatStreamCallbacks },
 ): Promise<MascotToolResponse> {
     const apiConfig = requireMascotApiConfig();
+    syncIdentity();
 
     const tools = getMascotNativeToolDefinitions(expandedPackageIds);
     const nameMap = buildMascotNativeNameMap();
@@ -620,7 +623,7 @@ async function callMascotNative(
                 messages,
                 tools,
                 [],
-                { characterName: "小卷", userName: "用户" },
+                { characterName: getMascotSettingsSnapshot().nickname, userName: "用户" },
                 { appId: "mascot", signal: options?.signal },
                 {
                     async onDelta(delta) {
@@ -705,6 +708,7 @@ export async function mascotChatWithTools(
     options?: { signal?: AbortSignal; callbacks?: MascotChatStreamCallbacks },
 ): Promise<MascotToolResponse> {
     const apiConfig = requireMascotApiConfig();
+    syncIdentity();
 
     const useNative = !!nativeToolProtocolForConfig(apiConfig);
     if (useNative) {

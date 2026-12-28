@@ -5,6 +5,7 @@ import {
     type MascotMsg,
 } from "./mascot-engine";
 import { PAGE_GREETINGS } from "./mascot-prompts";
+import { getBoundGreeting } from "./mascot-settings";
 import {
     buildMascotPackageSchemaPrompt,
     clearExpandedPackages,
@@ -378,7 +379,7 @@ export function deleteMascotSession(sessionId: string): boolean {
 }
 
 function defaultGreetingMessage(): MascotMsg | null {
-    const greeting = PAGE_GREETINGS["desktop"];
+    const greeting = getBoundGreeting() ?? PAGE_GREETINGS["desktop"];
     return greeting ? { role: "mascot", text: greeting, createdAt: new Date().toISOString() } : null;
 }
 

@@ -67,7 +67,7 @@ export function loadMascotSettings(): MascotSettings {
 }
 
 // 绑定角色后桌宠用 TA 的名字、头像和人设；单独存放，不覆盖原来的设置，解绑即恢复
-export type MascotIdentity = { name: string; avatar: string; persona: string };
+export type MascotIdentity = { name: string; avatar: string; persona: string; greeting?: string };
 const IDENTITY_KEY = "pet-identity-v1";
 
 function loadIdentity(): MascotIdentity | null {
@@ -124,7 +124,16 @@ export function getMascotPersonaPrompt(): string {
     const base = settings.personaPrompt.trim() || MASCOT_PERSONA;
     const identity = loadIdentity();
     if (!identity) return base;
-    return `【身份】你现在是「${identity.name}」，以桌宠的样子陪在对方身边。名字、性格、说话方式一律以本段为准。\n${identity.persona}\n\n【能力与做事规则】下面只说明你能帮忙做什么，其中的名字和性格设定作废。\n${base}`;
+    // 默认人设里“小卷”那几段整段去掉，只留环境和能力说明，免得两套性格打架
+    const start = base.indexOf("你所在的环境");
+    const rules = base.startsWith(MASCOT_PERSONA.slice(0, 20)) && start > 0 ? base.slice(start) : base;
+    return `【身份】你现在是「${identity.name}」，以桌宠的样子陪在对方身边。名字、性格、说话方式一律以本段为准。每一句回复（包括闲聊、汇报操作结果、拒绝和道歉）都用「${identity.name}」本人的口吻，不要用通用助手腔。\n${identity.persona}\n\n【能力与做事规则】下面只说明你能帮忙做什么，其中的名字和性格设定作废。\n${rules}`;
+}
+
+/** 绑定角色时返回 TA 写的开场白（还没写好是空字符串）；没绑定返回 null */
+export function getBoundGreeting(): string | null {
+    const identity = loadIdentity();
+    return identity ? identity.greeting || "" : null;
 }
 
 export async function resolveMascotImageRef(ref: string | undefined, fallback = DEFAULT_MASCOT_AVATAR): Promise<string> {
