@@ -763,6 +763,12 @@ export function ChatSettingsPanel({
 
     // 自己的头像：和聊天室用同一套身份解析，避免改到别的身份上
     const myIdentity = resolveUserIdentity(session.contactId, "chat");
+    const applyMyAvatar = (avatarUrl: string) => {
+        if (!myIdentity) return;
+        recordAvatarChange(`user:${myIdentity.id}`, myIdentity.avatarUrl, avatarUrl);
+        saveUserIdentities(loadUserIdentities().map(i => i.id === myIdentity.id ? { ...i, avatarUrl } : i));
+        setRosterVersion(v => v + 1);
+    };
     const handleMyAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const input = e.currentTarget;
         const file = input.files?.[0];
@@ -771,8 +777,7 @@ export function ChatSettingsPanel({
         try {
             const avatarUrl = await compressImage(file, 384, true);
             if (!avatarUrl.startsWith("data:image/jpeg")) throw new Error("unsupported image");
-            saveUserIdentities(loadUserIdentities().map(i => i.id === myIdentity.id ? { ...i, avatarUrl } : i));
-            setRosterVersion(v => v + 1);
+            applyMyAvatar(avatarUrl);
         } catch (error) {
             console.error("Failed to save user avatar", error);
             alert("头像更换失败，请换一张图片试试");
@@ -966,9 +971,19 @@ export function ChatSettingsPanel({
                     </button>
                     {!session.isGroup && loadAvatarHistory(session.contactId).length > 0 && (
                         <div className="cs-avatar-history">
-                            <span>换回以前的</span>
+                            <span>TA 以前的</span>
                             {loadAvatarHistory(session.contactId).map((src, i) => (
                                 <button key={src} type="button" aria-label={`换回以前的头像 ${i + 1}`} onClick={() => applyAvatar(src)}>
+                                    <img src={src} alt="" />
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                    {!session.isGroup && myIdentity && loadAvatarHistory(`user:${myIdentity.id}`).length > 0 && (
+                        <div className="cs-avatar-history">
+                            <span>我以前的</span>
+                            {loadAvatarHistory(`user:${myIdentity.id}`).map((src, i) => (
+                                <button key={src} type="button" aria-label={`换回我以前的头像 ${i + 1}`} onClick={() => applyMyAvatar(src)}>
                                     <img src={src} alt="" />
                                 </button>
                             ))}
@@ -1328,6 +1343,12 @@ export function ChatSettingsPanel({
                             <input className="cs-text-input" maxLength={20} value={prefs[field] || ""} placeholder={fallback} onChange={e => savePrefs({ [field]: e.target.value })} />
                         </label>
                     ))}
+                    {prefs.skin === "paper" && !session.isGroup && (
+                        <label className="menu-item">
+                            <div className="menu-label-group"><span className="menu-label">让角色更新状态</span><span className="menu-desc">聊天时 TA 可以自己改在线状态</span></div>
+                            <input type="checkbox" checked={!!prefs.paperStatusAuto} onChange={e => savePrefs({ paperStatusAuto: e.target.checked })} />
+                        </label>
+                    )}
                     <div className="menu-item cs-presets-item">
                         <div className="menu-label-group"><span className="menu-label">美化预设</span><span className="menu-desc">仅应用于当前聊天，选择后会替换自选颜色</span></div>
                         <div className="cs-presets">

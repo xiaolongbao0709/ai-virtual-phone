@@ -44,6 +44,7 @@ import {
 import { assemblePromptPayload, applyOutputRegex, type LLMMessage, type LLMContentPart } from "./llm-prompt-assembler";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { prepareAvatarPick } from "./chat-avatar-pick";
+import { prepareStatusPick } from "./chat-status-pick";
 import { describeUserImages, resolveVisionConfig } from "./chat-vision";
 import { appendChatBackgroundContext } from "./chat-background-vision";
 import { BLOCK_HINT, getBlockState } from "./chat-block";
@@ -2686,6 +2687,8 @@ async function generateChatCompletionCore(
 
     // 放在离线兜底快照之后：服务端接管生成时换不了本地头像
     if (avatarPickHint) llmMessages.push({ role: "system", content: avatarPickHint });
+    const statusPickHint = !session.isGroup && (options?.appId ?? "chat") === "chat" ? prepareStatusPick(session.id) : null;
+    if (statusPickHint) llmMessages.push({ role: "system", content: statusPickHint });
 
     if (toolsEnabled && nativeToolProtocolForConfig(config) && getEnabledTools(options?.appId ?? "chat").length > 0) {
         return generateNativeChatCompletion({

@@ -54,6 +54,7 @@ import { createPortal } from "react-dom";
 
 import { loadCharacters } from "@/lib/character-storage";
 import { applyAvatarPick } from "@/lib/chat-avatar-pick";
+import { applyStatusPick } from "@/lib/chat-status-pick";
 import { saveChatImageToIndexedDB } from "@/lib/chat-asset-storage";
 import { resolveCompressedImageDataUrl } from "@/lib/chat-engine";
 import { Character } from "@/lib/character-types";
@@ -2975,6 +2976,11 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 aiResponseText = picked.text;
             }
             if (picked.character) setCharacter(picked.character);
+            const withoutStatus = applyStatusPick(session.id, aiResponseText);
+            if (withoutStatus !== aiResponseText) {
+                rawResponseText = rawResponseText === aiResponseText ? withoutStatus : applyStatusPick(session.id, rawResponseText);
+                aiResponseText = withoutStatus;
+            }
             if (aiResponseText.includes(BLOCK_TAG)) {
                 aiResponseText = aiResponseText.split(BLOCK_TAG).join("").trim();
                 rawResponseText = rawResponseText.split(BLOCK_TAG).join("").trim();
