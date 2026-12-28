@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { act, loadPet, petLevel, petTitle, savePet, type PetAction } from "@/lib/pet-game";
-import { boundPartner } from "@/lib/pet-desktop";
+import { boundPartner, syncIdentity } from "@/lib/pet-desktop";
 import { PetBinding } from "./pet-binding";
 
 /** 桌宠面板顶部的养成条 */
@@ -11,6 +11,8 @@ export function PetCare() {
     const [open, setOpen] = useState(false);
     const [say, setSay] = useState("");
     const [name, setName] = useState(() => boundPartner()?.character.name ?? "");
+    // 之前就绑定过、或角色资料改过时，打开面板补一次
+    useEffect(syncIdentity, []);
     const run = (action: PetAction) => {
         const result = act(loadPet(), action);
         savePet(result.pet);

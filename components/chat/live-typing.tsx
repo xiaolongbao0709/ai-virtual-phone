@@ -10,6 +10,7 @@ import { resolveUserIdentity } from "@/lib/settings-storage";
 import { replyInChat } from "@/lib/companion";
 import { askCharacter, recentChat } from "@/lib/character-voice";
 import { cleanDraft, endCapture, loadDrafts, saveDrafts, startCapture } from "@/lib/live-draft";
+import { loadSoundConfig, playSound, saveSoundConfig } from "@/lib/sound-effects";
 import "./live-typing.css";
 
 const NOTE = "（系统提示：现在是实时打字模式，对方看着你一个字一个字打出来。回复简短、口语化，只发文字消息。对方能看到你的草稿：把你打出来又删掉的话写在 ~~ ~~ 里，放在改口后的话前面，比如：~~我等你好久了~~刚忙完？删掉的应该是你犹豫、嘴硬或没好意思说的话，每次回复有一两处即可。）";
@@ -28,7 +29,7 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
     const [composing, setComposing] = useState("");
     const [phase, setPhase] = useState<"idle" | "waiting" | "typing">("idle");
     const [prefs] = useState(loadPrefs);
-    const [sound, setSound] = useState(prefs.sound);
+    const [sound, setSound] = useState(() => prefs.sound && loadSoundConfig("typing").on);
     const [speed, setSpeed] = useState(prefs.speed);
     const speedRef = useRef(prefs.speed);
     const [viewport, setViewport] = useState<{ height: number; top: number; compact: boolean } | null>(null);
@@ -36,8 +37,6 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
     const [error, setError] = useState("");
     const [history, setHistory] = useState<"user" | "assistant" | null>(null);
     const run = useRef(0);
-    const soundOn = useRef(prefs.sound);
-    const audio = useRef<AudioContext | null>(null);
     const final = useRef("");
     const [ghosts, setGhosts] = useState<string[]>([]); // 这次回复里删掉过的话
 
@@ -54,10 +53,11 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
     const busy = useRef(false);
 
     useEffect(() => {
-        soundOn.current = sound;
         speedRef.current = speed;
-        kvSet(PREFS_KEY, JSON.stringify({ sound, watching, speed }));
-    }, [sound, speed, watching]);
+        kvSet(PREFS_KEY, JSON.stringify({ watching, speed }));
+    }, [speed, watching]);
+    // 旧版本单独记过“关闭打字声”，搬到提示音设置里
+    useEffect(() => { if (!prefs.sound) saveSoundConfig("typing", { on: false }); }, [prefs]);
 
     const clearTimers = () => { window.clearTimeout(pauseTimer.current); window.clearTimeout(hesitateTimer.current); };
 
@@ -94,20 +94,7 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
         view.addEventListener("scroll", fit);
         return () => { view.removeEventListener("resize", fit); view.removeEventListener("scroll", fit); };
     }, []);
-    useEffect(() => () => { run.current++; clearTimers(); void audio.current?.close(); }, []);
-
-    const click = () => {
-        const ctx = audio.current;
-        if (!ctx || !soundOn.current) return;
-        const osc = ctx.createOscillator(), gain = ctx.createGain();
-        osc.type = "square";
-        osc.frequency.value = 1400 + Math.random() * 500;
-        gain.gain.setValueAtTime(0.025, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.03);
-        osc.connect(gain).connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.03);
-    };
+    useEffect(() => () => { run.current++; clearTimers(); }, []);
 
     // 模拟输入法：先逐个敲拼音，再整词上屏
     const type = useCallback(async (lines: string[]) => {
@@ -127,10 +114,10 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
                         const letters = pinyin(piece, { toneType: "none", type: "array" }).join("");
                         for (let i = 1; i <= letters.length; i++) {
                             setComposing(letters.slice(0, i));
-                            click();
+                            playSound("typing");
                             if (!await wait(55 + Math.random() * 60)) return;
                         }
-                    } else click();
+                    } else playSound("typing");
                     done += piece;
                     setComposing("");
                     setShown(done);
@@ -141,7 +128,7 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
                 while (done.length > before.length) {
                     done = done.slice(0, -1);
                     setShown(done);
-                    click();
+                    playSound("typing");
                     if (!await wait(70)) return;
                 }
                 setGhosts(list => [...list, segment].slice(-3));
@@ -199,7 +186,6 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
         busy.current = true;
         setHistory(null);
         setError("");
-        audio.current ??= new AudioContext();
         const drafts = (loadDrafts()[id] ?? []).map(d => `~~${d}~~`).join("");
         try { await type([drafts + content]); }
         finally { busy.current = false; }
@@ -220,7 +206,6 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
         const seen = watching && edits.current.length ? `\n（你刚才看到对方在发送前：${edits.current.join("；")}。可以自然地提起。）` : "";
         edits.current = [];
         latest.current = committed.current = "";
-        audio.current ??= new AudioContext();
         setDraft("");
         setError("");
         setPhase("waiting");
@@ -260,7 +245,7 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
             <header className="lt-head">
                 <button type="button" aria-label="返回" onClick={onClose}>‹</button>
                 <div><h2>双屏打字</h2><small>{phase === "idle" ? "LIVE" : "回复中"}</small></div>
-                <button type="button" aria-label={sound ? "关闭打字声" : "打开打字声"} aria-pressed={sound} style={{ fontSize: 13 }} onClick={() => setSound(!sound)}>{sound ? "声 开" : "声 关"}</button>
+                <button type="button" aria-label={sound ? "关闭打字声" : "打开打字声"} aria-pressed={sound} style={{ fontSize: 13 }} onClick={() => { setSound(!sound); saveSoundConfig("typing", { on: !sound }); }}>{sound ? "声 开" : "声 关"}</button>
             </header>
 
             <div className="lt-tools">

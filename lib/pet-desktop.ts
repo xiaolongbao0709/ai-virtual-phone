@@ -3,11 +3,25 @@ import { lockPartners, partnerLook } from "./app-lock";
 import { askCharacter, recentChat } from "./character-voice";
 import { getDevice } from "./device";
 import { kvGet, kvSet } from "./kv-db";
+import { setMascotIdentity } from "./mascot-settings";
 
 const KEY = "pet-bind-v1";
 export const boundSession = () => kvGet(KEY) || "";
-export const bindSession = (sessionId: string) => kvSet(KEY, sessionId);
 export const boundPartner = () => lockPartners().find(p => p.sessionId === boundSession());
+
+/** 把绑定角色的最新名字、头像和人设交给桌宠 */
+export function syncIdentity() {
+    const character = boundPartner()?.character;
+    setMascotIdentity(character ? {
+        name: character.name,
+        avatar: character.avatar || "",
+        persona: [character.persona, character.personality].filter(Boolean).join("\n"),
+    } : null);
+}
+export function bindSession(sessionId: string) {
+    kvSet(KEY, sessionId);
+    syncIdentity();
+}
 
 /** 网页在后台时没法现场生成，放出去之前让角色先写好一批 */
 export async function putPetOnDesktop(): Promise<string | undefined> {

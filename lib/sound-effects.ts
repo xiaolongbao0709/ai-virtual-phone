@@ -1,9 +1,9 @@
 // 消息提示音、来电铃声和后台保活音频。设置与音频本体分开存，避免每次读开关都解析大字符串
 import { kvGet, kvRemove, kvSet } from "./kv-db";
 
-export type SoundKind = "send" | "receive" | "ringtone" | "keepalive";
+export type SoundKind = "send" | "receive" | "typing" | "ringtone" | "keepalive";
 export const SOUND_CHANGED_EVENT = "sound-settings-changed";
-export const SOUND_MAX_MB: Record<SoundKind, number> = { send: 1, receive: 1, ringtone: 3, keepalive: 8 };
+export const SOUND_MAX_MB: Record<SoundKind, number> = { send: 1, receive: 1, typing: 1, ringtone: 3, keepalive: 8 };
 
 export type SoundConfig = { on: boolean; volume: number; name?: string };
 const CONFIG_KEY = "sound_settings_v1";
@@ -11,6 +11,7 @@ const dataKey = (kind: SoundKind) => `sound_data_${kind}_v1`;
 const DEFAULTS: Record<SoundKind, SoundConfig> = {
     send: { on: true, volume: 0.6 },
     receive: { on: true, volume: 0.8 },
+    typing: { on: true, volume: 0.6 },
     ringtone: { on: true, volume: 0.8 },
     keepalive: { on: true, volume: 0.5 },
 };
@@ -87,6 +88,22 @@ function beep(ctx: AudioContext, notes: number[], volume: number) {
     });
 }
 
+// 打字声：一小段滤过的噪声，像按键轻响
+function keyTap(ctx: AudioContext, volume: number, at: number) {
+    const length = Math.floor(ctx.sampleRate * 0.028);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 4;
+    const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+    source.buffer = buffer;
+    filter.type = "bandpass";
+    filter.frequency.value = 2200 + Math.random() * 900;
+    filter.Q.value = 1.1;
+    gain.gain.value = volume * 0.6;
+    source.connect(filter).connect(gain).connect(ctx.destination);
+    source.start(at);
+}
+
 async function play(kind: SoundKind, loop: boolean): Promise<AudioBufferSourceNode | null> {
     const ctx = audioContext();
     if (!ctx) return null;
@@ -102,6 +119,7 @@ async function play(kind: SoundKind, loop: boolean): Promise<AudioBufferSourceNo
     if (!buffer) {
         if (kind === "send") beep(ctx, [880], volume);
         if (kind === "receive") beep(ctx, [988, 1319], volume);
+        if (kind === "typing") keyTap(ctx, volume, ctx.currentTime);
         return null;
     }
     const source = ctx.createBufferSource(), gain = ctx.createGain();
@@ -110,14 +128,16 @@ async function play(kind: SoundKind, loop: boolean): Promise<AudioBufferSourceNo
     gain.gain.value = volume;
     source.connect(gain).connect(ctx.destination);
     source.start();
+    // 打字声一个字响一次，长音频只取开头，免得叠成一片
+    if (kind === "typing") source.stop(ctx.currentTime + 0.25);
     return source;
 }
 
 const lastPlayed: Partial<Record<SoundKind, number>> = {};
 /** force 用于设置页试听：忽略开关和防连响 */
-export function playSound(kind: "send" | "receive" | "ringtone", force = false) {
+export function playSound(kind: "send" | "receive" | "typing" | "ringtone", force = false) {
     if (!force) {
-        if (!loadSoundConfig(kind).on || Date.now() - (lastPlayed[kind] ?? 0) < 350) return;
+        if (!loadSoundConfig(kind).on || Date.now() - (lastPlayed[kind] ?? 0) < (kind === "typing" ? 40 : 350)) return;
         lastPlayed[kind] = Date.now();
     }
     void play(kind, false).catch(e => console.warn("[sound] 播放失败", e));

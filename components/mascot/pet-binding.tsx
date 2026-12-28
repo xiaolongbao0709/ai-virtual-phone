@@ -43,6 +43,10 @@ export function PetBinding({ onBound }: { onBound: (name: string) => void }) {
                 <option value="">绑定角色…</option>
                 {partners.map(p => <option key={p.sessionId} value={p.sessionId}>{p.character.name}</option>)}
             </select>
+            {/* 没有桌面按钮时说清楚原因，免得以为功能不存在 */}
+            {!getDevice() && <span>{(window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+                ? "这个安装包里没有桌面桌宠，请更新打包工作流后重新打包安装"
+                : "放到手机桌面需要用安装的 APK 打开"}</span>}
             {status?.supported && (!status.permitted
                 ? <button type="button" style={button} onClick={() => void run(async () => getDevice()!.openOverlaySettings())}>开启悬浮窗权限</button>
                 : <button type="button" style={button} disabled={busy || !bound} onClick={() => void run(putPetOnDesktop)}>
