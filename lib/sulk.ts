@@ -1,6 +1,6 @@
 import { kvGet, kvSet } from "./kv-db";
 
-type Mood = { anger: number; lastId?: string; hurtId?: string; hurtAt?: number };
+type Mood = { anger: number; lastId?: string; hurtId?: string; hurtAt?: number; hurtText?: string };
 const EXPIRE = 60 * 60_000; // 一小时后自然消气
 type State = { enabled: boolean; moods: Record<string, Mood> };
 const KEY = "sulk-state-v1";
@@ -21,6 +21,18 @@ function stale(mood: Mood, history?: { id: string }[]) {
   return !mood.hurtAt || Date.now() - mood.hurtAt > EXPIRE || Boolean(history && !history.some(m => m.id === mood.hurtId));
 }
 
+/** 现在还没消气的角色 */
+export function angryMoods() {
+  const state = loadSulk();
+  if (!state.enabled) return [];
+  return Object.entries(state.moods).filter(([, m]) => m.anger > 0 && !stale(m))
+    .map(([characterId, m]) => ({ characterId, anger: m.anger, text: m.hurtText }));
+}
+export function calmSulk(characterId: string) {
+  const state = loadSulk();
+  if (state.moods[characterId]) { state.moods[characterId].anger = 0; save(state); }
+}
+
 /** 按最新一条用户消息更新情绪，并给提示词追加语气要求 */
 export function applySulk(
   characterId: string,
@@ -34,7 +46,7 @@ export function applySulk(
   const last = [...history].reverse().find(m => m.role === "user");
   if (last && last.id !== mood.lastId) {
     mood.lastId = last.id;
-    if (HURT.test(last.content)) { mood.anger = 100; mood.hurtId = last.id; mood.hurtAt = Date.now(); }
+    if (HURT.test(last.content)) { mood.anger = 100; mood.hurtId = last.id; mood.hurtAt = Date.now(); mood.hurtText = last.content.slice(0, 60); }
     else if (GIFT.test(last.content)) mood.anger = Math.max(0, mood.anger - 60);
     else if (SORRY.test(last.content)) mood.anger = Math.max(0, mood.anger - 50);
     else mood.anger = Math.max(0, mood.anger - 25); // 正常聊几句也会慢慢消气

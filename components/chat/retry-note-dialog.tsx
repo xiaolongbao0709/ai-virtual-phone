@@ -4,8 +4,9 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 
 /** 长按「重试」后弹出：原因可留空，留空就是普通重试。 */
-export function RetryNoteDialog({ onConfirm, onCancel }: { onConfirm: (reason: string) => void; onCancel: () => void }) {
+export function RetryNoteDialog({ onConfirm, onCancel, canRemember }: { onConfirm: (reason: string, remember: boolean) => void; onCancel: () => void; canRemember?: boolean }) {
     const [reason, setReason] = useState("");
+    const [remember, setRemember] = useState(false);
     const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
     return createPortal(
@@ -29,10 +30,14 @@ export function RetryNoteDialog({ onConfirm, onCancel }: { onConfirm: (reason: s
                         onChange={e => setReason(e.target.value)}
                         placeholder="为什么要重试？例如：语气太冷淡了（可不填）"
                     />
+                    {canRemember && <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+                        <input type="checkbox" checked={remember} disabled={!reason.trim()} onChange={e => setRemember(e.target.checked)} />
+                        以后都记住
+                    </label>}
                 </div>
                 <div className="modal-footer" data-ui="modal-footer">
                     <button type="button" className="ui-btn ui-btn-ghost" onClick={onCancel}>取消</button>
-                    <button type="button" className="ui-btn ui-btn-action" onClick={() => onConfirm(reason)}>重试</button>
+                    <button type="button" className="ui-btn ui-btn-action" onClick={() => onConfirm(reason, remember)}>重试</button>
                 </div>
             </div>
         </div>,

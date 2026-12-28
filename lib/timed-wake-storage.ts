@@ -20,6 +20,10 @@ export function makeTimedWakeId(sessionId: string): string {
     return `timed_wake_${sessionId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+// 约定提醒可以和别的定时并存，不互相覆盖
+const PROMISE = "timed_wake_promise_";
+export const makePromiseWakeId = (sessionId: string) => `${PROMISE}${sessionId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
 export function loadTimedWakeSchedules(): TimedWakeSchedule[] {
     if (typeof window === "undefined") return [];
     try {
@@ -39,7 +43,8 @@ function saveTimedWakeSchedules(schedules: TimedWakeSchedule[]): void {
 
 export function saveTimedWakeSchedule(schedule: TimedWakeSchedule): void {
     const all = loadTimedWakeSchedules();
-    const next = all.filter(item => item.sessionId !== schedule.sessionId);
+    const next = all.filter(item => item.id !== schedule.id
+        && (schedule.id.startsWith(PROMISE) || item.id.startsWith(PROMISE) || item.sessionId !== schedule.sessionId));
     next.push(schedule);
     saveTimedWakeSchedules(next);
 }

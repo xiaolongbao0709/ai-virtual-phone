@@ -1,11 +1,14 @@
 import { kvGet, kvSet, isKvHydrated } from "./kv-db";
 import { loadChatSessions, loadChatMessages } from "./chat-storage";
 import { ask } from "./time-capsule";
+import { parsePromise } from "./promise-time";
+import { cancelReminder } from "./promise-remind";
 
 export type Wish = {
   id: string; // 来源消息 id
   characterId: string; text: string; createdAt: string;
   doneAt?: number; scene?: string; removed?: boolean;
+  when?: number; asked?: boolean; wakeId?: string; // 带时间的约定
 };
 
 const KEY = "wishlist-v1";
@@ -16,6 +19,9 @@ export function loadWishes(): Wish[] {
 }
 function save(list: Wish[]) { kvSet(KEY, JSON.stringify(list)); }
 export function updateWish(id: string, patch: Partial<Wish>) {
+  const old = loadWishes().find(w => w.id === id);
+  // 做到了或删掉了，提醒一起取消
+  if (old?.wakeId && (patch.removed || patch.doneAt)) cancelReminder(old.wakeId);
   save(loadWishes().map(w => w.id === id ? { ...w, ...patch } : w));
 }
 
@@ -31,7 +37,14 @@ export function scanWishes() {
   for (const s of loadChatSessions()) {
     if (s.isGroup) continue;
     for (const m of loadChatMessages(s.id, 200)) {
-      if (m.role !== "user" || seen.has(m.id)) continue;
+      if (seen.has(m.id) || (m.role !== "user" && m.role !== "assistant")) continue;
+      // 只认还没过期的约定，翻旧记录不会冒出一堆
+      const promise = parsePromise(m.content, new Date(m.createdAt).getTime());
+      if (promise && promise.when > Date.now()) {
+        found.push({ id: m.id, characterId: s.contactId, ...promise, createdAt: m.createdAt });
+        continue;
+      }
+      if (m.role !== "user") continue;
       const hit = m.content.match(PATTERN);
       if (hit) found.push({ id: m.id, characterId: s.contactId, text: hit[0], createdAt: m.createdAt });
     }

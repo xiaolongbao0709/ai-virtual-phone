@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { ItemActions } from "./item-actions";
+import { ReminderControls } from "./promise-ask";
 import { Chips, Desk, Who } from "./desk";
 import { loadCharacters } from "@/lib/character-storage";
 import { addWish, completeWish, loadWishes, scanWishes } from "@/lib/wishlist";
@@ -40,7 +41,8 @@ export function WishlistApp({ onBack, onNotice }: { onBack: () => void; onNotice
         <div key={w.id} className="env-card">
           {w.doneAt && <span className="env-done">做到了</span>}
           <p><b>{w.text}</b></p>
-          <small>{new Date(w.createdAt).toLocaleDateString("zh-CN")}</small>
+          <small>{new Date(w.createdAt).toLocaleDateString("zh-CN")}{w.when && ` · 约在 ${new Date(w.when).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}`}{w.wakeId && " · 已设提醒"}</small>
+          {w.when && w.when > Date.now() && !w.wakeId && !w.doneAt && <ReminderControls wish={w} onDone={m => { onNotice?.(m); refresh(); }} />}
           {w.scene ? <p>{w.scene}</p>
             : <p><button type="button" className="env-btn is-quiet" disabled={busy} onClick={() => complete(w.id)}>{w.doneAt ? "重新生成剧情" : "完成，盖章"}</button></p>}
           <ItemActions kind="wish" characterId={w.characterId} id={w.id} onChange={refresh} />

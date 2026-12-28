@@ -52,6 +52,7 @@ import {
 } from "@/lib/menstrual-storage";
 import { CalendarMonthPage } from "./calendar/month-page";
 import { CalendarDetailPage } from "./calendar/detail-page";
+import { HealthPanel } from "./calendar/health-panel";
 import { CalendarEventEditModal, type CalendarEventDraft } from "./calendar/event-edit-modal";
 
 type OwnerOption = {
@@ -575,7 +576,7 @@ export function PhoneCalendarApp({
             todayIso={todayIso}
             itemsByDate={itemsByDate}
             cycleMap={cycleMap}
-            cyclePanel={cyclePanel}
+            cyclePanel={cyclePanel && <>{cyclePanel}<HealthPanel date={selectedDate} /></>}
             daysPerPage={config.daysPerPage}
             onOpenDaysPicker={() => setShowDaysPanel(true)}
             onOpenCycleSettings={selectedOwner?.ownerType === "user" ? openMenstrualSettings : null}

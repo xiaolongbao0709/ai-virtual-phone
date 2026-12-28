@@ -12,6 +12,7 @@ import {
   closeMascotPanel,
   deactivateMascot,
 } from "@/lib/mascot-state";
+import { PetCare } from "./pet-care";
 import { getMascotContext, subscribeMascotContext } from "@/lib/mascot-context";
 import { mascotNavigate, DIY_WIDGET_PREVIEW_EVENT, type DiyWidgetPreviewEventDetail, type DiyWidgetPreviewRequest } from "@/lib/mascot-events";
 import { DIY_WIDGET_GUARD_STYLE } from "@/components/widgets/diy-widget-renderer";
@@ -2237,6 +2238,7 @@ export function MascotFloat() {
             >
               {/* 模块抽屉 — 任何页面都显示，作为统一的顶部把手 */}
               {moduleDrawer}
+              <PetCare />
               {isDesktop ? (
                 <>
                   {/* Chat section */}

@@ -1,5 +1,6 @@
 "use client";
 
+import { LockSection } from "./lock-section";
 import { getAppLock, type InstalledApp, type LockStatus } from "@/lib/app-lock";
 
 type Props = { status: LockStatus; apps: InstalledApp[]; onStatus: (s: LockStatus) => void; onNotice: (msg: string) => void };
@@ -25,8 +26,7 @@ export function AppLockCheck({ status, apps, onStatus, onNotice }: Props) {
     ].join("\n");
 
     return (
-        <section style={{ padding: 16, borderRadius: 20, border: "1px solid rgba(128,128,128,.22)", background: "rgba(128,128,128,.07)", display: "flex", flexDirection: "column", gap: 8 }}>
-            <p>锁机自检</p>
+        <LockSection title={<>锁机自检</>}>
             {items.map(([label, ok]) => <p key={label}>{ok ? "✅" : "⚠️"} {label}</p>)}
             {status.enabled && !status.running && <p className="menu-group-desc">权限开着但服务没运行：到无障碍设置里关掉再开一次。</p>}
             <p className="menu-group-desc">打开任意一个应用再回来，这里应该显示它。最近识别到：{seen ? `${seenName}（${seen}）` : "还没有"}</p>
@@ -38,6 +38,6 @@ export function AppLockCheck({ status, apps, onStatus, onNotice }: Props) {
                 <button type="button" className="ui-btn ui-btn-ghost" onClick={() => void lock.openAccessibility().catch(fail)}>无障碍设置</button>
                 <button type="button" className="ui-btn ui-btn-ghost" onClick={() => void navigator.clipboard.writeText(report()).then(() => onNotice("诊断信息已复制"), fail)}>复制诊断信息</button>
             </div>
-        </section>
+        </LockSection>
     );
 }

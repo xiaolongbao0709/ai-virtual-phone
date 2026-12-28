@@ -5,6 +5,7 @@ import { appendRetryNote } from "./retry-note";
 import { getScreenShare, screenShareNote } from "./screen-share";
 import { expandSocialLinks } from "./chat-link";
 import { noPuppetHint, stripUserImpersonation } from "./reply-guard";
+import { replyRulesPrompt } from "./reply-rules";
 import { applySulk, sulkDelay } from "./sulk";
 import { createSseJsonParser } from "./sse-json";
 import { maybeAppendShortcutCapability } from "./offline-shortcut-capability";
@@ -2034,6 +2035,8 @@ export async function buildChatPromptMessages(
     if (!promptProfile?.output && !session.isGroup && (options?.appId ?? "chat") === "chat") {
         llmMessages.push({ role: "system", content: noPuppetHint(userIdentity?.name || "用户", character.name, isOfflineMode) });
     }
+    const replyRules = !promptProfile?.output && !session.isGroup && (options?.appId ?? "chat") === "chat" ? replyRulesPrompt(character.id) : "";
+    if (replyRules) llmMessages.push({ role: "system", content: replyRules });
     appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled };

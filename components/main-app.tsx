@@ -12,6 +12,7 @@ import { ImageMemoryScheduler } from "@/components/image-memory-scheduler";
 import { DesktopShell } from "./desktop-shell";
 import { HolidayCardHost } from "./holiday-cards";
 import { FocusHost } from "./chat/focus-companion";
+import { PromiseAsk } from "./diary/promise-ask";
 import { AppLockHost } from "./app-lock-host";
 import { DailySongScheduler } from "./music/daily-song-scheduler";
 import { OfflinePushRevampAnnouncement } from "./offline-push-revamp-announcement";
@@ -326,6 +327,7 @@ export function MainApp() {
             <OfflinePushRevampAnnouncement />
             <HolidayCardHost />
             <FocusHost />
+            <PromiseAsk />
             <AppLockHost />
             <DailySongScheduler />
             <CloudBackupScheduler />

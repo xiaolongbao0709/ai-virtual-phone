@@ -98,6 +98,24 @@ export async function partnerLines(sessionId: string, minutes: number, task: str
     return text.split("\n").map(l => l.trim()).filter(Boolean).slice(0, 6);
 }
 
+/** 聊天里开专注时顺便锁应用：和锁机页面走同一套记录，结束后角色照常回应 */
+export async function startSupervisedLock(sessionId: string, minutes: number, task: string): Promise<void> {
+    const lock = getAppLock();
+    if (!lock) throw new Error("这个安装包没有锁机功能");
+    const look = await partnerLook(sessionId);
+    try { look.lines = await partnerLines(sessionId, minutes, task); }
+    catch (e) { console.warn("[AppLock] 台词没写成，用默认的", e); }
+    const next = await lock.start({ minutes, ...look });
+    setLockRecord({ sessionId, minutes, endsAt: next.endsAt });
+}
+
+/** 权限开了、名单有内容、现在没在锁定或番茄钟里，才能开 */
+export async function canStartLock(): Promise<boolean> {
+    const status = await getAppLock()?.status();
+    return Boolean(status?.enabled && (status.mode === "white" || status.packages.length > 0)
+        && status.endsAt <= Date.now() && (status.pomodoro?.end ?? 0) <= Date.now());
+}
+
 /** 向角色求情，由 TA 决定放不放 */
 export async function pleadWithPartner(record: LockRecord, reason: string, attempts: number): Promise<{ agreed: boolean; reply: string }> {
     const found = partner(record.sessionId);

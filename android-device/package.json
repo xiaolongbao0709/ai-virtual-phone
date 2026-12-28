@@ -1,0 +1,1 @@
+{ "name": "float-device", "version": "1.0.0", "description": "Float 的手机健康数据、闹钟和界面缩放", "capacitor": { "android": { "src": "android" } } }

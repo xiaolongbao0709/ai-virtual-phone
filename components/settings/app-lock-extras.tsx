@@ -1,11 +1,11 @@
 "use client";
 
+import { LockSection } from "./lock-section";
 import { useState, type CSSProperties } from "react";
 import { getAppLock, lockPartners, partnerLines, partnerLook, shrinkImage, type LockStatus } from "@/lib/app-lock";
 import { getTaLock, setTaLock } from "@/lib/lock-directive";
 
 type Props = { status: LockStatus; onStatus: (s: LockStatus) => void; onNotice: (msg: string) => void };
-const card: CSSProperties = { padding: 16, borderRadius: 20, border: "1px solid rgba(128,128,128,.22)", background: "rgba(128,128,128,.07)", display: "flex", flexDirection: "column", gap: 10 };
 const row: CSSProperties = { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" };
 const chip = (on: boolean) => `ui-btn ${on ? "ui-btn-action" : "ui-btn-ghost"}`;
 const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -43,8 +43,7 @@ function Schedule({ status, onStatus, onNotice }: Props) {
         finally { setBusy(false); }
     };
     return (
-        <section style={card}>
-            <p>定时锁机（{status.schedule!.enabled ? `已开启 ${toTime(status.schedule!.start)}–${toTime(status.schedule!.end)}` : "未开启"}）</p>
+        <LockSection title={<>定时锁机（{status.schedule!.enabled ? `已开启 ${toTime(status.schedule!.start)}–${toTime(status.schedule!.end)}` : "未开启"}）</>}>
             <div style={row}>
                 <input className="ui-input" type="time" style={{ width: 120 }} value={toTime(form.start)} onChange={e => setForm({ ...form, start: fromTime(e.target.value) })} />
                 到
@@ -61,7 +60,7 @@ function Schedule({ status, onStatus, onNotice }: Props) {
                 {status.schedule!.enabled && <button type="button" className="ui-btn ui-btn-ghost" disabled={busy || locked} onClick={() => void save(false)}>关闭定时</button>}
             </div>
             <p className="menu-group-desc">星期按开始时间那天算，可以跨零点，最长 12 小时。如果现在就在时段里，保存后立刻锁定。</p>
-        </section>
+        </LockSection>
     );
 }
 
@@ -69,14 +68,13 @@ function TaLock({ onNotice }: Props) {
     const [setting, setSetting] = useState(getTaLock);
     const update = (next: typeof setting) => { setSetting(next); setTaLock(next); };
     return (
-        <section style={card}>
-            <p>允许 TA 主动锁我</p>
+        <LockSection title={<>允许 TA 主动锁我</>}>
             <PartnerSelect value={setting.sessionId} none="关闭" onChange={sessionId => { update({ ...setting, sessionId }); onNotice(sessionId ? "已允许 TA 在聊天里锁机" : "已关闭"); }} />
             {setting.sessionId && <div style={row}>单次最多
                 {[15, 30, 60, 120].map(m => <button key={m} type="button" aria-pressed={setting.maxMinutes === m} className={chip(setting.maxMinutes === m)} onClick={() => update({ ...setting, maxMinutes: m })}>{m} 分</button>)}
             </div>}
             <p className="menu-group-desc">只在和 TA 的私聊里生效。提前解除后 30 分钟内 TA 不能再锁。</p>
-        </section>
+        </LockSection>
     );
 }
 
@@ -95,8 +93,7 @@ function Style({ status, onStatus, onNotice }: Props) {
         else onNotice("这张图片读不出来");
     };
     return (
-        <section style={card}>
-            <p>锁屏样式</p>
+        <LockSection title={<>锁屏样式</>}>
             <div style={row}>
                 {[["purple", "夜紫"], ["ocean", "深海"], ["forest", "森林"], ["black", "纯黑"]].map(([id, label]) => (
                     <button key={id} type="button" aria-pressed={style.theme === id} className={chip(style.theme === id)} onClick={() => void apply({ theme: id })}>{label}</button>
@@ -111,7 +108,7 @@ function Style({ status, onStatus, onNotice }: Props) {
                     return <button key={v} type="button" aria-pressed={on} className={chip(on)} onClick={() => void apply({ textScale: Number(v) })}>{label}</button>;
                 })}
             </div>
-        </section>
+        </LockSection>
     );
 }
 
@@ -126,8 +123,7 @@ function Stats({ status }: Props) {
     const max = Math.max(1, ...week.map(d => d.value));
     const done = history.filter(h => h.completed).length;
     return (
-        <section style={card}>
-            <p>专注记录</p>
+        <LockSection title={<>专注记录</>}>
             <p className="menu-group-desc">今天 {week[6].value} 分钟 · 累计 {minutes(history)} 分钟 · 坚持到底 {done}/{history.length} 次</p>
             <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 110 }}>
                 {week.map(d => (
@@ -144,11 +140,12 @@ function Stats({ status }: Props) {
                     <span>{minutes([h])} 分 · 拦 {h.attempts} 次 · {h.completed ? "完成" : "提前解除"}</span>
                 </div>
             ))}
-        </section>
+        </LockSection>
     );
 }
 
-export function AppLockExtras(props: Props) {
+export function AppLockExtras({ tab, ...props }: Props & { tab: "list" | "log" | "setup" }) {
     if ((props.status.version ?? 1) < 3) return <p className="menu-group-desc">定时锁机、锁屏样式和专注记录需要重新打包安装 APK。</p>;
-    return <><Schedule {...props} /><TaLock {...props} /><Style {...props} /><Stats {...props} /></>;
+    if (tab === "list") return <><Schedule {...props} /><TaLock {...props} /></>;
+    return tab === "log" ? <Stats {...props} /> : <Style {...props} />;
 }

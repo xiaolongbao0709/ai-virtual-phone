@@ -1,6 +1,7 @@
 "use client";
 
 import { loadSulk, setSulkEnabled } from "@/lib/sulk";
+import { MoodPanel } from "./mood-panel";
 import { ExchangeDiaryApp } from "./exchange-diary-app";
 import { WishlistApp } from "./wishlist-app";
 import { TimeCapsuleApp } from "./time-capsule-app";
@@ -95,6 +96,7 @@ export function DiaryApp({ onClose, onNotice }: DiaryAppProps) {
           <span><b>吵架与和好</b><small>角色会闹别扭；关闭即和好</small></span>
           <input type="checkbox" role="switch" checked={sulkOn} onChange={e => { setSulkEnabled(e.target.checked); setSulkOn(e.target.checked); }} />
         </label>
+        <MoodPanel key={String(sulkOn)} />
       </main>
     </section>
   );

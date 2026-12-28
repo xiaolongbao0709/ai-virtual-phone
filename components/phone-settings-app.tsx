@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, createContext, type CSSProperties, type ReactNode } from "react";
-import { Activity, Check, ChevronRight, Clock, Database, FileText, Fingerprint, Globe, HardDrive, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, Lock, LogOut, MessageSquare, Mic, SlidersHorizontal, UserCircle, Wrench, X, CloudUpload } from "lucide-react";
+import { Activity, Check, ChevronRight, Clock, Database, FileText, Fingerprint, Globe, HardDrive, History, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, Lock, LogOut, MessageSquare, Mic, SlidersHorizontal, UserCircle, Wrench, X, CloudUpload } from "lucide-react";
 import { ConfirmDialog } from "./ui/modal";
 import { useAccount } from "@/lib/account-context";
 import { isSelfHostedModeEnabled } from "@/lib/self-hosting";
@@ -22,6 +22,7 @@ import { ToolboxSettings } from "./settings/toolbox-settings";
 import { ModerationCenter } from "./settings/moderation-center";
 import { AgentComputerSettings } from "./settings/agent-computer-settings";
 import { AppLockSettings } from "./settings/app-lock-settings";
+import { ChangelogPage } from "./settings/changelog-page";
 import { isNativeApk } from "@/lib/app-lock";
 import { fetchIsAdmin } from "@/lib/moderation-client";
 import { PageShell } from "./ui/page-shell";
@@ -61,6 +62,7 @@ type SubPage =
     | "agentComputer"
     | "moderation"
     | "appLock"
+    | "changelog"
     | "about";
 
 const SETTINGS_MENU = [
@@ -188,6 +190,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                 ? "管理中心"
                 : currentPage === "appLock"
                     ? "应用锁机"
+                : currentPage === "changelog"
+                    ? "更新日志"
                 : SETTINGS_MENU.find(m => m.id === currentPage)?.label || "设置";
     const title = subpageTitle || defaultTitle;
 
@@ -332,6 +336,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                 return <ModerationCenter onNotice={onNotice} />;
             case "appLock":
                 return <AppLockSettings onNotice={onNotice} />;
+            case "changelog":
+                return <ChangelogPage />;
             case "identity":
                 return <UserIdentitySettings />;
             case "about":
@@ -467,6 +473,12 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                 </div>
                             </div>
                         )}
+                        <div>
+                            <h3 className="settings-menu-section-title">Updates</h3>
+                            <div className="mt-[10px]">
+                                <MenuGroup items={[{ icon: History, label: "更新日志", desc: "查看往期更新公告", onClick: () => setCurrentPage("changelog") }]} />
+                            </div>
+                        </div>
                         {isAdmin ? (
                             <div className="settings-moderation-section">
                                 <h3 className="settings-menu-section-title">Moderation</h3>

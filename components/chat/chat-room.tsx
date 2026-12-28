@@ -11,6 +11,7 @@ import { PhotoTaskSheet } from "./photo-task-sheet";
 import { FocusDialog } from "./focus-companion";
 import { LiveTyping } from "./live-typing";
 import { buildRetryNote } from "@/lib/retry-note";
+import { addReplyRule } from "@/lib/reply-rules";
 import { chatBubbleCSS } from "@/lib/nine-patch";
 import { RouteModal, routeText } from "./route-card";
 import { forwardRef, Fragment, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -6656,8 +6657,10 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             {retryTarget && (
                 <RetryNoteDialog
                     onCancel={() => setRetryTarget(null)}
-                    onConfirm={reason => {
+                    canRemember={!session.isGroup}
+                    onConfirm={(reason, remember) => {
                         setRetryTarget(null);
+                        if (remember) addReplyRule(session.contactId, reason);
                         if (retryTarget.kind === "offline") void handleOfflineRetryFrom(retryTarget.id, reason);
                         else void handleRetry(retryTarget.id, reason);
                     }}

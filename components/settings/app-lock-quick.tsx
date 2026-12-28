@@ -1,10 +1,10 @@
 "use client";
 
+import { LockSection } from "./lock-section";
 import { useState, type CSSProperties } from "react";
 import type { LockHistory } from "@/lib/app-lock";
 import { loadPresets, loadReport, savePresets, writeWeekReport, type LockPreset } from "@/lib/app-lock-extra-web";
 
-const card: CSSProperties = { padding: 16, borderRadius: 20, border: "1px solid rgba(128,128,128,.22)", background: "rgba(128,128,128,.07)", display: "flex", flexDirection: "column", gap: 10 };
 const row: CSSProperties = { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" };
 
 export function AppLockPresets({ current, disabled, onStart }: {
@@ -14,8 +14,7 @@ export function AppLockPresets({ current, disabled, onStart }: {
     const [name, setName] = useState("");
     const update = (next: LockPreset[]) => { setPresets(next); savePresets(next); };
     return (
-        <section style={card}>
-            <p>一键方案</p>
+        <LockSection title={<>一键方案</>}>
             {presets.map(p => (
                 <div key={p.id} style={{ ...row, justifyContent: "space-between" }}>
                     <span>{p.name}<br /><small style={{ opacity: .6 }}>{p.minutes} 分钟{p.task ? ` · ${p.task}` : ""}</small></span>
@@ -30,7 +29,7 @@ export function AppLockPresets({ current, disabled, onStart }: {
                 <button type="button" className="ui-btn ui-btn-ghost" disabled={!name.trim() || current.minutes < 1} onClick={() => { update([...presets, { ...current, id: String(Date.now()), name: name.trim() }]); setName(""); }}>存为方案</button>
             </div>
             <p className="menu-group-desc">保存当前选的时长、监督角色和要做的事。</p>
-        </section>
+        </LockSection>
     );
 }
 
@@ -44,10 +43,9 @@ export function AppLockReport({ history, sessionId, onNotice }: { history: LockH
         finally { setBusy(false); }
     };
     return (
-        <section style={card}>
-            <p>TA 的专注周报</p>
+        <LockSection title={<>TA 的专注周报</>}>
             {report && <p style={{ padding: "12px 16px", borderRadius: 16, background: "rgba(240,166,184,.18)", whiteSpace: "pre-wrap" }}>{report.text}<br /><small style={{ opacity: .6 }}>{report.from} · {new Date(report.at).toLocaleDateString("zh-CN")}</small></p>}
             <button type="button" className="ui-btn ui-btn-action" disabled={busy} onClick={() => void write()}>{busy ? "TA 在写…" : "写本周总结"}</button>
-        </section>
+        </LockSection>
     );
 }
