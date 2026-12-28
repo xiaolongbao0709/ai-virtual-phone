@@ -1,6 +1,7 @@
 import { kvGet, kvSet } from "./kv-db";
 
-type Mood = { anger: number; lastId?: string };
+type Mood = { anger: number; lastId?: string; hurtId?: string; hurtAt?: number };
+const EXPIRE = 60 * 60_000; // 一小时后自然消气
 type State = { enabled: boolean; moods: Record<string, Mood> };
 const KEY = "sulk-state-v1";
 
@@ -15,6 +16,11 @@ export function loadSulk(): State {
 function save(state: State) { kvSet(KEY, JSON.stringify(state)); }
 export function setSulkEnabled(enabled: boolean) { save({ enabled, moods: {} }); }
 
+/** 过期、或惹生气的那句话已经不在聊天记录里（清空、删除了），就算消气 */
+function stale(mood: Mood, history?: { id: string }[]) {
+  return !mood.hurtAt || Date.now() - mood.hurtAt > EXPIRE || Boolean(history && !history.some(m => m.id === mood.hurtId));
+}
+
 /** 按最新一条用户消息更新情绪，并给提示词追加语气要求 */
 export function applySulk(
   characterId: string,
@@ -24,12 +30,14 @@ export function applySulk(
   const state = loadSulk();
   if (!state.enabled) return;
   const mood = state.moods[characterId] ?? { anger: 0 };
+  if (mood.anger > 0 && stale(mood, history)) { mood.anger = 0; state.moods[characterId] = mood; save(state); }
   const last = [...history].reverse().find(m => m.role === "user");
   if (last && last.id !== mood.lastId) {
     mood.lastId = last.id;
-    if (HURT.test(last.content)) mood.anger = 100;
+    if (HURT.test(last.content)) { mood.anger = 100; mood.hurtId = last.id; mood.hurtAt = Date.now(); }
     else if (GIFT.test(last.content)) mood.anger = Math.max(0, mood.anger - 60);
     else if (SORRY.test(last.content)) mood.anger = Math.max(0, mood.anger - 50);
+    else mood.anger = Math.max(0, mood.anger - 25); // 正常聊几句也会慢慢消气
     state.moods[characterId] = mood;
     save(state);
   }
@@ -44,7 +52,8 @@ export function applySulk(
 
 export async function sulkDelay(characterId: string, signal?: AbortSignal) {
   const state = loadSulk();
-  const anger = state.enabled ? state.moods[characterId]?.anger ?? 0 : 0;
+  const mood = state.moods[characterId];
+  const anger = state.enabled && mood && !stale(mood) ? mood.anger : 0;
   if (anger <= 0 || signal?.aborted) return;
   await new Promise<void>(resolve => {
     const done = () => { clearTimeout(timer); signal?.removeEventListener("abort", done); resolve(); };

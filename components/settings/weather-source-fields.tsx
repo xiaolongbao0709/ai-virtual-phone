@@ -28,7 +28,7 @@ export function WeatherSourceFields({ legacyKey }: { legacyKey?: string }) {
             <span className="menu-desc">优先接口失败时，自动换免 key 的和已填 key 的接口。</span>
             {WEATHER_PROVIDERS.filter(p => p.needsKey).map(p => (
                 <label key={p.id} className="menu-desc flex flex-col gap-1">
-                    {p.name} key
+                    {p.name.replace(/（.*/, "")} key
                     <Input type="password" autoComplete="off" value={source.keys[p.id] || ""} placeholder="不用可以留空"
                         onChange={e => save({ keys: { ...source.keys, [p.id]: e.target.value } })} />
                 </label>

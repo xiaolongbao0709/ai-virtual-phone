@@ -4,6 +4,7 @@
 import { groupPlacesPrompt } from "./chat-places";
 import { appendRetryNote } from "./retry-note";
 import { expandSocialLinks } from "./chat-link";
+import { noPuppetHint, stripUserImpersonation } from "./reply-guard";
 import { ChatSession, ChatMessage, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled } from "./chat-storage";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
 import { appendChatBackgroundContext } from "./chat-background-vision";
@@ -146,6 +147,7 @@ export function annotateGroupHistory(
 export function parseGroupChatResponse(
     text: string,
     nameToId: Map<string, string>,
+    userName?: string,
 ): { characterId: string; characterName: string; responseText: string }[] {
     const names = [...nameToId.keys()];
     // 通用切分：任何 [名字]: 行都开启新段落——包括被踢成员、冒用的用户名或
@@ -178,7 +180,7 @@ export function parseGroupChatResponse(
 
     const rawResults: { characterId: string; characterName: string; responseText: string }[] = [];
     for (const seg of segments) {
-        const content = seg.lines.join("\n").trim();
+        const content = stripUserImpersonation(seg.lines.join("\n").trim(), userName, seg.name);
         if (!content) continue;
         const charId = nameToId.get(seg.name);
         if (!charId) continue;
@@ -520,6 +522,9 @@ async function buildGroupChatPromptMessages(
         }));
         const places = await groupPlacesPrompt(members, !!loadChatAppSettings().timeAware, !!session.isSpectator);
         if (places) llmMessages.push({ role: "system", content: places });
+    }
+    if (!promptProfile?.output) {
+        llmMessages.push({ role: "system", content: noPuppetHint(userName, "本群里的各个角色（仍按 [角色名]: 分开）", isOfflineMode) });
     }
     appendEmptyGenerateGuardMessage(llmMessages, config, history);
 
@@ -930,7 +935,7 @@ export async function generateGroupChatCompletion(
         // Push text to UI immediately before tool execution (parse per-character for proper avatar/name)
         if (callbacks?.onTextPart) {
             throwIfAborted(options?.signal);
-            const intermediateResults = parseGroupChatResponse(filteredOutput, nameToId);
+            const intermediateResults = parseGroupChatResponse(filteredOutput, nameToId, userName);
             const responseRoundId = createResponseRoundId();
             const editableResponseText = buildEditableGroupRoundText(intermediateResults);
             for (const r of intermediateResults) {
@@ -1093,7 +1098,7 @@ export async function generateGroupChatCompletion(
 
     // Parse final output into per-character results
     throwIfAborted(options?.signal);
-    const parsed = parseGroupChatResponse(finalRawOutput, nameToId);
+    const parsed = parseGroupChatResponse(finalRawOutput, nameToId, userName);
 
     const finalResults: typeof parsed = [];
     for (const r of parsed) {

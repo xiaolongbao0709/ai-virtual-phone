@@ -4,6 +4,7 @@ import { placesPrompt } from "./chat-places";
 import { appendRetryNote } from "./retry-note";
 import { getScreenShare, screenShareNote } from "./screen-share";
 import { expandSocialLinks } from "./chat-link";
+import { noPuppetHint, stripUserImpersonation } from "./reply-guard";
 import { applySulk, sulkDelay } from "./sulk";
 import { createSseJsonParser } from "./sse-json";
 import { maybeAppendShortcutCapability } from "./offline-shortcut-capability";
@@ -2030,6 +2031,9 @@ export async function buildChatPromptMessages(
         const places = await placesPrompt(session.id, loadChatAppSettings().timeAware);
         if (places) llmMessages.push({ role: "system", content: places });
     }
+    if (!promptProfile?.output && !session.isGroup && (options?.appId ?? "chat") === "chat") {
+        llmMessages.push({ role: "system", content: noPuppetHint(userIdentity?.name || "用户", character.name, isOfflineMode) });
+    }
     appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled };
@@ -2281,6 +2285,7 @@ async function generateNativeChatCompletion(
         }
         // 剔除预设配置的文本片段（<思考结束> 等残留标签）
         displayContent = stripPresetTexts(displayContent, preset);
+        if ((options?.appId ?? "chat") === "chat") displayContent = stripUserImpersonation(displayContent, userIdentity?.name, character.name);
 
         const { cleanText: afterActionStrip, actions } = parseActionTags(displayContent);
         if (actions.length > 0) {
@@ -2759,6 +2764,7 @@ async function generateChatCompletionCore(
         }
         // 剔除预设配置的文本片段（<思考结束> 等残留标签），不进入消息/提示词
         filteredOutput = stripPresetTexts(filteredOutput, preset);
+        if ((options?.appId ?? "chat") === "chat") filteredOutput = stripUserImpersonation(filteredOutput, userIdentity?.name, character.name);
 
         // Parse actions (朋友圈 etc) — strip from display text but keep tool tags
         const { cleanText: afterActionStrip, actions } = parseActionTags(filteredOutput);
@@ -2972,6 +2978,7 @@ async function generateChatCompletionCore(
                     }
                     // 剔除预设配置的文本片段（<思考结束> 等残留标签）
                     finalOutput = stripPresetTexts(finalOutput, preset);
+                    if ((options?.appId ?? "chat") === "chat") finalOutput = stripUserImpersonation(finalOutput, userIdentity?.name, character.name);
                     await callbacks?.onTextPart?.(finalOutput);
                     parts.push({ text: finalOutput });
                     if (bailoutRef.shortcutHandles.length > 0) bailoutRef.shortcutCompleted = true;

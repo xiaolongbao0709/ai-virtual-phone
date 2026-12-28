@@ -1,18 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isMediaUrl, parseSharePage, platformOf } from "@/lib/social-link";
+import { isMediaUrl, isProfileUrl, parseProfilePage, parseSharePage, platformOf } from "@/lib/social-link";
 
 export const maxDuration = 60;
 const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 const MAX_HTML = 3_000_000, MAX_MEDIA = 40_000_000;
 
 /** 只访问白名单域名；每一次跳转都重新检查，避免被带去内网 */
-async function safeFetch(start: string, allowed: (url: string) => boolean, timeout = 10_000): Promise<Response> {
+async function safeFetch(start: string, allowed: (url: string) => boolean, timeout = 10_000, seen?: (url: string) => void): Promise<Response> {
     let url = start;
     for (let hop = 0; hop < 6; hop++) {
         if (!allowed(url)) throw new Error("链接跳转到了不支持的网站");
         const res = await fetch(url, { redirect: "manual", headers: { "User-Agent": UA, "Accept-Language": "zh-CN" }, signal: AbortSignal.timeout(timeout), cache: "no-store" });
         const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
-        if (!next) return res;
+        if (!next) { seen?.(url); return res; }
         url = new URL(next, url).href;
     }
     throw new Error("跳转次数过多");
@@ -60,9 +60,16 @@ export async function POST(req: NextRequest) {
         const { url } = await req.json();
         const platform = typeof url === "string" ? platformOf(url) : null;
         if (!platform) return NextResponse.json({ error: "只支持抖音、快手、小红书链接" }, { status: 400 });
-        const res = await safeFetch(url, u => Boolean(platformOf(u)));
+        let finalUrl = url;
+        const res = await safeFetch(url, u => Boolean(platformOf(u)), 10_000, u => { finalUrl = u; });
         if (!res.ok) throw new Error(`平台返回 ${res.status}`);
-        const post = parseSharePage((await readLimited(res, MAX_HTML)).toString("utf8"));
+        const html = (await readLimited(res, MAX_HTML)).toString("utf8");
+        if (isProfileUrl(finalUrl)) {
+            const profile = parseProfilePage(html);
+            if (!profile) return NextResponse.json({ error: "没有读到主页内容", profilePage: finalUrl }, { status: 502 });
+            return NextResponse.json({ profile, platform });
+        }
+        const post = parseSharePage(html);
         // 只拿到站点名说明撞上了验证页
         if (!post.text && !post.images.length && !post.video) throw new Error("没有读到帖子内容（可能被平台要求验证或帖子不可见）");
         return NextResponse.json({ ...post, platform });

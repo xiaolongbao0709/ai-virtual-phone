@@ -2,6 +2,7 @@
 // 用客户端同一条解析管线（输出正则 → parseAndSaveResponse）落进聊天记录。
 
 import { parseAndSaveResponse, scheduleFollowUp } from "./follow-up-service";
+import { stripUserImpersonation } from "./reply-guard";
 import { applyOutputRegex } from "./llm-prompt-assembler";
 import type { RegexConfig } from "./settings-types";
 import { stripHallucinatedTimestamps } from "./llm-provider-adapter";
@@ -119,6 +120,7 @@ export async function consumeServerOutbox(options?: { silent?: boolean; force?: 
                                     const activeTags = getActiveAppTags(replyMeta?.appId ?? "chat", { appTags: replyMeta?.appTags });
                                     text = applyOutputRegex(text, regexes, { macroEngine, activeTags });
                                 }
+                                if ((replyMeta?.appId ?? "chat") === "chat") text = stripUserImpersonation(text, replyMeta?.userName, replyMeta?.characterName);
                                 const { hasVisible, newCount, stateValues } = await parseAndSaveResponse(
                                     text,
                                     replySessionId,
@@ -230,6 +232,7 @@ export async function consumeServerOutbox(options?: { silent?: boolean; force?: 
                             name: rawMarker.name,
                         }
                         : undefined;
+                    if ((meta.appId ?? "chat") === "chat") text = stripUserImpersonation(text, meta.userName, meta.characterName);
                     const { hasVisible, newCount, stateValues } = await parseAndSaveResponse(
                         text,
                         sessionId,

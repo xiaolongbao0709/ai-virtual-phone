@@ -19,6 +19,14 @@ export const isMediaUrl = (raw: string) => { const u = parse(raw); return Boolea
 /** 分享文字里常混着口令和表情，只取第一个认得的链接 */
 export const extractSocialUrl = (text: string) => (text.match(/https?:\/\/[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+/g) ?? []).find(u => platformOf(u)) ?? null;
 
+/** 是不是个人主页（用跳转后的最终地址判断） */
+export const isProfileUrl = (raw: string) => {
+    const u = parse(raw);
+    return Boolean(u && platformOf(raw) && /\/(user\/profile|share\/user|user|profile|fw\/user)\/[^/]+\/?$/.test(u.pathname));
+};
+
+export type SharedProfile = { name: string; bio: string; account: string; location: string; stats: string[]; posts: string[] };
+
 export type SharedPost = { title: string; text: string; author: string; images: string[]; video: string };
 
 const unescape = (s: string) => s.replace(/\\u002F/gi, "/").replace(/&quot;/g, "\"").replace(/&#x2F;/gi, "/").replace(/&amp;/g, "&").replace(/\\u0026/gi, "&");
@@ -104,3 +112,44 @@ export function parseSharePage(html: string): SharedPost {
         video: state?.video || (isMediaUrl(ogVideo) ? ogVideo : ""),
     };
 }
+
+/** 解析个人主页内嵌数据；认不出昵称就返回 null，交给通用网页读取 */
+export function parseProfilePage(html: string): SharedProfile | null {
+    for (const m of html.matchAll(/window\.(?:_ROUTER_DATA|__INITIAL_STATE__|INIT_STATE|__APOLLO_STATE__)\s*=\s*(?=\{)/g)) {
+        let root: unknown;
+        try { root = JSON.parse(cutObject(html, m.index! + m[0].length).replace(/([:\[,])\s*undefined(?=\s*[,}\]])/g, "$1null")); } catch { continue; }
+        let user: Obj | null = null, counts: Obj[] = [];
+        const posts = new Set<string>();
+        const walk = (node: unknown, depth: number) => {
+            if (!node || typeof node !== "object" || depth > 12) return;
+            const o = node as Obj;
+            // 作品列表里的作者信息不是主页主人，要带简介字段才算
+            if (!user && (o.nickname || o.nickName || o.user_name || o.userName) && ["desc", "signature", "user_text", "redId", "kwaiId", "unique_id"].some(k => k in o)) user = o;
+            if (Array.isArray(o.interactions)) counts = o.interactions;
+            const post = o.noteCard?.displayTitle ?? (o.aweme_id ? o.desc : o.photoId ? o.caption : undefined);
+            if (typeof post === "string" && post.trim()) posts.add(post.trim().slice(0, 80));
+            Object.values(o).forEach(child => walk(child, depth + 1));
+        };
+        walk(root, 0);
+        if (!user) continue;
+        const u = user as Obj;
+        const stats = counts.length ? counts.map(c => `${c.name} ${c.count}`)
+            : ([["粉丝", u.follower_count ?? u.mplatform_followers_count ?? u.fan], ["关注", u.following_count ?? u.follow], ["获赞", u.total_favorited]] as const)
+                .filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `${k} ${v}`);
+        return {
+            name: String(u.nickname ?? u.nickName ?? u.user_name ?? u.userName).slice(0, 60),
+            bio: String(u.desc || u.signature || u.user_text || "").slice(0, 500),
+            account: String(u.redId || u.unique_id || u.kwaiId || ""),
+            location: String(u.ipLocation || u.ip_location || u.cityName || ""),
+            stats,
+            posts: [...posts].slice(0, 12),
+        };
+    }
+    return null;
+}
+
+/** 消息里第一个网页链接（直接指向图片、音视频、安装包的不算） */
+export const extractPageUrl = (text: string) => extractSocialUrl(text)
+    ?? (text.match(/https?:\/\/[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+/g) ?? [])
+        .map(u => u.replace(/[.,;:!?)\]]+$/, ""))
+        .find(u => parse(u) && !/\.(png|jpe?g|gif|webp|mp4|mov|mp3|wav|zip|apk)(\?|$)/i.test(u)) ?? null;

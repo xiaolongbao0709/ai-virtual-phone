@@ -562,10 +562,13 @@ export function findEnabledToolForSchema(name: string, appId?: string, macroCont
 
 // ── Built-in tools ────────────────────────────
 
+const OLD_WEB_READER_DESCRIPTION = "使用 Jina Reader 读取网页 URL 并返回正文";
+const WEB_READER_DESCRIPTION = "读取网页 URL 并返回正文";
+
 const BUILTIN_WEB_READER: RestToolConfig = {
     id: "builtin_web_reader",
     name: "查看网页",
-    description: "使用 Jina Reader 读取网页 URL 并返回正文",
+    description: WEB_READER_DESCRIPTION,
     endpoint: "https://r.jina.ai/{{{url}}}",
     method: "GET",
     parameterSchema: JSON.stringify({
@@ -634,6 +637,7 @@ function mergeBuiltinRestTool(existing: RestToolConfig | undefined, builtin: Res
     return {
         ...builtin,
         ...existing,
+        description: existing.description === OLD_WEB_READER_DESCRIPTION ? builtin.description : existing.description,
         id: builtin.id,
         builtIn: true,
         createdBy: existing.createdBy || builtin.createdBy,

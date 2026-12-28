@@ -1,9 +1,14 @@
 // 天气接口：聊天里的地点天气和工具箱的“天气查询”共用。选中的接口失败时自动换下一个
 import { kvGet, kvSet } from "./kv-db";
+import { sendRequest } from "./cors-fetch";
 
 export const WEATHER_PROVIDERS = [
     { id: "open-meteo", name: "Open-Meteo（免 key，非商业）", needsKey: false },
     { id: "wttr", name: "wttr.in（免 key）", needsKey: false },
+    { id: "metno", name: "MET Norway（免 key）", needsKey: false },
+    { id: "amap", name: "高德天气（仅国内）", needsKey: true },
+    { id: "seniverse", name: "心知天气", needsKey: true },
+    { id: "caiyun", name: "彩云天气", needsKey: true },
     { id: "qweather", name: "和风天气", needsKey: true },
     { id: "openweather", name: "OpenWeather", needsKey: true },
     { id: "weatherapi", name: "WeatherAPI", needsKey: true },
@@ -33,7 +38,8 @@ async function get(url: string, headers?: Record<string, string>, signal?: Abort
     const timer = setTimeout(stop, 5000);
     signal?.addEventListener("abort", stop);
     try {
-        const res = await fetch(url, { headers, signal: abort.signal });
+        // 有些接口不给浏览器跨域，直连失败时改走服务端代理
+        const res = await sendRequest(url, { headers, signal: abort.signal });
         if (!res.ok) throw new Error(`返回 ${res.status}`);
         return await res.json();
     } finally { clearTimeout(timer); signal?.removeEventListener("abort", stop); }
@@ -56,7 +62,38 @@ async function query(id: WeatherProvider, name: string, geo: Geo | undefined, so
         const now = data.current;
         return { desc: now.condition.text, temp: now.temp_c, feels: now.feelslike_c, humidity: now.humidity, timeZone: data.location.tz_id };
     }
+    if (id === "amap") {
+        const found = await get(`https://restapi.amap.com/v3/geocode/geo?key=${key}&address=${encodeURIComponent(name)}`, undefined, signal);
+        if (found.status !== "1") throw new Error(found.info || "key 无效");
+        const adcode = found.geocodes?.[0]?.adcode;
+        if (!adcode) throw new Error("高德查不到这个地点");
+        const data = await get(`https://restapi.amap.com/v3/weather/weatherInfo?key=${key}&city=${adcode}`, undefined, signal);
+        const now = data.lives?.[0];
+        if (!now?.weather) throw new Error("高德没有这个地点的实况");
+        return { desc: now.weather, temp: now.temperature, humidity: now.humidity, timeZone: "Asia/Shanghai" };
+    }
+    if (id === "seniverse") {
+        const where = geo ? `${geo.latitude}:${geo.longitude}` : at;
+        const data = (await get(`https://api.seniverse.com/v3/weather/now.json?key=${key}&location=${where}&language=zh-Hans&unit=c`, undefined, signal)).results[0];
+        return { desc: data.now.text, temp: data.now.temperature, timeZone: data.location.timezone };
+    }
     if (!geo) throw new Error("查不到这个地点的经纬度");
+    if (id === "metno") {
+        const data = (await get(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${geo.latitude.toFixed(4)}&lon=${geo.longitude.toFixed(4)}`, undefined, signal)).properties.timeseries[0].data;
+        const symbol = String(data.next_1_hours?.summary?.symbol_code ?? data.next_6_hours?.summary?.symbol_code ?? "");
+        const desc = /thunder/.test(symbol) ? "雷雨" : /snow|sleet/.test(symbol) ? "下雪" : /rain/.test(symbol) ? "下雨"
+            : /fog/.test(symbol) ? "有雾" : /^clearsky/.test(symbol) ? "晴" : /^(fair|partlycloudy)/.test(symbol) ? "多云" : "阴";
+        return { desc, temp: data.instant.details.air_temperature, humidity: Math.round(data.instant.details.relative_humidity) };
+    }
+    if (id === "caiyun") {
+        const data = await get(`https://api.caiyunapp.com/v2.6/${key}/${geo.longitude},${geo.latitude}/realtime?unit=metric`, undefined, signal);
+        if (data.status !== "ok") throw new Error(data.error || "token 无效");
+        const now = data.result.realtime;
+        const sky = String(now.skycon);
+        const desc = /THUNDER/.test(sky) ? "雷雨" : /SNOW/.test(sky) ? "下雪" : /RAIN/.test(sky) ? "下雨" : /HAZE/.test(sky) ? "雾霾"
+            : /FOG/.test(sky) ? "有雾" : /DUST|SAND/.test(sky) ? "沙尘" : /WIND/.test(sky) ? "大风" : /^CLEAR/.test(sky) ? "晴" : /^PARTLY/.test(sky) ? "多云" : "阴";
+        return { desc, temp: now.temperature, feels: now.apparent_temperature, humidity: Math.round(now.humidity * 100), timeZone: data.timezone };
+    }
     if (id === "qweather") {
         const host = source.qweatherHost.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
         if (!host) throw new Error("需要填写 API Host");
