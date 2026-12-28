@@ -45,6 +45,9 @@ jobs:
           npm init -y >/dev/null
           npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
           node -e 'require("fs").writeFileSync("capacitor.config.json", JSON.stringify({appId:"com.weiguzhi.floatapp",appName:"Float",webDir:"www",server:{url:process.env.APP_URL}}))'
+          STEP="安装手机功能插件"
+          [ -f "$REPO/android-device/package.json" ] || { echo "仓库里没有 android-device 文件夹，请先应用 update.zip"; exit 1; }
+          npm install "$REPO/android-device"
           STEP="生成安卓工程"
           npx cap add android
           # 声明定位权限，否则安装包里的地图拿不到位置
