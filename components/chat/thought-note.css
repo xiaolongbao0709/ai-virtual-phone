@@ -1,0 +1,14 @@
+/* 心声卡：iOS 备忘录外观。类名重复是为了压过各聊天皮肤的心声卡样式 */
+.chat-notes.chat-notes.chat-thought-card { --note-bg: #fff; --note-ink: #1c1c1e; --note-dim: #8e8e93; --note-gold: #d99a00; background: var(--note-bg); color: var(--note-ink); border: 1px solid rgba(128,128,128,.18); border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,.08); padding: 10px 16px 12px; width: 300px; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+.chat-notes-nav { display: flex; justify-content: space-between; color: var(--note-gold); font-size: 14px; }
+.chat-notes-date { margin: 6px 0; text-align: center; font-size: 11px; color: var(--note-dim); }
+.chat-notes.chat-notes.chat-thought-card .chat-thought-title { color: var(--note-ink); font-size: calc(20px*var(--app-text-scale,1)); font-weight: 700; letter-spacing: 0; margin: 0 0 6px; }
+.chat-notes.chat-notes.chat-thought-card .chat-thought-body { color: var(--note-ink); font-size: calc(15px*var(--app-text-scale,1)); font-style: normal; line-height: 1.7; }
+.chat-notes-typing { cursor: pointer; }
+.chat-notes-pinyin { text-decoration: underline; text-underline-offset: 4px; background: rgba(217,154,0,.16); }
+.chat-notes-caret { display: inline-block; width: 2px; height: 1.15em; margin-left: 1px; vertical-align: -.2em; background: var(--note-gold); animation: chat-notes-blink 1.06s steps(1) infinite; }
+@keyframes chat-notes-blink { 50% { opacity: 0; } }
+.chat-notes.chat-notes.chat-thought-card .chat-thought-more { color: var(--note-gold); text-decoration: none; opacity: 1; }
+.chat-notes.chat-notes.chat-thought-card .chat-thought-sig { color: var(--note-dim); font-style: normal; }
+.chat-room-wrapper[data-scheme="dark"] .chat-notes.chat-notes.chat-thought-card { --note-bg: #1c1c1e; --note-ink: #f2f2f7; --note-gold: #ffd60a; }
+@media (prefers-color-scheme: dark) { .chat-room-wrapper:not([data-scheme="light"]) .chat-notes.chat-notes.chat-thought-card { --note-bg: #1c1c1e; --note-ink: #f2f2f7; --note-gold: #ffd60a; } }

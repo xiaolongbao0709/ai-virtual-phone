@@ -52,6 +52,14 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
     const lastReact = useRef(0);
     const busy = useRef(false);
 
+    // ── 连发多条 ──
+    const queue = useRef<string[]>([]);              // TA 回复途中发的，下一轮再入库，免得顺序错乱
+    const [queued, setQueued] = useState<string[]>([]);
+    const [sent, setSent] = useState<string[]>([]);  // 等 TA 回的这几条
+    const unanswered = useRef(0);
+    const [said, setSaid] = useState<string[]>([]);  // TA 这一轮已经打完的前几条
+    const allLines = useRef<string[]>([]);
+
     useEffect(() => {
         speedRef.current = speed;
         kvSet(PREFS_KEY, JSON.stringify({ watching, speed }));
@@ -94,7 +102,12 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
         view.addEventListener("scroll", fit);
         return () => { view.removeEventListener("resize", fit); view.removeEventListener("scroll", fit); };
     }, []);
-    useEffect(() => () => { run.current++; clearTimers(); }, []);
+    useEffect(() => () => {
+        run.current++;
+        clearTimers();
+        queue.current.forEach(content => pushChatMessage({ sessionId, role: "user", content }));
+        queue.current = [];
+    }, [sessionId]);
 
     // 模拟输入法：先逐个敲拼音，再整词上屏
     const type = useCallback(async (lines: string[]) => {
@@ -103,7 +116,9 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
         final.current = cleanDraft(lines.at(-1) ?? "") || "……";
         setPhase("typing");
         setGhosts([]);
-        for (const line of lines) {
+        setSaid([]);
+        allLines.current = lines.map(cleanDraft).filter(Boolean);
+        for (const [n, line] of lines.entries()) {
             let done = "";
             setShown("");
             // 奇数段是 ~~删掉的草稿~~
@@ -135,6 +150,10 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
                 if (!await wait(500)) return;
             }
             if (!await wait(1300)) return;
+            if (n < lines.length - 1) {
+                if (done) setSaid(list => [...list, done]);
+                setShown("");
+            }
         }
         setPhase("idle");
     }, []);
@@ -192,38 +211,72 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
     };
 
     // 长消息打到下面时自动跟随
-    useEffect(() => { if (stage.current) stage.current.scrollTop = stage.current.scrollHeight; }, [shown, composing, ghosts]);
+    useEffect(() => { if (stage.current) stage.current.scrollTop = stage.current.scrollHeight; }, [shown, composing, ghosts, said]);
 
-    const skip = () => { run.current++; setComposing(""); setShown(final.current); setPhase("idle"); };
+    const skip = () => { run.current++; setComposing(""); setShown(final.current); setSaid(allLines.current.slice(0, -1)); setPhase("idle"); };
 
-    const send = async () => {
+    const flush = () => {
+        for (const content of queue.current) pushChatMessage({ sessionId, role: "user", content });
+        unanswered.current += queue.current.length;
+        queue.current = [];
+        setQueued([]);
+        setMessages(loadChatMessages(sessionId));
+    };
+
+    /** 只发出去，不打断也不马上催 TA 回 */
+    const send = () => {
         const content = draft.trim();
-        if (!content || phase !== "idle" || busy.current) return;
-        busy.current = true;
+        if (!content) return;
         clearTimers();
         commit(draft);
         settleEdit();
-        const seen = watching && edits.current.length ? `\n（你刚才看到对方在发送前：${edits.current.join("；")}。可以自然地提起。）` : "";
-        edits.current = [];
         latest.current = committed.current = "";
         setDraft("");
         setError("");
+        queue.current.push(content);
+        if (busy.current || phase !== "idle") setQueued([...queue.current]);
+        else { setSent(list => [...list, content]); flush(); }
+    };
+
+    /** 让 TA 一次回复目前发出的所有消息 */
+    const reply = async () => {
+        if (busy.current || phase !== "idle" || (!unanswered.current && !queue.current.length)) return;
+        busy.current = true;
+        clearTimers();
+        const held = [...queue.current];
+        setSent(list => [...list, ...held]);
+        flush();
+        const count = unanswered.current;
+        unanswered.current = 0;
+        const seen = watching && edits.current.length ? `\n（你刚才看到对方在发送前：${edits.current.join("；")}。可以自然地提起。）` : "";
+        edits.current = [];
+        setError("");
         setPhase("waiting");
         setGhosts([]);
+        setSaid([]);
+        setShown("");
         try {
-            pushChatMessage({ sessionId, role: "user", content });
-            setMessages(loadChatMessages(sessionId));
             startCapture(sessionId);
-            let reply = "", raw: string[] = [];
-            try { reply = await replyInChat(sessionId, NOTE + seen); }
+            let text = "", raw: string[] = [];
+            try { text = await replyInChat(sessionId, NOTE + seen); }
             finally { raw = endCapture(); }
             setMessages(loadChatMessages(sessionId));
-            await type((raw.length ? raw : [reply]).flatMap(r => r.split("\n")).map(l => l.trim()).filter(Boolean));
+            setSent([]);
+            await type((raw.length ? raw : [text]).flatMap(r => r.split("\n")).map(l => l.trim()).filter(Boolean));
         } catch (e) {
+            unanswered.current += count; // 留着，可以点“让 TA 回”重试
             setError(e instanceof Error ? e.message : String(e));
             setPhase("idle");
         } finally { busy.current = false; }
     };
+
+    const waiting = sent.length > 0 || queued.length > 0;
+    // 发完停手 5 秒、框里没字，TA 就自己回；出错后不自动重试
+    useEffect(() => {
+        if (phase !== "idle" || draft || error || !waiting) return;
+        const timer = window.setTimeout(() => void reply(), 5000);
+        return () => window.clearTimeout(timer);
+    }, [phase, draft, error, waiting, sent.length, queued.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const texts = (role: "user" | "assistant") => messages.filter(m => m.role === role && !m.mediaType && m.content);
     const face = (src: string | null | undefined, name: string) => src ? <img src={src} alt="" /> : <span className="lt-face">{name.slice(0, 1)}</span>;
@@ -260,7 +313,7 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
                     {phase === "typing" && <button type="button" className="lt-pill" onClick={skip}>跳过</button>}
                 </div>
                 <div className="lt-stage" aria-live="polite" ref={stage}>
-                    <p>{ghosts.map((g, i) => <del key={i} className="lt-ghost">{g}</del>)}{error ? <span style={{ fontSize: 14 }}>{error}</span> : <>{shown}<span className="lt-pinyin">{composing}</span>{phase !== "idle" && <span className="lt-caret" />}</>}</p>
+                    <p>{said.map((line, i) => <span key={i} className="lt-line">{line}</span>)}{ghosts.map((g, i) => <del key={i} className="lt-ghost">{g}</del>)}{error ? <span style={{ fontSize: 14 }}>{error}</span> : <>{shown}<span className="lt-pinyin">{composing}</span>{phase !== "idle" && <span className="lt-caret" />}</>}</p>
                 </div>
                 <div className="lt-foot">
                     <span>TA 的消息 · {texts("assistant").length}</span>
@@ -276,7 +329,14 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
                     <span className="lt-no">02 / ME</span>
                     <button type="button" className="lt-pill" aria-pressed={watching} onClick={() => { clearTimers(); setWatching(!watching); }}>{watching ? "可见" : "不可见"}</button>
                 </div>
-                <textarea value={draft} placeholder="在这里打字…" onChange={e => watch(e.target.value)}
+                {(sent.length > 0 || queued.length > 0) && (
+                    <div className="lt-sent">
+                        {sent.map((line, i) => <p key={`s${i}`}>{line}</p>)}
+                        {queued.map((line, i) => <p key={`q${i}`} className="queued">{line}</p>)}
+                    </div>
+                )}
+                <textarea value={draft} enterKeyHint="send"
+                    onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} placeholder="在这里打字…" onChange={e => watch(e.target.value)}
                     onCompositionStart={() => { composingIme.current = true; }}
                     onCompositionEnd={e => { composingIme.current = false; watch(e.currentTarget.value); }} />
                 <div className="lt-foot">
@@ -284,8 +344,8 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
                     <button type="button" className="lt-last" onClick={() => setHistory("user")}>{texts("user").at(-1)?.content ?? "还没有"}</button>
                 </div>
                 <div className="lt-foot lt-actions" style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid #333" }}>
-                    <span>{phase === "idle" ? "" : "TA 正在回复，可以先打字"}</span>
-                    <button type="button" className="lt-send" disabled={!draft.trim() || phase !== "idle"} onClick={() => void send()}>发送</button>
+                    <button type="button" className="lt-pill" disabled={phase !== "idle" || (!waiting && !error)} onPointerDown={e => e.preventDefault()} onClick={() => void reply()}>让 TA 回</button>
+                    <button type="button" className="lt-send" disabled={!draft.trim()} onPointerDown={e => e.preventDefault()} onClick={send}>发送</button>
                 </div>
                 {historyList("user")}
             </section>

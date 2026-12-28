@@ -10,6 +10,7 @@ import { PhoneInspectDialog, PhoneInspectBanner } from "./phone-inspect-dialog";
 import { PhotoTaskSheet } from "./photo-task-sheet";
 import { FocusDialog } from "./focus-companion";
 import { LiveTyping } from "./live-typing";
+import { ThoughtNoteBody } from "./thought-note";
 import { buildRetryNote } from "@/lib/retry-note";
 import { addReplyRule } from "@/lib/reply-rules";
 import { chatBubbleCSS } from "@/lib/nine-patch";
@@ -6437,21 +6438,17 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                             )}
                             {/* Inner monologue card (sticky note / journal style) */}
                             {hasFoldedPanel && expandedMonologueId === msg.id && renderMsg.innerMonologue && (
-                                <div className="chat-thought-card">
-                                    {/* Decorative washi tape */}
-                                    <div className="chat-thought-tape-left" />
-                                    <div className="chat-thought-tape-right" />
-                                    {/* Title */}
-                                    <div className="chat-thought-title">
-                                        <span className="chat-thought-emoji">💭 </span>内心独白
-                                    </div>
+                                <div className="chat-thought-card chat-notes">
+                                    <div className="chat-notes-nav" aria-hidden="true"><span>‹ 备忘录</span><span>完成</span></div>
+                                    <div className="chat-notes-date">{formatChatUiTime(msg.createdAt)}</div>
+                                    <div className="chat-thought-title">内心独白</div>
                                     {/* State values panel */}
                                     {cardStateValues && cardStateValues.length > 0 && (
                                         <StateValuesPanel stateValues={cardStateValues} previous={previousStateValues} />
                                     )}
-                                    <div className="chat-thought-body">
+                                    <ThoughtNoteBody key={msg.id} text={msg.displayProjected ? renderMsg.innerMonologue : renderDisplayText(renderMsg.innerMonologue, 6, false)} drafts={deletedDrafts}>
                                         <BilingualTextBlock text={msg.displayProjected ? renderMsg.innerMonologue : renderDisplayText(renderMsg.innerMonologue, 6, false)} mode="markdown" defaultExpanded={session.collapseBilingualTranslation !== false ? false : true} />
-                                    </div>
+                                    </ThoughtNoteBody>
                                     {deletedDrafts && (
                                         <div className="chat-thought-drafts">打了又删掉的话{deletedDrafts.map((text, i) => <del key={i}>{text}</del>)}</div>
                                     )}

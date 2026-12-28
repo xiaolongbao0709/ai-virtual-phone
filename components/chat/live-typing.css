@@ -38,3 +38,8 @@
 .lt.compact .lt-head, .lt.compact .lt-tools, .lt.compact .lt-card > .lt-foot:not(.lt-actions), .lt.compact .lt-card.me .lt-who { display: none; }
 .lt.compact .lt-card { padding: 10px 12px; }
 .lt.compact .lt-stage, .lt.compact textarea { font-size: 20px; }
+.lt-line { display: block; font-size: .7em; opacity: .5; margin-bottom: 8px; }
+.lt-sent { max-height: 30%; overflow-y: auto; margin-top: 8px; text-align: right; font-size: 14px; }
+.lt-sent p { padding: 3px 0; white-space: pre-wrap; word-break: break-word; }
+.lt-sent .queued { opacity: .5; }
+.lt-actions .lt-pill:disabled { opacity: .35; }
