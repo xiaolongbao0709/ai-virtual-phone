@@ -62,6 +62,7 @@ public class AgentService extends AccessibilityService {
 
     @Override
     protected void onServiceConnected() {
+        CrashGuard.install(this);
         instance = this;
         registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
     }

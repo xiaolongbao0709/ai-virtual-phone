@@ -24,8 +24,20 @@ export function getUiScale(): number {
     } catch { return 1; }
 }
 
+type ScalePlugin = { setUiScale?: (options: { scale: number }) => Promise<void> };
+
 export function applyUiScale(scale: number = getUiScale()) {
     if (!uiScaleSupported()) return;
+    // 安装包里由原生层缩放（WebView 常常忽略运行时改的视口）；旧安装包退回改视口
+    const plugin = (window as Window & { Capacitor?: { Plugins?: { AppLock?: ScalePlugin } } }).Capacitor?.Plugins?.AppLock;
+    if (inApk() && plugin?.setUiScale) {
+        plugin.setUiScale({ scale }).then(() => applyViewport(1), () => applyViewport(scale));
+        return;
+    }
+    applyViewport(scale);
+}
+
+function applyViewport(scale: number) {
     const meta = document.querySelector('meta[name="viewport"]');
     if (!meta) return;
     const size = scale === 1

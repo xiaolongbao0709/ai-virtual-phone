@@ -53,6 +53,9 @@ public class NoticeService extends NotificationListenerService {
     }
 
     @Override
+    public void onListenerConnected() { CrashGuard.install(this); }
+
+    @Override
     public void onNotificationPosted(StatusBarNotification notice) {
         String pkg = notice.getPackageName();
         Notification data = notice.getNotification();

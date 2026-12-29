@@ -274,6 +274,14 @@ public class AppLockPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setUiScale(PluginCall call) {
+        float scale = Math.max(0.7f, Math.min(1.3f, call.getFloat("scale", 1f)));
+        AppLockStore.prefs(getContext()).edit().putFloat("uiScale", scale).apply();
+        getActivity().runOnUiThread(() -> ((MainActivity) getActivity()).applyUiScale());
+        call.resolve();
+    }
+
+    @PluginMethod
     public void setImmersive(PluginCall call) {
         boolean enabled = call.getBoolean("enabled", false);
         AppLockStore.prefs(getContext()).edit().putBoolean("immersive", enabled)
