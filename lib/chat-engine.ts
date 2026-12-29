@@ -45,6 +45,7 @@ import { assemblePromptPayload, applyOutputRegex, type LLMMessage, type LLMConte
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { prepareAvatarPick } from "./chat-avatar-pick";
 import { prepareStatusPick } from "./chat-status-pick";
+import { isNoticeMessage, prepareNoticeHint } from "./notice-access";
 import { describeUserImages, resolveVisionConfig } from "./chat-vision";
 import { appendChatBackgroundContext } from "./chat-background-vision";
 import { BLOCK_HINT, getBlockState } from "./chat-block";
@@ -2353,7 +2354,7 @@ async function generateNativeChatCompletion(
                             ? `__FLOAT_SHORTCUT_IMAGE_${command.id}__`
                             : undefined;
                         const snapshotMessages: LlmRequestMessage[] = [
-                            ...requestMessages,
+                            ...requestMessages.filter(m => !isNoticeMessage(m)),
                             {
                                 role: "assistant",
                                 content: assistantForToolContext,
@@ -2689,6 +2690,9 @@ async function generateChatCompletionCore(
     if (avatarPickHint) llmMessages.push({ role: "system", content: avatarPickHint });
     const statusPickHint = !session.isGroup && (options?.appId ?? "chat") === "chat" ? prepareStatusPick(session.id) : null;
     if (statusPickHint) llmMessages.push({ role: "system", content: statusPickHint });
+    // 同样在兜底快照之后：通知内容不上传
+    const noticeHint = !session.isGroup && (options?.appId ?? "chat") === "chat" ? await prepareNoticeHint(session.id) : null;
+    if (noticeHint) llmMessages.push({ role: "system", content: noticeHint });
 
     if (toolsEnabled && nativeToolProtocolForConfig(config) && getEnabledTools(options?.appId ?? "chat").length > 0) {
         return generateNativeChatCompletion({
@@ -2882,7 +2886,7 @@ async function generateChatCompletionCore(
                             style: "text",
                             resultMarker,
                             imageMarker,
-                            request: buildProviderRequest(config, preset, toLlmRequestMessages(snapshotMessages)),
+                            request: buildProviderRequest(config, preset, toLlmRequestMessages(snapshotMessages.filter(m => !isNoticeMessage(m)))),
                             session,
                             character,
                             userName: userIdentity?.name,

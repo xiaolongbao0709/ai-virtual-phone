@@ -276,7 +276,8 @@ public class AppLockPlugin extends Plugin {
     @PluginMethod
     public void setImmersive(PluginCall call) {
         boolean enabled = call.getBoolean("enabled", false);
-        AppLockStore.prefs(getContext()).edit().putBoolean("immersive", enabled).apply();
+        AppLockStore.prefs(getContext()).edit().putBoolean("immersive", enabled)
+                .putBoolean("immersive_full", call.getBoolean("full", false)).apply();
         getActivity().runOnUiThread(() -> MainActivity.applyImmersive(getActivity(), enabled));
         call.resolve();
     }

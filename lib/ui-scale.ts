@@ -1,18 +1,24 @@
 // 界面大小：改视口缩放，整页一起重新排版
 const KEY = "ui-scale-v1";
-const OPTIONS = [0.85, 0.9, 1, 1.1, 1.15, 1.2, 1.3];
+const OPTIONS = [0.8, 0.85, 0.9, 1, 1.1, 1.15, 1.2, 1.3];
 
 // 只在手机上生效；电脑浏览器会忽略视口设置
 const deviceWidth = () => Math.min(window.screen.width, window.screen.height);
 export const uiScaleSupported = () =>
     typeof window !== "undefined" && window.matchMedia("(hover: none) and (pointer: coarse)").matches && deviceWidth() <= 500;
+const inApk = () => (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() === true;
 
-// 缩放后页面宽度要在 310–500 之间：太窄会挤坏，超过 500 会变成电脑版布局
-const fits = (scale: number) => scale === 1 || (deviceWidth() / scale >= 310 && deviceWidth() / scale <= 500);
+// 缩放后页面宽度要在 310–600 之间：太窄会挤坏，超过 600 会变成电脑版布局
+const fits = (scale: number) => scale === 1 || (deviceWidth() / scale >= 310 && deviceWidth() / scale <= 600);
 export const uiScaleOptions = () => OPTIONS.filter(fits);
 
 export function getUiScale(): number {
     try {
+        // 安装包默认缩到 80%，只改一次，之后仍可在“界面大小”里调
+        if (inApk() && !localStorage.getItem("ui-scale-apk-80")) {
+            localStorage.setItem(KEY, "0.8");
+            localStorage.setItem("ui-scale-apk-80", "1");
+        }
         const scale = Number(localStorage.getItem(KEY)) || 1;
         return OPTIONS.includes(scale) && fits(scale) ? scale : 1;
     } catch { return 1; }

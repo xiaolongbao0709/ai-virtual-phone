@@ -59,6 +59,7 @@ import {
   resetThemePackageState,
 } from "@/lib/theme-package";
 import { isShellOff, setShellOff } from "@/lib/shell-off";
+import { BarModeChoice } from "./settings/bar-mode-choice";
 import { uiScaleSupported } from "@/lib/ui-scale";
 import { SoundSetting } from "@/components/settings/sound-setting";
 import { UiScaleSetting } from "@/components/settings/ui-scale-setting";
@@ -385,6 +386,7 @@ export function PhoneThemeApp({
                   <span className="menu-label appearance-menu-item-label">全屏模式</span>
                   <ThemeSwitch label="全屏模式" checked={shellOff} onChange={(off) => { setShellOff(off); setShellOffState(off); }} />
                 </div>
+                {shellOff && <BarModeChoice />}
                 {scaleSupported && (
                 <button className="menu-item" type="button" onClick={() => setShowUiScale(true)}>
                   <span className="card-icon card-icon-glass"><GlassIcon name="toolbox" /></span>

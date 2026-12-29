@@ -22,6 +22,7 @@ import { ToolboxSettings } from "./settings/toolbox-settings";
 import { ModerationCenter } from "./settings/moderation-center";
 import { AgentComputerSettings } from "./settings/agent-computer-settings";
 import { AppLockSettings } from "./settings/app-lock-settings";
+import { NoticeAccessSettings } from "./settings/notice-access-settings";
 import { AgentControlSettings } from "./settings/agent-control-settings";
 import { ChangelogPage } from "./settings/changelog-page";
 import { isNativeApk } from "@/lib/app-lock";
@@ -336,7 +337,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
             case "moderation":
                 return <ModerationCenter onNotice={onNotice} />;
             case "appLock":
-                return <><AgentControlSettings onNotice={onNotice} /><AppLockSettings onNotice={onNotice} /></>;
+                return <><AgentControlSettings onNotice={onNotice} /><NoticeAccessSettings onNotice={onNotice} /><AppLockSettings onNotice={onNotice} /></>;
             case "changelog":
                 return <ChangelogPage />;
             case "identity":

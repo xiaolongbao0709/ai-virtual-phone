@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { isShellOff, setShellOff } from "@/lib/shell-off";
+import { BarModeChoice } from "./bar-mode-choice";
 
 export function ShellSetting() {
     const [off, setOff] = useState(false);
@@ -16,6 +17,7 @@ export function ShellSetting() {
                 </div>
                 <button type="button" className={`ui-btn ${off ? "ui-btn-action" : "ui-btn-ghost"}`} aria-pressed={off} onClick={() => { setShellOff(!off); setOff(!off); }}>{off ? "已开启" : "开启"}</button>
             </div>
+            {off && <BarModeChoice />}
         </div>
     );
 }

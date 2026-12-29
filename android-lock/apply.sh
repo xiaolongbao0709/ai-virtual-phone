@@ -29,6 +29,12 @@ agent = '''<service android:name=".AgentService" android:exported="true"
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/agent_service"/>
         </service>
     '''
+notice = '''<service android:name=".NoticeService" android:exported="true"
+            android:label="Float 读通知"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+        </service>
+    '''
 queries = '''<queries>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
@@ -41,6 +47,8 @@ if "AppLockService" not in xml:
     xml = xml.replace("</manifest>", queries + "</manifest>", 1)
 if ".AgentService" not in xml:
     xml = xml.replace("</application>", agent + "</application>", 1)
+if ".NoticeService" not in xml:
+    xml = xml.replace("</application>", notice + "</application>", 1)
 open(path, "w", encoding="utf-8").write(xml)
 PY
 echo "应用锁机已装入"
