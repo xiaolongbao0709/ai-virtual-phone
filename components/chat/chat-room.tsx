@@ -895,7 +895,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 <button type="button" className="paper-from" onClick={onTogglePlusMenu} aria-label="功能面板" aria-expanded={showPlusMenu}>FROM / {paperName}</button>
             )}
             <div className="chat-classic-row">
-                {ios16 && <button type="button" className="i16-camera" aria-label="照片" disabled={inputLocked} onClick={() => onOpenRichModal("photo")}><Camera /></button>}
+                {ios16 && <button type="button" className="i16-camera" aria-label="照片" disabled={inputLocked} onClick={() => onOpenRichModal("photo")}><svg viewBox="0 0 31 27" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M10.5 1.5h10l2.6 4H27a3.5 3.5 0 0 1 3.5 3.5v13.5A3.5 3.5 0 0 1 27 26H4a3.5 3.5 0 0 1-3.5-3.5V9A3.5 3.5 0 0 1 4 5.500h3.9zM15.5 8.500a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z" /></svg></button>}
                 {wechat && <button type="button" className="wx-icon wx-voice" aria-label="语音条" disabled={inputLocked} onClick={() => onOpenRichModal("voice_msg")}><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="15" cy="15" r="13" /><circle cx="10.5" cy="15" r="1.6" fill="currentColor" stroke="none" /><path d="M14 11.5a5 5 0 0 1 0 7M17.5 8.5a9.5 9.5 0 0 1 0 13" /></svg></button>}
                 {wechat && <button type="button" className="wx-icon wx-smile" aria-label="表情" disabled={inputLocked} onClick={onToggleEmojiPanel}><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="15" cy="15" r="13" /><path d="M11 11.5h.01M19 11.5h.01" strokeWidth="3.2" /><path d="M8.5 17h13a6.5 6 0 0 1-13 0z" strokeLinejoin="round" /></svg></button>}
                 {wechat && !isGenerating && !inputLocked && inputText.trim() ? (
@@ -903,7 +903,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                     <button type="button" className="wx-send" onPointerDown={e => e.preventDefault()} onClick={handleSubmit}>发送</button>
                 ) : (
                     <button type="button" onClick={onTogglePlusMenu} className="chat-classic-plus" aria-label="功能面板" aria-expanded={showPlusMenu}>
-                        {wechat ? <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="15" cy="15" r="13" /><path d="M15 8.5v13M8.5 15h13" /></svg> : <Plus size={24} strokeWidth={1.7} />}
+                        {wechat ? <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="15" cy="15" r="13" /><path d="M15 8.5v13M8.5 15h13" /></svg> : ios16 ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M13.500 4 6.500 16.500M10.500 4l7 12.500M3.500 16.500h10M17 16.500h3.500M4.800 19.800l.5-.9M18.800 19l.5.800" /></svg> : <Plus size={24} strokeWidth={1.7} />}
                     </button>
                 )}
                 <div className="chat-classic-box">
