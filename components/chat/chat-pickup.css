@@ -1,7 +1,8 @@
-/* 捡手机：聊天设置 → 美化预设 */
+/* 捡手机：聊天设置 → 聊天室美化 */
 .chat-room-wrapper.chat-classic.chat-pickup { --cc-ink: #111; color-scheme: light; }
 .chat-room-wrapper.chat-pickup:not([data-has-bg-image]) { background: #b2bece !important; box-shadow: none; }
-.chat-pickup .page-body, .chat-pickup .page-header { background: transparent; }
+.chat-pickup .page-body { background: transparent; }
+.chat-classic.chat-pickup .page-header { background: #fff; }
 
 /* 顶栏 */
 .chat-classic.chat-pickup .page-header-content { grid-template-columns: 76px 1fr 76px; align-items: center; padding: 6px 12px 10px; }
@@ -16,6 +17,8 @@
 /* 头像与名字：只有对方显示 */
 .chat-classic.chat-pickup .chat-msg-wrapper[data-role="assistant"] .chat-msg-avatar { display: flex; align-self: flex-start; }
 .chat-classic.chat-pickup .chat-msg-wrapper[data-role="assistant"] > .w-\[40px\] { display: block; width: 36px; }
+/* 连续消息只有第一条显示头像，其余保留空位让气泡对齐 */
+.chat-pickup .chat-msg-wrapper[data-role="assistant"][data-consecutive] .chat-msg-avatar { visibility: hidden; }
 .chat-pickup .chat-msg-avatar > div { width: 36px; height: 36px; border-radius: 14px; }
 .chat-pickup .chat-group-sender-name, .chat-pickup:not(.chat-classic-group) .chat-msg-wrapper[data-role="assistant"]:not([data-consecutive]) .chat-msg-content-wrap::before { margin: 0 0 4px 1px; color: #3f4754; font-size: calc(11.5px*var(--app-text-scale,1)); }
 .chat-pickup:not(.chat-classic-group) .chat-msg-wrapper[data-role="assistant"]:not([data-consecutive]) .chat-msg-content-wrap::before { content: var(--pk-name); align-self: flex-start; }
@@ -49,7 +52,9 @@
 .chat-pickup .wx-transfer > small::after { content: "转账"; font-size: 12.5px; }
 
 /* 输入栏 */
-.chat-classic.chat-pickup .chat-input-bar { background: #fff; padding-left: 13px; padding-right: 13px; padding-top: 8px; }
+.chat-classic.chat-pickup .chat-input-bar { background: #fff; padding-left: 13px; padding-right: 13px; padding-top: 8px; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); }
+/* “获取回复”收进加号面板 */
+.chat-pickup .chat-ai-reply { display: none; }
 .chat-pickup .chat-classic-row { align-items: center; gap: 11px; }
 .chat-classic.chat-pickup .chat-classic-plus { flex: 0 0 24px; height: 36px; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: #111; }
 .chat-classic.chat-pickup .chat-classic-box { flex-direction: row; align-items: center; padding: 0 6px 0 14px; border: 0; border-radius: 20px; background: #f1f1f1; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }

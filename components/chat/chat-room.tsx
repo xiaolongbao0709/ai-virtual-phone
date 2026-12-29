@@ -828,6 +828,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
         { icon: <Smile size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "表情", onClick: onToggleEmojiPanel },
         { icon: <Sticker size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "表情包", onClick: onToggleStickerPanel },
         { icon: <MapPin size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "线下模式", onClick: onToggleOfflineMode },
+        ...(pickup && !isGenerating ? [{ icon: <MessageCircle size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "获取回复", onClick: () => { onClosePanels(); onTriggerAIResponse(); } }] : []),
         ...(wechat ? [{ icon: <MessageCircle size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "让对方回复", onClick: () => { onTriggerAIResponse(); onClosePanels(); } }] : []),
         { icon: <MessageCircle size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "微信界面", active: wechat, onClick: onToggleWechat },
         {
@@ -1030,7 +1031,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
             {showPlusMenu && <div className="chat-classic-shade" onClick={onClosePanels} />}
             {showPlusMenu && (
                 <div className="cc-vmenu">
-                    {(inputLocked ? plusMenuItems.filter(item => item.label === "线下模式") : plusMenuItems).map((item, i) => (
+                    {(inputLocked ? plusMenuItems.filter(item => item.label === "线下模式" || item.label === "获取回复") : plusMenuItems).map((item, i) => (
                         <div key={`${item.label}-${i}`} onClick={item.onClick} className="cc-vmenu-item flex flex-col items-center gap-1.5 cursor-pointer" {...(item.active ? { "data-active": "" } : {})}>
                             <div className="cc-vmenu-icon">
                                 {item.icon}
@@ -1243,7 +1244,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         return () => window.removeEventListener(CHAT_PREFS_EVENT, apply);
     }, [session.id]);
     const [paperText, setPaperText] = useState(() => getChatPrefs(session.id));
-    const pickup = paperText.preset === "pickup" && (chatSkin || "classic") === "classic";
+    const pickup = chatSkin === "pickup";
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [transientMessages, setTransientMessages] = useState<ChatMessage[]>([]);
     const [stickerReady, setStickerReady] = useState(false);
@@ -6562,7 +6563,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                 return part.texts.map((segText, j) => {
                                     const isTyping = isLastPart && j === part.texts.length - 1;
                                     return (
-                                        <div key={`stream-${part.characterId}-${i}-${j}`} className="chat-msg-wrapper" data-role="assistant" {...(j === part.texts.length - 1 ? { "data-tail": "" } : {})}>
+                                        <div key={`stream-${part.characterId}-${i}-${j}`} className="chat-msg-wrapper" data-role="assistant" {...(pickup && j > 0 ? { "data-consecutive": "" } : {})} {...(j === part.texts.length - 1 ? { "data-tail": "" } : {})}>
                                             <div className="chat-msg-avatar flex flex-col items-center gap-1 shrink-0">
                                                 <div className="w-[40px] h-[40px] rounded-[20px] bg-[var(--c-input)] overflow-hidden">
                                                     {senderChar?.avatar ? <img src={senderChar.avatar} className="w-full h-full object-cover" alt="" /> : <ChatFallbackAvatar />}
@@ -6584,7 +6585,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                             streamPreview.texts.map((segText, j) => {
                                 const isTyping = j === (streamPreview.texts?.length ?? 0) - 1;
                                 return (
-                                    <div key={`stream-seg-${j}`} className="chat-msg-wrapper" data-role="assistant" {...(j === (streamPreview.texts?.length ?? 0) - 1 ? { "data-tail": "" } : {})}>
+                                    <div key={`stream-seg-${j}`} className="chat-msg-wrapper" data-role="assistant" {...(pickup && j > 0 ? { "data-consecutive": "" } : {})} {...(j === (streamPreview.texts?.length ?? 0) - 1 ? { "data-tail": "" } : {})}>
                                         <div className="chat-msg-avatar flex flex-col items-center gap-1 shrink-0">
                                             <div className="w-[40px] h-[40px] rounded-[20px] bg-[var(--c-input)] overflow-hidden">
                                                 {character?.avatar ? <img src={character.avatar} className="w-full h-full object-cover" alt="" /> : <ChatFallbackAvatar />}

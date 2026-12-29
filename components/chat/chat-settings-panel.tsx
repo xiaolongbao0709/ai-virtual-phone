@@ -1328,10 +1328,10 @@ export function ChatSettingsPanel({
                     <div className="menu-item cs-presets-item">
                         <div className="menu-label-group"><span className="menu-label">聊天室美化</span><span className="menu-desc">仅应用于当前聊天</span></div>
                         <div className="cs-presets">
-                            {([["classic", "经典", "#38acfc", "#e9e9eb"], ["glass", "原生玻璃", "#46B7FA", "#E9E9EA"], ["wechat", "微信", "#95ec69", "#fff"], ["paper", "简白", "#f1f1f1", "#fff"], ["ios16", "iOS16", "#34c759", "#e4e5e9"]] as const).map(([id, name, me, them]) => (
-                                <button key={id} type="button" className={`cs-preset cs-preset-${id}`} aria-pressed={(prefs.skin || "classic") === id} onClick={() => savePrefs({ skin: id })}>
+                            {([["classic", "经典", "#38acfc", "#e9e9eb"], ["glass", "原生玻璃", "#46B7FA", "#E9E9EA"], ["wechat", "微信", "#95ec69", "#fff"], ["paper", "简白", "#f1f1f1", "#fff"], ["ios16", "iOS16", "#34c759", "#e4e5e9"], ["pickup", "捡手机", "#f7e96f", "#fff"]] as const).map(([id, name, me, them]) => (
+                                <button key={id} type="button" className={`cs-preset cs-preset-${id}`} aria-pressed={(prefs.skin || "classic") === id} onClick={() => savePrefs({ skin: id, ...(id === "pickup" ? { preset: undefined } : {}) })}>
                                     <span className="cs-preset-them" style={{ background: them, color: "#000", borderRadius: id === "glass" ? 20 : undefined }}>你好</span>
-                                    <span className="cs-preset-me" style={{ background: me, color: id === "paper" ? "#333" : "#fff", borderRadius: id === "glass" ? 20 : undefined }}>在呢</span>
+                                    <span className="cs-preset-me" style={{ background: me, color: id === "paper" ? "#333" : id === "pickup" ? "#111" : "#fff", borderRadius: id === "glass" ? 20 : undefined }}>在呢</span>
                                     <span className="cs-preset-name">{name}</span>
                                 </button>
                             ))}
@@ -1353,7 +1353,7 @@ export function ChatSettingsPanel({
                         <div className="menu-label-group"><span className="menu-label">美化预设</span><span className="menu-desc">仅应用于当前聊天，选择后会替换自选颜色</span></div>
                         <div className="cs-presets">
                             {BUBBLE_PRESETS.map(item => (
-                                <button key={item.id} type="button" className="cs-preset" aria-pressed={(prefs.preset || "classic") === item.id} onClick={() => savePrefs({ preset: item.id, meColor: undefined, themColor: undefined, ...(item.id === "pickup" ? { skin: "classic" as const } : {}) })}>
+                                <button key={item.id} type="button" className="cs-preset" aria-pressed={(prefs.preset || "classic") === item.id} onClick={() => savePrefs({ preset: item.id, meColor: undefined, themColor: undefined })}>
                                     <span className="cs-preset-them" style={{ background: item.colors.them, color: item.colors.themText }}>你好</span>
                                     <span className="cs-preset-me" style={{ background: item.colors.me, color: item.colors.meText }}>在呢</span>
                                     <span className="cs-preset-name">{item.name}</span>
