@@ -3,8 +3,8 @@ package com.weiguzhi.floatapp;
 import android.app.Activity;
 import android.os.Build;
 import android.os.Bundle;
-import android.content.Context;
-import android.content.res.Configuration;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 
 import androidx.core.view.ViewCompat;
@@ -18,19 +18,6 @@ public class MainActivity extends BridgeActivity {
     float appliedScale = 1f;
     private static boolean wasFull;
 
-    // 界面大小：降低本应用的显示密度，布局由系统照常处理
-    @Override
-    protected void attachBaseContext(Context base) {
-        float scale = CrashGuard.safeMode(base) ? 1f : AppLockStore.prefs(base).getFloat("uiScale", 1f);
-        appliedScale = scale;
-        if (scale != 1f) {
-            Configuration config = new Configuration(base.getResources().getConfiguration());
-            config.densityDpi = Math.round(config.densityDpi * scale);
-            base = base.createConfigurationContext(config);
-        }
-        super.attachBaseContext(base);
-    }
-
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AppLockPlugin.class);
@@ -38,6 +25,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NoticePlugin.class);
         super.onCreate(savedInstanceState);
         CrashGuard.starting(this);
+        appliedScale = CrashGuard.safeMode(this) ? 1f : AppLockStore.prefs(this).getFloat("uiScale", 1f);
+        // 屏幕旋转、键盘弹出时可用区域会变，跟着重新算
+        View holder = (View) getBridge().getWebView().getParent();
+        holder.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(this::applyWebScale));
         getWindow().getDecorView().postDelayed(() -> CrashGuard.settled(this), 6000);
         // 让网页的视口缩放（界面大小设置）在安装包里生效
         getBridge().getWebView().getSettings().setUseWideViewPort(true);
@@ -49,6 +40,27 @@ public class MainActivity extends BridgeActivity {
             }
             return ViewCompat.onApplyWindowInsets(view, insets);
         });
+    }
+
+    // 界面大小：WebView 不理会应用自己改的显示密度，所以把它排得大一些再整体缩小
+    void applyWebScale() {
+        View web = getBridge().getWebView();
+        View holder = (View) web.getParent();
+        int width = holder.getWidth() - holder.getPaddingLeft() - holder.getPaddingRight();
+        int height = holder.getHeight() - holder.getPaddingTop() - holder.getPaddingBottom();
+        if (width <= 0 || height <= 0) return;
+        ViewGroup.LayoutParams params = web.getLayoutParams();
+        int wantWidth = appliedScale == 1f ? ViewGroup.LayoutParams.MATCH_PARENT : Math.round(width / appliedScale);
+        int wantHeight = appliedScale == 1f ? ViewGroup.LayoutParams.MATCH_PARENT : Math.round(height / appliedScale);
+        web.setPivotX(0);
+        web.setPivotY(0);
+        web.setScaleX(appliedScale);
+        web.setScaleY(appliedScale);
+        if (params.width != wantWidth || params.height != wantHeight) {
+            params.width = wantWidth;
+            params.height = wantHeight;
+            web.setLayoutParams(params);
+        }
     }
 
     @Override

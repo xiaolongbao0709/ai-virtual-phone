@@ -4,12 +4,15 @@ import type { Character } from "./character-types";
 
 export type AgentScreen = { nodes: { id: number; text: string; click?: boolean; input?: boolean; scroll?: boolean }[] };
 type AgentPlugin = {
-    status(): Promise<{ enabled: boolean }>;
+    status(): Promise<{ enabled: boolean; shizukuRunning?: boolean; shizukuGranted?: boolean }>;
+    requestShizuku?(): Promise<void>;
+    enableByShizuku?(): Promise<void>;
+    note?(options: { text: string }): Promise<void>;
     openAccessibility(): Promise<void>;
     start(options: { pkg: string }): Promise<AgentScreen>;
     act(options: { type: string; id?: number; text?: string }): Promise<AgentScreen>;
     stop(): Promise<void>;
-    home(): Promise<void>;
+    home(options?: { message?: string }): Promise<void>;
 };
 
 export const getAgent = (): AgentPlugin | null => typeof window === "undefined" ? null
@@ -27,6 +30,17 @@ function parseAction(output: string): { do: string; id?: number; text?: string; 
     } catch { return null; }
 }
 
+// 旧安装包没有这个方法，调用失败就忽略
+const note = (agent: AgentPlugin, text: string) => { void agent.note?.({ text })?.catch(() => {}); };
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+    let timer: ReturnType<typeof setTimeout>;
+    return Promise.race([
+        promise,
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("模型超过 2 分钟没有回答，已停止")), ms); }),
+    ]).finally(() => clearTimeout(timer));
+}
+
 /** 跑一个任务，返回角色最后说的话 */
 export async function runAgentTask(character: Character, pkg: string, task: string, log: (line: string) => void): Promise<string> {
     const agent = getAgent();
@@ -35,8 +49,10 @@ export async function runAgentTask(character: Character, pkg: string, task: stri
     try {
         let screen = await agent.start({ pkg });
         for (let step = 0; step < 20; step++) {
-            const ask = async (extra: string) => parseAction(await askCharacter(character, `${RULES}\n你们最近的聊天：\n${recentChat(character.id)}`,
-                `任务：${task}\n做过的步骤：${history.join("；") || "无"}\n当前屏幕：${JSON.stringify(screen.nodes)}${extra}`));
+            note(agent, `第${step + 1}步 思考中`);
+            log(`读到 ${screen.nodes.length} 个控件`);
+            const ask = async (extra: string) => parseAction(await withTimeout(askCharacter(character, `${RULES}\n你们最近的聊天：\n${recentChat(character.id)}`,
+                `任务：${task}\n做过的步骤：${history.join("；") || "无"}\n当前屏幕：${JSON.stringify(screen.nodes)}${extra}`), 120000));
             // 格式不对时再给一次机会
             const action = await ask("") ?? await ask("\n上次的回答不是合法 JSON，只输出一个 JSON。");
             if (!action) throw new Error("模型没有按格式回答，已停止");
@@ -48,9 +64,15 @@ export async function runAgentTask(character: Character, pkg: string, task: stri
             const line = `${action.do}${name ? ` 「${name.slice(0, 20)}」` : ""}${action.text ? `：${action.text}` : ""}`;
             history.push(line);
             log(line);
+            note(agent, `第${step + 1}步 操作中`);
             screen = await agent.act({ type: String(action.do), id: Number(action.id ?? -1), text: String(action.text ?? "") });
         }
         throw new Error("步数用完了，已停止");
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        // 出错时回到 Float 并弹出原因；用户自己按停止的不打扰
+        if (message !== "已停止") await agent.home({ message }).catch(() => {});
+        throw error;
     } finally {
         await agent.stop().catch(() => {});
     }

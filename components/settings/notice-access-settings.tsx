@@ -34,7 +34,7 @@ export function NoticeAccessSettings({ onNotice }: { onNotice: (msg: string) => 
     };
 
     return (
-        <div className="page-menu">
+        <div className="page-menu lock-compact">
             <p className="menu-group-desc">读通知：勾选的角色回复时能看到勾选应用最近 24 小时的通知，内容会发给模型接口。验证码、余额类通知和银行支付应用不记录。</p>
             {!enabled && <button type="button" className="ui-btn ui-btn-action" onClick={() => void notice.openSettings()}>开启「Float 读通知」权限</button>}
             <p className="menu-group-desc">谁可以看</p>

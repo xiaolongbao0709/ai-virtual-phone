@@ -8,6 +8,9 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -17,6 +20,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -51,8 +55,8 @@ public class AgentService extends AccessibilityService {
     private boolean typed;
     private int steps;
     private long deadline;
-    private int session;
-    private View stopButton;
+    private volatile int session;
+    private Button stopButton;
     private View dialog;
 
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
@@ -100,7 +104,7 @@ public class AgentService extends AccessibilityService {
         deadline = SystemClock.elapsedRealtime() + MAX_MILLIS;
         showStop();
         startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        later(2000, result);
+        later(2500, result);
     }
 
     void end() {
@@ -115,7 +119,8 @@ public class AgentService extends AccessibilityService {
     }
 
     private void later(long delay, Result result) {
-        later(delay, 3, result);
+        // 微信这类应用冷启动可能要好几秒
+        later(delay, 8, result);
     }
 
     private void later(long delay, int retries, Result result) {
@@ -131,8 +136,23 @@ public class AgentService extends AccessibilityService {
 
     private AccessibilityNodeInfo targetRoot() {
         AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null || root.getPackageName() == null) return null;
-        return root.getPackageName().toString().equals(target) ? root : null;
+        if (isTarget(root)) return root;
+        // 活动窗口有时是输入法或别的浮窗，再从窗口列表里找一次
+        for (AccessibilityWindowInfo window : getWindows()) {
+            if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+            AccessibilityNodeInfo other = window.getRoot();
+            if (isTarget(other) && window.isActive()) return other;
+        }
+        return null;
+    }
+
+    private boolean isTarget(AccessibilityNodeInfo root) {
+        return root != null && root.getPackageName() != null && root.getPackageName().toString().equals(target);
+    }
+
+    /** 在悬浮停止键上显示进度，人停在目标应用里也看得到 */
+    void note(String message) {
+        if (stopButton != null) stopButton.setText("■ 停止 · " + message);
     }
 
     private static String text(AccessibilityNodeInfo node) {
@@ -185,7 +205,7 @@ public class AgentService extends AccessibilityService {
             StringBuilder all = new StringBuilder();
             boolean[] password = new boolean[1];
             walk(root, items, all, password);
-            if (items.length() == 0) { end(); result.done(null, "读不到这个应用的内容，它可能不支持无障碍操作"); return; }
+            if (items.length() == 0) { end(); result.done(null, "打开了应用，但读不到里面的内容（新版微信可能对无障碍隐藏界面）"); return; }
             if (password[0] || PAY_SCREEN.matcher(all).find()) { end(); result.done(null, "遇到密码或支付页面，已停止"); return; }
             result.done(new JSONObject().put("nodes", items), null);
         } catch (JSONException error) {
@@ -210,8 +230,8 @@ public class AgentService extends AccessibilityService {
             Bundle args = new Bundle();
             args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value);
             typed = true;
-            node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
-            later(900, result);
+            if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) later(900, result);
+            else paste(node, value, result);
         } else if (type.equals("click")) {
             click(node, labels.get(id), result);
         } else {
@@ -232,8 +252,7 @@ public class AgentService extends AccessibilityService {
         // 输入过文字之后的每一次点击、没有名字的按钮、危险字样，都要本人确认
         boolean ask = typed || actual.isEmpty() || RISKY_CLICK.matcher(actual).find();
         if (!ask) {
-            node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-            later(1200, result);
+            press(node, result);
             return;
         }
         final String draft = drafts(targetRoot());
@@ -247,10 +266,46 @@ public class AgentService extends AccessibilityService {
                     result.done(null, "确认期间页面变了，为安全起见已停止");
                     return;
                 }
-                node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                later(1200, result);
+                press(node, result);
             }, 300);
         });
+    }
+
+    /** 先用无障碍点击；控件拒绝时，有 Shizuku 就按坐标点 */
+    private void press(AccessibilityNodeInfo node, Result result) {
+        if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { later(1200, result); return; }
+        Rect area = new Rect();
+        node.getBoundsInScreen(area);
+        if (!AgentShizuku.granted() || area.isEmpty() || underStop(area.centerX(), area.centerY())) { later(1200, result); return; }
+        shell(result, "input", "tap", String.valueOf(area.centerX()), String.valueOf(area.centerY()));
+    }
+
+    /** 控件不接受直接填字时，聚焦后用剪贴板粘贴（需要 Shizuku） */
+    private void paste(AccessibilityNodeInfo node, String value, Result result) {
+        if (!AgentShizuku.granted() || !node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)) { later(900, result); return; }
+        ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("float", value));
+        shell(result, "input", "keyevent", "279");
+    }
+
+    private void shell(Result result, String... command) {
+        final int current = session;
+        new Thread(() -> {
+            // 执行前再看一眼：用户可能刚按了停止
+            if (current == session) {
+                try { AgentShizuku.run(command); } catch (Exception ignored) { }
+            }
+            handler.post(() -> {
+                if (current != session) result.done(null, "已停止");
+                else later(1200, result);
+            });
+        }).start();
+    }
+
+    private boolean underStop(int x, int y) {
+        if (stopButton == null) return false;
+        int[] at = new int[2];
+        stopButton.getLocationOnScreen(at);
+        return new Rect(at[0], at[1], at[0] + stopButton.getWidth(), at[1] + stopButton.getHeight()).contains(x, y);
     }
 
     private static String drafts(AccessibilityNodeInfo node) {

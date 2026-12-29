@@ -48,8 +48,21 @@ if "AppLockService" not in xml:
     xml = xml.replace("</manifest>", queries + "</manifest>", 1)
 if ".AgentService" not in xml:
     xml = xml.replace("</application>", agent + "</application>", 1)
+shizuku = '''<provider android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false" android:enabled="true" android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
+        <meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true"/>
+    '''
+if "ShizukuProvider" not in xml:
+    xml = xml.replace("</application>", shizuku + "</application>", 1)
+    xml = xml.replace("</manifest>", '<uses-permission android:name="moe.shizuku.manager.permission.API_V23"/><queries><package android:name="moe.shizuku.privileged.api"/></queries></manifest>', 1)
 if ".NoticeService" not in xml:
     xml = xml.replace("</application>", notice + "</application>", 1)
 open(path, "w", encoding="utf-8").write(xml)
 PY
+GRADLE=android/app/build.gradle
+if ! grep -q "dev.rikka.shizuku" "$GRADLE"; then
+  printf '\ndependencies {\n    implementation "dev.rikka.shizuku:api:13.1.5"\n    implementation "dev.rikka.shizuku:provider:13.1.5"\n}\n' >> "$GRADLE"
+fi
 echo "应用锁机已装入"

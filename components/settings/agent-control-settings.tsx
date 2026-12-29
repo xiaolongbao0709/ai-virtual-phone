@@ -11,6 +11,7 @@ const last = (): { pkg?: string; sessionId?: string } => { try { return JSON.par
 export function AgentControlSettings({ onNotice }: { onNotice: (msg: string) => void }) {
     const agent = getAgent();
     const [enabled, setEnabled] = useState(false);
+    const [shizuku, setShizuku] = useState({ supported: false, running: false, granted: false });
     const [apps, setApps] = useState<InstalledApp[]>([]);
     const [pkg, setPkg] = useState(() => last().pkg || "");
     const [sessionId, setSessionId] = useState(() => last().sessionId || "");
@@ -21,7 +22,10 @@ export function AgentControlSettings({ onNotice }: { onNotice: (msg: string) => 
 
     useEffect(() => {
         if (!agent) return;
-        const refresh = () => void agent.status().then(s => setEnabled(s.enabled)).catch(() => {});
+        const refresh = () => void agent.status().then(s => {
+            setEnabled(s.enabled);
+            setShizuku({ supported: s.shizukuRunning !== undefined, running: !!s.shizukuRunning, granted: !!s.shizukuGranted });
+        }).catch(() => {});
         refresh();
         document.addEventListener("visibilitychange", refresh);
         void getAppLock()?.listApps().then(r => setApps(r.apps)).catch(() => onNotice("读取应用列表失败"));
@@ -29,6 +33,21 @@ export function AgentControlSettings({ onNotice }: { onNotice: (msg: string) => 
     }, [agent, onNotice]);
 
     if (!agent) return null;
+
+    const useShizuku = async () => {
+        try {
+            if (!shizuku.granted) await agent.requestShizuku?.();
+            await agent.enableByShizuku?.();
+            onNotice("已通过 Shizuku 开启代操作");
+        } catch (error) {
+            onNotice(error instanceof Error ? error.message : String(error));
+        }
+        const s = await agent.status().catch(() => null);
+        if (s) {
+            setEnabled(s.enabled);
+            setShizuku({ supported: true, running: !!s.shizukuRunning, granted: !!s.shizukuGranted });
+        }
+    };
 
     const start = async () => {
         const character = partners.find(p => p.sessionId === sessionId)?.character;
@@ -50,9 +69,12 @@ export function AgentControlSettings({ onNotice }: { onNotice: (msg: string) => 
     };
 
     return (
-        <div className="page-menu">
+        <div className="page-menu lock-compact">
             <p className="menu-group-desc">代操作：让 TA 在指定应用里帮你回消息、点按钮。屏幕文字会发给模型接口；微信、QQ 等可能把自动操作判为外挂。</p>
             {!enabled && <button type="button" className="ui-btn ui-btn-action" onClick={() => void agent.openAccessibility()}>开启「Float 代操作」权限</button>}
+            {shizuku.supported && (shizuku.running
+                ? <button type="button" className="ui-btn ui-btn-action" onClick={() => void useShizuku()}>{shizuku.granted ? (enabled ? "用 Shizuku 重连代操作" : "用 Shizuku 一键开启") : "授权 Shizuku"}</button>
+                : <p className="menu-group-desc">可选：安装并启动 Shizuku 后，这里能一键开启权限，个别点不动的按钮也能点。</p>)}
             <select className="ui-input" style={{ width: "100%", margin: "8px 0" }} value={sessionId} onChange={e => setSessionId(e.target.value)}>
                 <option value="">选择角色</option>
                 {partners.map(p => <option key={p.sessionId} value={p.sessionId}>{p.character.name}</option>)}

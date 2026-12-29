@@ -5770,3 +5770,15 @@
   gap: 6px;
   padding: 0 10px 8px;
 }
+
+/* 应用锁机页面：控件多，整体收紧 */
+.page-menu.lock-compact { gap: 12px; padding-top: 12px; }
+.lock-section-body { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; }
+.lock-compact .ui-btn { padding: 7px 12px; border-radius: 10px; font-size: calc(12px*var(--app-text-scale,1)); box-shadow: none; }
+.lock-compact .ui-input,
+.lock-compact .ui-select,
+.lock-compact .ui-textarea { padding: 6px 10px; font-size: calc(12.5px*var(--app-text-scale,1)); }
+.lock-compact p,
+.lock-compact label { font-size: calc(12.5px*var(--app-text-scale,1)); }
+.lock-compact .menu-group-desc { font-size: calc(11px*var(--app-text-scale,1)); line-height: 1.45; }
+.lock-compact p[role="timer"] { font-size: 36px; line-height: 1.2; }

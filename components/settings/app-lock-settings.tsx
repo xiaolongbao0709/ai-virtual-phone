@@ -124,7 +124,7 @@ export function AppLockSettings({ onNotice }: { onNotice: (msg: string) => void 
     });
 
     return (
-        <div className="page-menu" style={{ paddingBottom: 32 }}>
+        <div className="page-menu lock-compact" style={{ paddingBottom: 32 }}>
             <div role="tablist" style={{ display: "flex", gap: 8 }}>
                 {([["start", "专注"], ["list", "名单"], ["log", "记录"], ["setup", "设置"]] as const).map(([id, label]) => (
                     <button key={id} type="button" role="tab" aria-selected={tab === id} className={`ui-btn ${tab === id ? "ui-btn-action" : "ui-btn-ghost"}`} style={{ flex: 1, paddingLeft: 0, paddingRight: 0 }} onClick={() => setTab(id)}>{label}</button>
@@ -143,9 +143,9 @@ export function AppLockSettings({ onNotice }: { onNotice: (msg: string) => void 
 
             {tab === "start" && <>
             <LockSection><div style={{ textAlign: "center" }}>
-                {partner?.character.avatar && <img src={partner.character.avatar} alt="" style={{ width: 84, height: 84, borderRadius: "50%", objectFit: "cover", margin: "0 auto 10px" }} />}
+                {partner?.character.avatar && <img src={partner.character.avatar} alt="" style={{ width: 56, height: 56, borderRadius: "50%", objectFit: "cover", margin: "0 auto 6px" }} />}
                 <p style={{ fontWeight: 600 }}>{partner ? `${partner.character.name}${locked ? "正在看着你" : "陪你专注"}` : locked ? "专注锁定中" : "自己锁自己"}</p>
-                <p role="timer" style={{ fontSize: 52, fontWeight: 200, fontVariantNumeric: "tabular-nums" }}>{locked ? clock : `${minutes || 0}:00`}</p>
+                <p role="timer" style={{ fontSize: 36, fontWeight: 200, fontVariantNumeric: "tabular-nums" }}>{locked ? clock : `${minutes || 0}:00`}</p>
                 {locked && <p style={{ opacity: .65, fontSize: 12 }}>已拦住 {status.attempts ?? 0} 次</p>}
                 {answer && <p style={{ marginTop: 12, padding: "12px 16px", borderRadius: 18, background: "var(--c-input)", whiteSpace: "pre-wrap", textAlign: "left" }}>{answer}</p>}
                 {busy && <p style={{ marginTop: 8, fontSize: 12 }}>{busy}</p>}
@@ -170,8 +170,8 @@ export function AppLockSettings({ onNotice }: { onNotice: (msg: string) => void 
                     {!supportsPartner && <p className="menu-group-desc">当前安装包是旧版，重新打包安装后才能显示角色和新锁屏。</p>}
                     <div style={{ display: "flex", gap: 12, overflowX: "auto", padding: "10px 0" }}>
                         {[{ sessionId: "", name: "不绑定", avatar: null as string | null }, ...partners.map(p => ({ sessionId: p.sessionId, name: p.character.name, avatar: p.character.avatar }))].map(p => (
-                            <button key={p.sessionId} type="button" aria-pressed={bound === p.sessionId} onClick={() => choose(p.sessionId)} style={{ flex: "0 0 60px", textAlign: "center", opacity: bound === p.sessionId ? 1 : .5 }}>
-                                <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 52, height: 52, margin: "0 auto", borderRadius: "50%", overflow: "hidden", border: `2px solid ${bound === p.sessionId ? "var(--c-text-title)" : "transparent"}`, background: "rgba(128,128,128,.2)" }}>
+                            <button key={p.sessionId} type="button" aria-pressed={bound === p.sessionId} onClick={() => choose(p.sessionId)} style={{ flex: "0 0 50px", textAlign: "center", opacity: bound === p.sessionId ? 1 : .5 }}>
+                                <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, margin: "0 auto", borderRadius: "50%", overflow: "hidden", border: `2px solid ${bound === p.sessionId ? "var(--c-text-title)" : "transparent"}`, background: "rgba(128,128,128,.2)" }}>
                                     {p.avatar ? <img src={p.avatar} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : p.name.slice(0, 1)}
                                 </span>
                                 <span style={{ display: "block", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span>
