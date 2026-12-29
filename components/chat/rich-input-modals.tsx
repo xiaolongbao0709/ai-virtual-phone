@@ -3,6 +3,8 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { CallSttWarningDialog, hideCallSttWarningPermanently, isCallSttWarningHidden } from "./call-stt-warning-dialog";
 import { isAndroidBrowser } from "./voice-input-platform";
+import { Mic, Square } from "lucide-react";
+import { getSttChoice, isCallRecordingSupported, listSttOptions, resolveCloudSttConfig, setSttChoice, startCallRecording, transcribeAudioBlob, type ActiveCallRecording } from "@/lib/stt-cloud";
 import { pickPhotos, type PickedPhoto } from "@/lib/chat-image-utils";
 
 // ── Photo Input Modal ─────────────────────────────
@@ -303,11 +305,157 @@ export function SystemInstructionModal({ onSend, onClose }: SystemInstructionMod
 
 interface VoiceRecordModalProps {
     characterId: string;
-    onSend: (text: string, audioDataUrl?: string) => void;
+    onSend: (text: string, audioDataUrl?: string, seconds?: number) => void;
     onClose: () => void;
 }
 
-export function VoiceRecordModal({ characterId, onSend, onClose }: VoiceRecordModalProps) {
+export function VoiceRecordModal(props: VoiceRecordModalProps) {
+    // 配置了语音识别接口就用“录音 → 云端识别”（安卓浏览器也能用），否则沿用原来的弹窗
+    const [useCloud] = useState(() => isCallRecordingSupported() && !!resolveCloudSttConfig(props.characterId));
+    return useCloud ? <CloudVoiceModal {...props} /> : <BrowserVoiceModal {...props} />;
+}
+
+type CloudPhase =
+    | { kind: "idle" | "starting" | "recording" | "working" }
+    | { kind: "done"; audio: string; seconds: number };
+
+function CloudVoiceModal({ characterId, onSend, onClose }: VoiceRecordModalProps) {
+    const [phase, setPhase] = useState<CloudPhase>({ kind: "idle" });
+    const [text, setText] = useState("");
+    const [hint, setHint] = useState("");
+    const [sttId, setSttId] = useState(getSttChoice);
+    const recordingRef = useRef<ActiveCallRecording | null>(null);
+    const startedAtRef = useRef(0);
+    const timerRef = useRef(0);
+    const aliveRef = useRef(true);
+
+    useEffect(() => {
+        aliveRef.current = true;
+        return () => {
+            aliveRef.current = false;
+            window.clearTimeout(timerRef.current);
+            recordingRef.current?.cancel();
+        };
+    }, []);
+
+    const recognize = async (blob: Blob) => {
+        const config = resolveCloudSttConfig(characterId);
+        if (!config) { setHint("没有可用的语音识别接口，请手动输入内容"); return; }
+        try {
+            const result = (await transcribeAudioBlob(blob, config)).trim();
+            if (!aliveRef.current) return;
+            // 这次没识别出来时保留原来的文字
+            if (result) setText(result);
+            setHint(result ? "" : "没有识别出文字，请手动输入");
+        } catch (err) {
+            if (aliveRef.current) setHint(`识别失败：${err instanceof Error ? err.message : String(err)}`);
+        }
+    };
+
+    const stop = async () => {
+        window.clearTimeout(timerRef.current);
+        const current = recordingRef.current;
+        recordingRef.current = null;
+        if (!current) return;
+        setPhase({ kind: "working" });
+        try {
+            const blob = await current.stop();
+            if (!blob) throw new Error("没有录到声音");
+            const seconds = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+            const audio = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result as string);
+                reader.onerror = () => reject(new Error("录音读取失败"));
+                reader.readAsDataURL(blob);
+            });
+            await recognize(blob);
+            if (aliveRef.current) setPhase({ kind: "done", audio, seconds });
+        } catch (err) {
+            if (!aliveRef.current) return;
+            setHint(err instanceof Error ? err.message : "录音失败");
+            setPhase({ kind: "idle" });
+        }
+    };
+
+    const start = async () => {
+        setPhase({ kind: "starting" });
+        setText("");
+        setHint("");
+        try {
+            const recording = await startCallRecording();
+            if (!aliveRef.current) { recording.cancel(); return; }
+            recordingRef.current = recording;
+            startedAtRef.current = Date.now();
+            timerRef.current = window.setTimeout(() => void stop(), 55_000);
+            setPhase({ kind: "recording" });
+        } catch (err) {
+            if (!aliveRef.current) return;
+            setHint(err instanceof Error ? err.message : "无法录音");
+            setPhase({ kind: "idle" });
+        }
+    };
+
+    const retry = async () => {
+        if (phase.kind !== "done") return;
+        const previous = phase;
+        setPhase({ kind: "working" });
+        await recognize(await (await fetch(previous.audio)).blob());
+        if (aliveRef.current) setPhase(previous);
+    };
+
+    const busy = phase.kind === "starting" || phase.kind === "recording" || phase.kind === "working";
+
+    return (
+        <div className="modal-overlay" onClick={phase.kind === "idle" && !text ? onClose : undefined}>
+            <div onClick={e => e.stopPropagation()} className="modal-dialog relative">
+                <div className="ts-16 font-semibold text-center text-[var(--c-text)]">语音消息</div>
+                <div className="w-full flex flex-col items-center gap-3 py-4">
+                    {(phase.kind === "idle" || phase.kind === "starting") && (
+                        <button type="button" onClick={() => void start()} disabled={busy} aria-label="开始录音" className="w-[64px] h-[64px] rounded-full bg-[var(--c-success)] flex items-center justify-center">
+                            <Mic size={28} color="white" />
+                        </button>
+                    )}
+                    {phase.kind === "recording" && (
+                        <button type="button" onClick={() => void stop()} aria-label="停止录音" className="w-[64px] h-[64px] rounded-full bg-[var(--c-danger)] flex items-center justify-center" style={{ animation: "voicecall-pulse 1.5s ease-in-out infinite" }}>
+                            <Square size={22} color="white" fill="white" />
+                        </button>
+                    )}
+                    {phase.kind !== "done" && (
+                        <span className="ts-13 text-[var(--c-icon)]">{phase.kind === "recording" ? "正在录音，点击停止" : phase.kind === "working" ? "识别中..." : "点击开始说话，也可以直接打字"}</span>
+                    )}
+                    {hint && <p className="ts-12 text-[var(--c-icon)] text-center">{hint}</p>}
+                    {(phase.kind === "idle" || phase.kind === "done") && (
+                        <textarea className="voice-text-mode-input" rows={3} value={text} placeholder="语音条内容..." aria-label="语音条内容" onChange={e => setText(e.target.value)} />
+                    )}
+                    {phase.kind === "done" && (
+                        <>
+                            <audio controls src={phase.audio} style={{ width: "100%" }} />
+                            <div className="flex gap-2 w-full">
+                                <select className="ui-input flex-1 min-w-0 ts-12" aria-label="语音识别接口" value={sttId} onChange={e => { setSttId(e.target.value); setSttChoice(e.target.value); }}>
+                                    <option value="">自动选择接口</option>
+                                    {listSttOptions().map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                                </select>
+                                <button type="button" className="ui-btn ui-btn-ghost ui-btn-bordered-ghost" onClick={() => void retry()}>重新识别</button>
+                            </div>
+                            <button type="button" className="ui-btn ui-btn-ghost" onClick={() => void start()}>重录</button>
+                        </>
+                    )}
+                </div>
+                <div className="flex gap-3 w-full">
+                    <button type="button" onClick={onClose} className="ui-btn ui-btn-ghost ui-btn-bordered-ghost flex-1">取消</button>
+                    <button
+                        type="button"
+                        className="ui-btn ui-btn-success flex-1"
+                        disabled={busy || !text.trim()}
+                        onClick={() => phase.kind === "done" ? onSend(text.trim(), phase.audio, phase.seconds) : onSend(text.trim())}
+                    >发送</button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function BrowserVoiceModal({ characterId, onSend, onClose }: VoiceRecordModalProps) {
     const androidTextInputOnlyRef = useRef(isAndroidBrowser());
     const androidTextInputOnly = androidTextInputOnlyRef.current;
     const [state, setState] = useState<"idle" | "recording" | "processing" | "done">("idle");

@@ -1,0 +1,63 @@
+/* iOS6：聊天设置 → 聊天室美化（按复古 iMessage 参考图制作） */
+.chat-room-wrapper.chat-classic.chat-ios6 { --cc-ink: #111; color-scheme: light; }
+.chat-room-wrapper.chat-ios6:not([data-has-bg-image]) { background: #f2f2f2 !important; box-shadow: none; }
+
+/* 顶栏：导航条 + Call / FaceTime / Contact；消息区从顶栏下方开始 */
+.chat-room-wrapper.chat-classic.chat-ios6 .page-header { position: relative; flex-shrink: 0; background: linear-gradient(#9aafc9, #6a83a3); }
+.chat-room-wrapper.chat-classic.chat-ios6 > .page-body { position: relative; top: auto; flex: 1 1 0; min-height: 0; padding: calc(8px + var(--chat-plugin-header-height, 0px)) 11px 14px; }
+.chat-ios6 .page-header-content { display: none; }
+.i6-nav { display: grid; grid-template-columns: 92px 1fr 92px; align-items: center; height: 44px; padding: 0 12px; border-bottom: 1px solid #586e8b; }
+.i6-nav button { height: 30px; border: 1px solid #3c5170; border-radius: 6px; color: #fff; font-size: 12.5px; font-weight: 700; text-shadow: 0 -1px 0 rgba(0,0,0,.45); background: linear-gradient(#647d9e, #3e5677); box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 1px 0 rgba(255,255,255,.2); }
+.i6-nav .i6-back { position: relative; justify-self: start; margin-left: 8px; padding: 0 9px 0 4px; border-left: 0; border-radius: 0 6px 6px 0; }
+.i6-back::before { content: ""; position: absolute; top: -1px; bottom: -1px; right: 100%; width: 11px; background: linear-gradient(#647d9e, #3e5677); clip-path: polygon(100% 0, 100% 100%, 0 50%); }
+.i6-nav .i6-edit { justify-self: end; min-width: 40px; padding: 0 9px; }
+.i6-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: center; color: #fff; font-size: calc(16px*var(--app-text-scale,1)); font-weight: 700; text-shadow: 0 -1px 0 rgba(0,0,0,.45); }
+.i6-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 5px 11px 4px; background: linear-gradient(#d0d8e4, #b9c4d4); border-bottom: 1px solid #8f9db1; }
+.i6-tools button { height: 26px; border: 1px solid #8796ad; border-radius: 6px; color: #4a5870; font-size: 12px; font-weight: 700; background: linear-gradient(#fdfdfe, #dde4ee); box-shadow: 0 1px 1px rgba(0,0,0,.08); text-shadow: 0 1px 0 #fff; }
+.i6-tools button:disabled { opacity: .45; }
+
+/* 时间分隔：两侧虚线 */
+.chat-classic.chat-ios6 .page-body .chat-sys-msg.chat-time-label { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 6px; background: none; color: #858e9c; font-size: calc(11px*var(--app-text-scale,1)); font-weight: 700; }
+.chat-ios6 .chat-time-label::before, .chat-ios6 .chat-time-label::after { content: ""; flex: 1; border-top: 1px dashed #b4bbc6; }
+
+/* 气泡：胶囊形渐变，无小尾巴（颜色跟随“气泡改色”） */
+.chat-classic.chat-ios6 .chat-msg-wrapper[data-role] :is(.chat-bubble-role-user, .chat-bubble-role-assistant):not(.chat-bubble-media) { border-radius: 18px; padding: 6px 11px; font-size: calc(13.5px*var(--app-text-scale,1)); font-weight: 600; line-height: 1.45; color: #111; box-shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 2px 3px rgba(0,0,0,.14); }
+.chat-classic.chat-ios6 .chat-msg-wrapper[data-role] .chat-bubble-role-user:not(.chat-bubble-media) { background: linear-gradient(color-mix(in srgb, var(--cc-me) 35%, #fff), color-mix(in srgb, var(--cc-me) 70%, #fff) 50%, var(--cc-me)); border: 1px solid color-mix(in srgb, var(--cc-me) 75%, #234); }
+.chat-classic.chat-ios6 .chat-msg-wrapper[data-role] .chat-bubble-role-assistant:not(.chat-bubble-media) { background: linear-gradient(color-mix(in srgb, var(--cc-them) 12%, #fff), var(--cc-them)); border: 1px solid color-mix(in srgb, var(--cc-them) 70%, #345); }
+.chat-classic.chat-ios6 .chat-msg-wrapper[data-role] :is(.chat-bubble-role-user, .chat-bubble-role-assistant)::after { content: none; }
+.chat-ios6 .chat-bubble-media img { border-radius: 12px; }
+
+/* 语音条：时长 + 声波 */
+.chat-ios6 .voice-msg-bubble .voice-msg-bars, .chat-ios6 .voice-msg-bubble .voice-msg-icon-shell { display: none; }
+.chat-ios6 .voice-msg-bubble::after { content: ""; flex: 0 0 15px; height: 15px; background: #111; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M5 2Q-1 8 5 14M8.5 4.5Q5 8 8.5 11.500M12 8h.1'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M5 2Q-1 8 5 14M8.5 4.5Q5 8 8.5 11.500M12 8h.1'/%3E%3C/svg%3E") center / contain no-repeat; }
+.chat-ios6 .voice-msg-dur { margin: 0; color: #111; font-size: calc(13.5px*var(--app-text-scale,1)); font-weight: 700; }
+.chat-ios6 .voice-msg-text-bubble { background: #fbfbfb; border: 1px solid #e6e6e6; border-radius: 8px; color: #111; font-weight: 600; }
+.chat-ios6 .voice-msg-text-bubble::after { content: "✓ 已转为文字"; display: block; margin-top: 4px; color: #999; font-size: 10px; font-weight: 500; }
+
+/* 通话记录：蓝色胶囊靠右 */
+.chat-classic.chat-ios6 .page-body .chat-sys-msg.cursor-pointer.rounded-2xl { margin-right: 0; flex-direction: row-reverse; border: 1px solid color-mix(in srgb, var(--cc-me) 75%, #234); border-radius: 18px; background: linear-gradient(color-mix(in srgb, var(--cc-me) 35%, #fff), var(--cc-me)); color: #111; font-size: calc(12.5px*var(--app-text-scale,1)); font-weight: 600; box-shadow: 0 2px 3px rgba(0,0,0,.14); }
+
+/* 红包与转账卡 */
+.chat-ios6 :is(.chat-red-packet-card, .chat-transfer-card) { width: 205px; border: 1px solid #b9c1cd; border-radius: 12px; background: linear-gradient(#f8f9fb, #e1e6ed); box-shadow: 0 2px 4px rgba(0,0,0,.1); animation: none; }
+.chat-ios6 :is(.chat-red-packet-body, .chat-transfer-body) { background: none !important; }
+.chat-ios6 :is(.chat-red-packet-body, .chat-transfer-body) :is(div, span) { color: #111; }
+.chat-ios6 :is(.chat-red-packet-body, .chat-transfer-body) > div:first-child { flex: 0 0 24px; width: 24px; height: 24px; border: 1px solid #8e99aa; border-radius: 4px; background: linear-gradient(#ccd3dc, #a9b3c0); font-size: 0; }
+.chat-ios6 :is(.chat-red-packet-card, .chat-transfer-card) > .ui-media-footer { margin: 0 14px; padding: 6px 0 8px; border-top: 1px solid #d3d8df; background: none; color: #444; font-size: 0; }
+.chat-ios6 :is(.chat-red-packet-card, .chat-transfer-card) > .ui-media-footer::before { font-size: 11px; }
+.chat-ios6 .chat-red-packet-card > .ui-media-footer::before { content: "红包"; }
+.chat-ios6 .chat-transfer-card > .ui-media-footer::before { content: "转账"; }
+.chat-ios6 .chat-transfer-card > .ui-media-footer > span:not(:first-child) { font-size: 11px; }
+.chat-ios6 .chat-transfer-card > [class*="ui-text-white"] { background: none !important; color: #444; }
+
+/* 底栏：相机、输入框、表情、Send */
+.chat-classic.chat-ios6 .chat-input-bar { background: linear-gradient(#e5e9ee, #bbc3cf); border-top: 1px solid #8d97a6; padding: 7px 7px calc(env(safe-area-inset-bottom, 0px) + 9px); }
+.chat-ios6 .chat-classic-row { align-items: center; gap: 8px; }
+.chat-ios6 .chat-classic-plus, .chat-ios6 input.chat-classic-subject, .chat-classic.chat-ios6 .chat-classic-box .chat-input-actions { display: none; }
+.chat-classic.chat-ios6 .chat-classic-box { flex-direction: row; min-width: 0; padding: 0 12px; border: 1px solid #8f98a6; border-radius: 17px; background: #fff; box-shadow: inset 0 2px 4px rgba(0,0,0,.18); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.chat-ios6 .chat-classic-line { flex: 1; align-items: center; }
+.chat-classic.chat-ios6 .chat-input-bar .chat-classic-box .chat-input-textarea { min-height: 30px; padding: 5px 0; font-size: 16px; line-height: 20px; color: #111; }
+.i6-camera, .i6-smile, .i6-send { flex: none; display: flex; align-items: center; justify-content: center; }
+.i6-camera { width: 30px; height: 30px; border: 1px solid #33475f; border-radius: 50%; color: #fff; background: linear-gradient(#7389a6, #35496a); box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
+.i6-smile { border: 0; padding: 0; background: none; color: #7d8795; }
+.i6-send { min-width: 56px; height: 30px; padding: 0 10px; border: 1px solid #1d55a8; border-radius: 15px; color: #fff; font-size: 13px; font-weight: 700; text-shadow: 0 -1px 0 rgba(0,0,0,.35); background: linear-gradient(#7db2ff, #3b82ee 50%, #1f66da); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+.i6-camera:disabled, .i6-smile:disabled { opacity: .4; }

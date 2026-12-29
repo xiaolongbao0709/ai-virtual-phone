@@ -20,6 +20,10 @@ export const BUBBLE_PRESETS: { id: string; name: string; colors: Palette }[] = [
 // “捡手机”聊天室美化的默认气泡色（样式在 components/chat/chat-pickup.css）
 const PICKUP_COLORS: Palette = { me: "#f7e96f", meText: "#111111", them: "#ffffff", themText: "#111111" };
 
+const IOS6_COLORS: Palette = { me: "#6fb0f3", meText: "#111111", them: "#d5dbe4", themText: "#111111" };
+/** 自带默认气泡色的聊天室美化 */
+const skinColors = (skin?: string) => skin === "pickup" ? PICKUP_COLORS : skin === "ios6" ? IOS6_COLORS : undefined;
+
 const isHex = (v?: string): v is string => !!v && /^#[0-9a-f]{6}$/i.test(v);
 
 /** 按底色亮度选黑字或白字，避免自选浅色时看不清 */
@@ -34,7 +38,7 @@ export function readableText(hex: string) {
 /** 预设叠加自选颜色后的最终配色 */
 export function resolvePalette(prefs: ChatPrefs): Palette {
     const chosen = BUBBLE_PRESETS.find(p => p.id === prefs.preset) || BUBBLE_PRESETS[0];
-    const colors = { ...(prefs.skin === "pickup" && chosen.id === "classic" ? PICKUP_COLORS : chosen.colors) };
+    const colors = { ...(chosen.id === "classic" && skinColors(prefs.skin) || chosen.colors) };
     if (isHex(prefs.meColor)) Object.assign(colors, { me: prefs.meColor, meText: readableText(prefs.meColor) });
     if (isHex(prefs.themColor)) {
         const text = readableText(prefs.themColor);
@@ -47,7 +51,7 @@ export function resolvePalette(prefs: ChatPrefs): Palette {
 export function buildBubbleCss(prefs: ChatPrefs, scope: string) {
     const opacity = Math.min(100, Math.max(30, Number(prefs.opacity ?? 100) || 100));
     const preset = prefs.preset || "classic";
-    if (preset === "classic" && prefs.skin !== "pickup" && !prefs.meColor && !prefs.themColor && opacity === 100) return "";
+    if (preset === "classic" && !skinColors(prefs.skin) && !prefs.meColor && !prefs.themColor && opacity === 100) return "";
     const c = resolvePalette(prefs);
     const root = `${scope}.chat-classic`;
     let css = `${root}{--cc-me:${c.me};--cc-me-text:${c.meText};--cc-them:${c.them};--cc-them-text:${c.themText}}`;

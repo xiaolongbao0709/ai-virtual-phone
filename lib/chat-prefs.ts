@@ -1,6 +1,6 @@
 // 单个会话的外观与回复偏好
 export const CHAT_PREFS_EVENT = "chat-prefs-updated";
-export type ChatPrefs = { autoReply?: boolean; quoteTranslate?: boolean; preset?: string; meColor?: string; themColor?: string; opacity?: number; paperStatus?: string; paperStatusAuto?: boolean; paperTitle?: string; paperFollow?: string; skin?: "classic" | "glass" | "wechat" | "paper" | "ios16" | "pickup" };
+export type ChatPrefs = { autoReply?: boolean; quoteTranslate?: boolean; preset?: string; meColor?: string; themColor?: string; opacity?: number; paperStatus?: string; paperStatusAuto?: boolean; paperTitle?: string; paperFollow?: string; skin?: "classic" | "glass" | "wechat" | "paper" | "ios16" | "pickup" | "ios6" };
 
 export function getChatPrefs(sessionId?: string): ChatPrefs {
     try {
