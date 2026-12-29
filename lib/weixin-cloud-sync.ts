@@ -1,4 +1,5 @@
 import type { ChatMessage, ChatSession } from "./chat-storage";
+import { mergePrompt } from "./image-prompt";
 import {
   createOrGetSession,
   CHAT_MESSAGES_DELETED_EVENT,
@@ -1197,7 +1198,8 @@ async function buildWeixinCloudImageGenerationContext(characterId: string): Prom
     model: settings.model,
     size: settings.size,
     quality: settings.quality,
-    extraPrompt: settings.extraPrompt,
+    // 云端只认 extraPrompt，负面提示词在这里一并拼进去
+    extraPrompt: mergePrompt("", settings.extraPrompt, settings.openaiPresets?.find(preset => preset.id === settings.activeOpenAiPresetId)?.negativePrompt),
     ...(normalizedReferenceImageDataUrl ? { referenceImageDataUrl: normalizedReferenceImageDataUrl } : {}),
     ...(reference?.updatedAt ? { referenceUpdatedAt: reference.updatedAt } : {}),
   };

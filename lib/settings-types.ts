@@ -193,6 +193,7 @@ export type OpenAiImagePreset = {
     size: string;
     quality: string;
     extraPrompt: string;
+    negativePrompt?: string; // 负面提示词，拼进发给模型的提示词里
 };
 
 export type ImageHostingProvider = "none" | "imgbb";

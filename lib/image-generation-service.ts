@@ -1,6 +1,7 @@
 import type { ImageGenerationSettings, NovelAiPreset } from "./settings-types";
 import { loadImageGenerationSettings, DEFAULT_NOVELAI_PRESET } from "./settings-storage";
 import JSZip from "jszip";
+import { mergePrompt } from "./image-prompt";
 import { getChatImageFromIndexedDB } from "./chat-asset-storage";
 import { storeMediaBlob } from "./media-cache-storage";
 import { throwIfAborted } from "./abort-utils";
@@ -49,12 +50,6 @@ const IMAGE_MODEL_HINTS = [
   "kolors",
   "wan",
 ];
-
-function mergePrompt(description: string, extraPrompt: string): string {
-  const main = description.trim();
-  const extra = extraPrompt.trim();
-  return extra ? `${main}\n\n${extra}` : main;
-}
 
 function base64ToBlob(b64: string, mimeType: string): Blob {
   const binary = atob(b64);
@@ -788,7 +783,7 @@ export async function generateImageFromConfiguredApi(params: {
     ? await normalizeReferenceImageForEdit(rawReferenceImageDataUrl)
     : null;
   throwIfAborted(params.signal);
-  const prompt = mergePrompt(description, openaiSettings.extraPrompt);
+  const prompt = mergePrompt(description, openaiSettings.extraPrompt, openaiPreset?.negativePrompt);
 
   const data = openaiSettings.requestMode === "direct"
     ? await generateImageDirect({ settings: openaiSettings, prompt, referenceImageDataUrl, signal: params.signal })
