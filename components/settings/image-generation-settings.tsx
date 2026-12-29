@@ -88,6 +88,7 @@ export function ImageGenerationSettings() {
             size: settings.size,
             quality: settings.quality,
             extraPrompt: settings.extraPrompt,
+            negativePrompt: "",
         }]
     ), [settings]);
     const activeOpenAiPresetId = settings.activeOpenAiPresetId && openaiPresets.some(p => p.id === settings.activeOpenAiPresetId)
@@ -726,6 +727,19 @@ export function ImageGenerationSettings() {
                             />
                             <p className="menu-desc ml-1 opacity-70">
                                 选择尺寸后会自动在末尾追加一句「{RATIO_HINT_MARKER}…」构图提示，用于纠正部分不认 size 参数的接口（如 gpt-image-2）。可手动修改或删除。
+                            </p>
+                        </div>
+
+                        <div className="flex flex-col gap-1">
+                            <label className="menu-desc ml-1">负面提示词</label>
+                            <Textarea
+                                value={activeOpenAiPreset.negativePrompt || ""}
+                                onChange={(event) => updateOpenAiPreset({ negativePrompt: event.target.value })}
+                                placeholder="不想在画面里出现的内容，例如：文字、水印、多余的手指"
+                                rows={3}
+                            />
+                            <p className="menu-desc ml-1 opacity-70">
+                                会以“画面中不要出现……”的形式附在提示词末尾，模型不一定完全遵守。
                             </p>
                         </div>
                     </>
