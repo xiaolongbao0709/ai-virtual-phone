@@ -3,7 +3,7 @@
 import { RetryNoteDialog } from "@/components/chat/retry-note-dialog";
 import { buildRetryNote } from "@/lib/retry-note";
 import { useEffect, useRef, useState } from "react";
-import { Plus, Image as ImageIcon, Wallpaper, Camera, Check, ChevronLeft, ArrowUp, ListFilter, MessageCircle, Smile, VenetianMask, Ban, Phone, Video, Sticker as StickerIcon, Brain, Search, SquarePen, Users, X } from "lucide-react";
+import { Plus, Image as ImageIcon, Wallpaper, Camera, Check, ChevronLeft, ArrowUp, ListFilter, MessageCircle, Smile, VenetianMask, Ban, Phone, Video, Sticker as StickerIcon, Brain, Search, SquarePen, X, Mail, BellOff, Users, MessageSquarePlus } from "lucide-react";
 import { hydrateKvDb, kvGet, kvSet } from "@/lib/kv-db";
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
@@ -41,7 +41,7 @@ import { useWechatHoldVoice } from "@/components/chat/wechat-hold-voice";
 
 type Sticker = { name: string; url: string };
 type Msg = { id: string; me: boolean; text: string; at: number; reaction?: string; attachedSticker?: Sticker; quote?: string; retracted?: boolean; image?: string; subtext?: string; imageDesc?: string; readAt?: number; anon?: boolean; audio?: string };
-type Thread = { messages: Msg[]; unread: number; error?: string; background?: string; summarizedAt?: number; harassAt?: number; harassCount?: number; anon?: boolean; alt?: Alt; blocked?: "me" | "char"; altAt?: number; fired?: Record<string, string>; settings?: Partial<SmsSettings> };
+type Thread = { muted?: boolean; shared?: boolean; pinned?: boolean; messages: Msg[]; unread: number; error?: string; background?: string; summarizedAt?: number; harassAt?: number; harassCount?: number; anon?: boolean; alt?: Alt; blocked?: "me" | "char"; altAt?: number; fired?: Record<string, string>; settings?: Partial<SmsSettings> };
 type Store = Record<string, Thread>;
 // 小号会话的 key 是 `角色id~小号id`，主号的 key 就是角色 id
 type Alt = { by: "me" | "char"; number: string; revealed?: boolean };
@@ -323,7 +323,7 @@ async function requestReply(c: Character, initiate = false, occasion = "", retry
         if (replies.length && read()[key]) playSound("receive");
         // 正在看这个会话且页面在前台时不弹横幅
         const last = replies.at(-1);
-        if (last && read()[key] && (openId !== key || document.hidden)) {
+        if (last && read()[key] && !read()[key].muted && (openId !== key || document.hidden)) {
             const from = hidden && !unmask ? alt!.number : c.name;
             const avatar = hidden && !unmask ? null : c.avatar || null;
             window.dispatchEvent(new CustomEvent<SmsNoticeDetail>(SMS_NOTICE_EVENT, { detail: { key, title: from, body: last.text, avatar } }));
@@ -420,6 +420,25 @@ export function BlockedSmsScheduler() {
 const numberOf = (c: Character, t?: Thread) => (t?.alt?.by === "char" ? t.alt.number : c.wechatID ?? "").replace(/^(\d{3})(\d{4})(\d{4})$/, "$1 $2 $3");
 
 const clock = (at: number) => new Date(at).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+const L = {
+    ja: { edit: "編集", done: "完了", msg: "メッセージ", people: "連絡先", search: "検索", yest: "昨日", pin: "ピン留め", del: "削除", all: "すべて", unread: "未読", home: "ホームに戻る", skin: "中文样式" },
+    cn: { edit: "编辑", done: "完成", msg: "信息", people: "联系人", search: "搜索", yest: "昨天", pin: "置顶", del: "删除", all: "所有信息", unread: "未读信息", home: "回到主屏幕", skin: "日本語スタイル" },
+};
+// 按拼音首字母分组
+const letter = (name: string) => {
+    if (/^[a-z]/i.test(name)) return name[0].toUpperCase();
+    if (!/^[\u4e00-\u9fff]/.test(name)) return "#";
+    const marks = "阿八嚓哒妸发旮哈讥咔垃妈拿哦啪期然撒塌挖昔压匝", abc = "ABCDEFGHJKLMNOPQRSTWXYZ";
+    let i = marks.length - 1;
+    while (i > 0 && name[0].localeCompare(marks[i], "zh-CN-u-co-pinyin") < 0) i--;
+    return abc[i];
+};
+const stamp = (at: number, skin: "ja" | "cn") => {
+    const d = new Date(at), diff = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
+    if (diff === 0) return clock(at);
+    if (diff === 1) return L[skin].yest;
+    return skin === "ja" ? `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}` : `${d.getMonth() + 1}/${d.getDate()}`;
+};
 const day = (at: number) => new Date(at).toDateString() === new Date().toDateString() ? "今天" : new Date(at).toLocaleDateString("zh-CN", { month: "long", day: "numeric" });
 
 function Avatar({ c, size }: { c: Character; size: number }) {
@@ -433,6 +452,10 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     const [altKey, setAltKey] = useState<string | null>(null);
     const [tab, setTab] = useState<"msg" | "people">("msg");
     const [menu, setMenu] = useState(false);
+    const lang = skin === "cn" ? "cn" : "ja";
+    const pickSkin = (v: "ja" | "cn" | "orig") => { setSkin(v); kvSet("sms-skin", v); setMenu(false); };
+    const [info, setInfo] = useState<"data" | "photo" | null>(null);
+    const [skin, setSkin] = useState<"ja" | "cn" | "orig">("ja");
     const [onlyUnread, setOnlyUnread] = useState(false);
     const [selected, setSelected] = useState<string[] | null>(null);
     const [query, setQuery] = useState<string | null>(null);
@@ -459,7 +482,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     useEffect(() => {
         const refresh = () => setTick(n => n + 1);
         window.addEventListener(EVENT, refresh);
-        void hydrateKvDb().then(() => setReady(true));
+        void hydrateKvDb().then(() => { setSkin((kvGet("sms-skin") as "ja" | "cn" | "orig" | null) || "ja"); setReady(true); });
         return () => { window.removeEventListener(EVENT, refresh); openId = null; };
     }, []);
 
@@ -674,24 +697,28 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
         .sort((a, b) => (b.t?.messages.at(-1)?.at ?? 0) - (a.t?.messages.at(-1)?.at ?? 0));
 
     return (
-        <div className="sms">
-            <style>{CSS}</style>
+        <div className={`sms sms-${skin}${active && !count && skin !== "orig" ? " sms-new" : ""}${!active && tab === "people" ? " sms-sheet" : ""}`}>
+            <style>{skin === "orig" ? CSS : CSS + NEW_CSS}</style>
             {active ? (
                 <div className="chat-app absolute inset-0 flex flex-col overflow-hidden">
                     <div className="chat-room-layer absolute inset-0">
                         <div className="chat-room-wrapper chat-classic page-shell inset-0 flex flex-col" style={thread?.background ? { backgroundImage: `url(${thread.background})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
-                            <header className="page-header chat-room-main-pane">
+                            {!count && skin !== "orig" ? <div className="sms-newhead">
+                                <div><b>{skin === "ja" ? "新規メッセージ" : "新信息"}</b><button className="sms-glass sms-round" aria-label="关闭" onClick={() => { openId = null; setActive(null); setAltKey(null); setPanel(null); setTab("msg"); }}><X /></button></div>
+                                <button className="sms-glass sms-to" onClick={() => setInfo("data")}>{skin === "ja" ? "宛先" : "收件人"}：<span>{title(active, thread)}</span></button>
+                                <p>iMessage</p>
+                            </div> : <header className="page-header chat-room-main-pane">
                                 <div className="page-header-safe-area" />
                                 <div className="page-header-content">
                                     <button className="page-back-btn" type="button" aria-label="返回" onClick={() => { openId = null; setActive(null); setAltKey(null); }}><ChevronLeft size={24} strokeWidth={1.5} /></button>
-                                    <span className="page-title">
+                                    <span className="page-title" role="button" onClick={() => { if (skin !== "orig") setInfo("data"); }}>
                                         <span className="chat-classic-avatar">{masked(thread) ? <span className="sms-avatar" style={{ width: 56, height: 56, fontSize: 24 }}>?</span> : active.avatar ? <img src={active.avatar} alt="" /> : <Avatar c={active} size={56} />}</span>
                                         <span className="chat-classic-name">{typing ? <>对方正在输入<span className="chat-typing-dots"><i /><i /><i /></span></> : title(active, thread)}</span>
                                         {!masked(thread) && <small className="sms-number">{numberOf(active, thread)}</small>}
                                     </span>
                                     <span className="page-header-right"><button className="page-back-btn" type="button" aria-label="拨打电话" onClick={() => dial("voice")}><Phone size={20} strokeWidth={1.5} /></button><button className="page-back-btn" type="button" aria-label="短信设置" onClick={() => setShowSettings(true)}><Brain size={21} strokeWidth={1.5} /></button></span>
                                 </div>
-                            </header>
+                            </header>}
                             <div className="page-body chat-room-main-pane flex flex-col gap-4">
                                 {thread?.messages.map((m, i, all) => {
                                     const prev = all[i - 1], next = all[i + 1];
@@ -771,7 +798,13 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                                 </div>
                                             </div>
                                         </div>
-                                        {panel === "plus" && <>
+                                        {panel === "plus" && !count && skin !== "orig" && <div className="sms-glass sms-picker">
+                                            <i onClick={() => setPanel(null)} />
+                                            <ImageIcon size={44} />
+                                            <p>从相册选择照片</p>
+                                            <button onClick={() => { setPanel(null); photo.current?.click(); }}>打开系统相册</button>
+                                        </div>}
+                                        {panel === "plus" && (count > 0 || skin === "orig") && <>
                                             <div className="chat-classic-shade" onClick={() => setPanel(null)} />
                                             <div className="cc-vmenu">
                                                 {([
@@ -826,6 +859,37 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                     <SessionCustomCSS css={kvGet("chat-app-custom-css") || ""} scope=".chat-app" />
                     {retryTargetId && <RetryNoteDialog onCancel={() => setRetryTargetId(null)} onConfirm={reason => { setRetryTargetId(null); retryFrom(retryTargetId, reason); }} />}
                     {forwarding && <ForwardSheet onPick={forwardTo} onClose={() => setForwarding(null)} />}
+                    {info && (() => {
+                        const flip = (f: "muted" | "shared") => patch(key, t => ({ ...t, [f]: !t[f] }));
+                        const back = (find = false) => { setInfo(null); if (find) { openId = null; setActive(null); setAltKey(null); setTab("msg"); } };
+                        const pics = thread?.messages.filter(m => m.image) ?? [];
+                        const card = (label: string, on: boolean | undefined, f: "muted" | "shared") => <button className="sms-line" role="switch" aria-checked={!!on} onClick={() => flip(f)}>{label}<i className={on ? "sms-switch on" : "sms-switch"} /></button>;
+                        return <div className="sms-info">
+                            <div className="sms-info-body">
+                                <button className="sms-glass sms-round sms-info-back" aria-label="返回" onClick={() => back()}><ChevronLeft /></button>
+                                <button className="sms-glass sms-pill sms-info-edit" onClick={() => { setInfo(null); setShowSettings(true); }}>{L[lang].edit}</button>
+                                {masked(thread) ? <span className="sms-avatar" style={{ width: 80, height: 80, fontSize: 32 }}>?</span> : <Avatar c={active} size={80} />}
+                                <h2>{title(active, thread)}</h2>
+                                <div className="sms-actions">
+                                    <button aria-label="语音通话" onClick={() => { setInfo(null); dial("voice"); }}><Phone size={20} fill="currentColor" /></button>
+                                    <button aria-label="视频通话" onClick={() => { setInfo(null); dial("video"); }}><Video size={22} fill="currentColor" /></button>
+                                    <button aria-label="邮件" disabled><Mail size={22} /></button>
+                                </div>
+                                <div className="sms-seg">{(["data", "photo"] as const).map(v => <button key={v} className={info === v ? "sms-glass" : ""} onClick={() => setInfo(v)}>{v === "data" ? "资料" : "照片"}</button>)}</div>
+                                {info === "photo" ? <div className="sms-grid">{pics.map(m => <img key={m.id} src={m.image} alt="照片" onClick={() => setViewing(m.image!)} />)}{!pics.length && <p>还没有照片</p>}</div> : <>
+                                    <div className="sms-card"><button className="sms-line sms-tel" onClick={() => { setInfo(null); dial("voice"); }}><span><small>电话</small>{masked(thread) ? thread!.alt!.number : numberOf(active, thread) || "未设置"}</span><Phone size={18} fill="currentColor" /></button></div>
+                                    <div className="sms-card">{card("隐藏提醒", thread?.muted, "muted")}{card("在“与你共享”中显示", thread?.shared, "shared")}</div>
+                                    <div className="sms-card"><button className="sms-line sms-blue" onClick={() => { back(true); setTab("people"); }}>在“通讯录”中显示</button></div>
+                                    <div className="sms-card"><button className="sms-line sms-red" onClick={toggleBlock}>{thread?.blocked === "me" ? "解除屏蔽联系人" : "屏蔽联系人"}</button></div>
+                                    <p className="sms-foot">此对话未加密。<span>进一步了解…</span></p>
+                                </>}
+                            </div>
+                            <nav className="sms-nav">
+                                <button className="sms-glass sms-find" onClick={() => back(true)}><Search size={20} />{L[lang].search}</button>
+                                <button className="sms-glass sms-round sms-compose" aria-label="新信息" onClick={() => { back(true); setTab("people"); }}><MessageSquarePlus size={22} /></button>
+                            </nav>
+                        </div>;
+                    })()}
                     {showSettings && (
                         <SmsSettingsPage characterId={active.id} name={title(active, thread)} settings={settingsOf(store[active.id])}
                             onChange={change => patch(active.id, t => ({ ...t, settings: { ...t.settings, ...change } }))}
@@ -839,6 +903,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                 </div>
             ) : (
                 <>
+                    {skin === "orig" ? <>
                     <header className="sms-list-head">
                         <button className="sms-glass sms-round" aria-label="回到主屏幕" onClick={onClose}><ChevronLeft /></button>
                         <span style={{ flex: 1 }} />
@@ -852,6 +917,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                         <div className="sms-glass sms-menu">
                             <span>筛选：</span>
                             {[false, true].map(v => <button key={String(v)} onClick={() => setOnlyUnread(v)}><i>{onlyUnread === v && <Check size={18} />}</i>{v ? "未读信息" : "所有信息"}</button>)}
+                            {([["orig", "原样式"], ["ja", "日本語スタイル"], ["cn", "中文样式"]] as const).map(([v, name]) => <button key={v} onClick={() => pickSkin(v)}><i>{skin === v && <Check size={18} />}</i>{name}</button>)}
                         </div>
                     </div>}
                     <div className="sms-scroll">
@@ -885,6 +951,66 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                             <button className="sms-glass sms-round sms-big" aria-label="搜索" onClick={() => setQuery(query === null ? "" : null)}>{query === null ? <Search /> : <X />}</button>
                         </>}
                     </nav>
+                    </> : (() => {
+                        const w = L[lang];
+                        const pinned = tab === "msg" && !selected ? list.filter(x => x.t?.pinned) : [];
+                        const rest = list.filter(x => !pinned.includes(x));
+                        const rows = tab === "people" ? [...rest].sort((a, b) => letter(a.c.name).localeCompare(letter(b.c.name))) : rest;
+                        const big = skin === "ja" && tab === "msg" && !pinned.length;
+                        const face = (c: Character, t: Thread | undefined, size: number) => masked(t) ? <span className="sms-avatar" style={{ width: size, height: size, fontSize: size * 0.42 }}>?</span> : <Avatar c={c} size={size} />;
+                        const toggle = (k: string) => setSelected(selected?.includes(k) ? selected.filter(x => x !== k) : [...(selected ?? []), k]);
+                        return <>
+                            <header className="sms-list-head">
+                                {tab === "msg" ? <button className="sms-glass sms-pill" onClick={() => setSelected(selected ? null : [])}>{selected ? w.done : w.edit}</button>
+                                    : <button className="sms-glass sms-round" aria-label="返回" onClick={() => { setTab("msg"); setQuery(null); }}><ChevronLeft /></button>}
+                                <b className="sms-title">{big ? "" : tab === "msg" ? w.msg : w.people}</b>
+                                {tab === "msg" ? <button className="sms-glass sms-round" aria-label="筛选" onClick={() => setMenu(!menu)}><ListFilter size={20} /></button>
+                                    : <button className="sms-glass sms-round" aria-label="关闭" onClick={() => { setTab("msg"); setQuery(null); }}><X /></button>}
+                            </header>
+                            {menu && <div className="sms-veil" onClick={() => setMenu(false)}>
+                                <div className="sms-glass sms-menu">
+                                    {[false, true].map(v => <button key={String(v)} onClick={() => setOnlyUnread(v)}><i>{onlyUnread === v && <Check size={18} />}</i>{v ? w.unread : w.all}</button>)}
+                                    {([["orig", "原样式"], ["ja", "日本語スタイル"], ["cn", "中文样式"]] as const).map(([v, name]) => <button key={v} onClick={() => pickSkin(v)}><i>{skin === v && <Check size={18} />}</i>{name}</button>)}
+                                    <button onClick={onClose}><i />{w.home}</button>
+                                </div>
+                            </div>}
+                            <div className="sms-scroll">
+                                {big && <h1>{w.msg}</h1>}
+                                {pinned.length > 0 && <div className="sms-pins">{pinned.map(({ c, k, t }) => <button key={k} onClick={() => open(c, k)}>
+                                    {skin === "ja" && t?.messages.at(-1)?.text && <span className="sms-bubble">{t.messages.at(-1)!.text}</span>}
+                                    {face(c, t, skin === "ja" ? 112 : 92)}
+                                    <small>{!!t?.unread && <i className="sms-dot on" />}{skin === "ja" && !t?.unread && <i className="sms-dot gray" />}{title(c, t)}</small>
+                                </button>)}</div>}
+                                {tab === "people" && <div className="sms-index">{"ABCDEFGHIJKLMNOPQRSTUVWXYZ#".split("").map(x => <button key={x} onClick={() => document.getElementById(`sms-l-${x}`)?.scrollIntoView()}>{x}</button>)}</div>}
+                                {rows.map(({ c, k, t }, i) => {
+                                    const last = t?.messages.at(-1);
+                                    const on = selected?.includes(k);
+                                    if (tab === "people") return <div key={k}>
+                                        {(!i || letter(rows[i - 1].c.name) !== letter(c.name)) && <p className="sms-letter" id={`sms-l-${letter(c.name)}`}>{letter(c.name)}</p>}
+                                        <button className="sms-contact" onClick={() => open(c, k)}>{face(c, t, 40)}{title(c, t)}</button>
+                                    </div>;
+                                    return <button key={k} className="sms-row" onClick={() => selected ? toggle(k) : open(c, k)}>
+                                        {selected ? <i className={`sms-check${on ? " on" : ""}`}>{on && <Check size={14} />}</i> : <i className={`sms-dot${t?.unread ? " on" : ""}`} />}
+                                        {face(c, t, 52)}
+                                        <span className="sms-text">
+                                            <span><b>{title(c, t)}</b>{t?.muted && <BellOff className="sms-mute" size={14} fill="currentColor" />}<time>{last && stamp(last.at, lang)} ›</time></span>
+                                            <em>{pending.has(k) ? "正在输入…" : drafts.get(k)?.trim() ? `[草稿] ${drafts.get(k)}` : last?.text ?? ""}</em>
+                                        </span>
+                                    </button>;
+                                })}
+                                {ready && !list.length && <p className="sms-empty">{tab === "people" ? "没有找到联系人，可先到“角色”里添加" : "没有信息，点右下角写一条"}</p>}
+                            </div>
+                            <nav className="sms-nav">
+                                {selected ? <>
+                                    <button className="sms-glass sms-pill" disabled={!selected.length} onClick={() => { selected.forEach(id => patch(id, t => ({ ...t, pinned: !t.pinned }))); setSelected(null); }}>{w.pin}</button>
+                                    <button className="sms-glass sms-pill sms-del" disabled={!selected.length} onClick={() => { selected.forEach(id => { stopReply(id); drafts.delete(id); patch(id, () => null); }); setSelected(null); }}>{w.del}（{selected.length}）</button>
+                                </> : <>
+                                    <label className="sms-glass sms-find"><Search size={20} /><input placeholder={w.search} value={query ?? ""} onChange={e => setQuery(e.target.value || null)} /></label>
+                                    {tab === "msg" && <button className="sms-glass sms-round sms-compose" aria-label="新信息" onClick={() => setTab("people")}><MessageSquarePlus size={22} /></button>}
+                                </>}
+                            </nav>
+                        </>;
+                    })()}
                 </>
             )}
         </div>
@@ -961,6 +1087,108 @@ const CSS = `
 .sms-set-row input{width:20px;height:20px}
 .sms-photo{max-width:60vw;max-height:320px;border-radius:18px}
 @media (prefers-color-scheme:dark){
+.sms-set{background:#000}
+.sms-set section{background:#1c1c1e}
+.sms{background:#000;color:#fff}
+.sms .sms-glass{background:rgba(44,44,46,.72);border-color:rgba(255,255,255,.12)}
+.sms .sms-search{background:#1c1c1e;color:#fff}
+.sms-text{border-color:#38383a}
+.sms .sms-tabs button.on{background:rgba(255,255,255,.14)}
+.sms .chat-room-wrapper{background-color:#000}
+}
+`;
+const NEW_CSS = `.sms-title{flex:1;text-align:center;font-size:17px}
+.sms .sms-list-head{justify-content:space-between}
+.sms-text b{font-size:17px}
+.sms-text em{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:2.6em}
+.sms-pins{display:flex;flex-wrap:wrap;justify-content:center;gap:16px 28px;padding:20px 16px 12px}
+.sms .sms-pins button{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px}
+.sms-pins small{display:flex;align-items:center;gap:4px;color:#8e8e93}
+.sms-bubble{position:absolute;top:-14px;left:28px;z-index:1;max-width:130px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:8px 12px;border-radius:18px;background:#fff;color:#000;font-size:12px;box-shadow:0 4px 16px rgba(0,0,0,.14)}
+.sms-letter{margin:0 20px;padding:12px 0 6px;color:#c7c7cc;border-bottom:1px solid #e5e5ea}
+.sms .sms-contact{display:flex;align-items:center;gap:14px;width:100%;padding:11px 20px;text-align:left}
+.sms-nav{gap:10px;align-items:center}
+.sms .sms-find{flex:1;display:flex;align-items:center;gap:8px;height:48px;padding:0 16px}
+.sms-find input{flex:1;min-width:0;border:0;outline:0;background:none;color:inherit;font-size:16px}
+.sms .sms-compose{width:48px;height:48px}
+.sms .sms-list-head{padding-left:19px;padding-right:19px}
+.sms .sms-round{width:41px;height:41px}
+.sms .sms-pill{height:41px;padding:0 15px}
+.sms .sms-glass{border-color:rgba(0,0,0,.02);box-shadow:0 8px 28px rgba(0,0,0,.09)}
+.sms h1{font-size:31px;font-weight:800;margin:0 21px 4px}
+.sms .sms-row{gap:0;padding:0 18px 0 0;height:81px}
+.sms-row>.sms-dot,.sms-row>.sms-check{margin:0 7px}
+.sms-row>.sms-avatar{margin-right:14px}
+.sms-text{align-self:stretch;padding:12px 0 0}
+.sms-text b{flex:1;font-size:16px;font-weight:700}
+.sms-text time,.sms-text em{font-size:12.5px;font-weight:300}
+.sms-text em{line-height:21px;min-height:0;margin-top:3px}
+.sms-mute{order:3;position:absolute;right:19px;margin-top:33px;color:#c7c7cc}
+.sms-cn .sms-row>.sms-avatar{width:40px!important;height:40px!important}
+.sms-cn .sms-row{height:75px}
+.sms-cn .sms-text em{font-size:13.5px;line-height:18px}
+.sms-cn .sms-text b{font-size:14px}
+.sms-ja .sms-bubble{top:-4px;left:50%;margin-left:-20px;max-width:150px;padding:9px 13px;font-size:11px;overflow:visible}
+.sms-dot.gray{background:#c7c7cc;width:8px;height:8px}
+.sms-nav{padding-left:26px;padding-right:26px}
+.sms .sms-find{height:45px;color:#777;font-weight:600;text-align:left}
+.sms .sms-compose{width:45px;height:45px}
+.sms.sms-sheet,.sms.sms-new{background:#ccc}
+.sms-sheet .sms-list-head,.sms-newhead{margin-top:calc(var(--page-header-safe-top,48px) + 8px);background:#fff;border-radius:38px 38px 0 0;padding:18px 19px 10px}
+.sms-sheet .sms-scroll,.sms-sheet .sms-nav{background:#fff}
+.sms-sheet .sms-scroll{position:relative;padding-top:12px}
+.sms-letter{margin:0 17px;padding:16px 0 9px;font-size:12.5px}
+.sms .sms-contact{padding:7px 17px;gap:13px;font-size:12.5px}
+.sms-contact>.sms-avatar{width:32px!important;height:32px!important;font-size:13px!important}
+.sms-index{position:fixed;right:2px;top:130px;display:flex;flex-direction:column;z-index:1}
+.sms .sms-index button{padding:0 3px;font-size:10px;line-height:12.8px;font-weight:700;color:#007aff}
+.sms.sms-new .chat-app{top:calc(var(--page-header-safe-top,48px) + 8px);border-radius:38px 38px 0 0;overflow:hidden;background:#fff}
+.sms-new .chat-room-wrapper{background:#fff}
+.sms-newhead{margin:0;text-align:center}
+.sms-newhead>div{position:relative;height:41px;line-height:41px}
+.sms-newhead>div button{position:absolute;right:0;top:0}
+.sms-newhead .sms-to{display:block;width:100%;height:43px;margin:24px 0 20px;padding:0 15px;text-align:left;font-size:11.5px;color:#888}
+.sms-to span{margin-left:6px;color:#b4d2f5}
+.sms-newhead p{font-size:9px;color:#aaa}
+.sms-new .chat-classic-plus{width:41px;height:41px;border-radius:50%;box-shadow:0 8px 28px rgba(0,0,0,.09);background:#fff}
+.sms-new .chat-classic-box{border:0;border-radius:22px;min-height:42px;box-shadow:0 8px 28px rgba(0,0,0,.09);background:#fff}
+.sms-new .chat-classic-subject{display:none}
+.sms-new .chat-classic-send{width:40px;height:30px;border-radius:15px;background:#007aff;color:#fff}
+.sms-new .chat-classic-send:disabled{background:#d9e6ff}
+.sms .sms-picker{margin:8px 7px 7px;height:322px;border-radius:31px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;position:relative;color:#8e8e93;font-size:13px}
+.sms-picker>i{position:absolute;top:6px;width:39px;height:5px;border-radius:3px;background:#c7c7cc}
+.sms .sms-picker button{background:#007aff;color:#fff;border-radius:999px;padding:11px 20px}
+.sms-info{position:absolute;inset:0;z-index:55;display:flex;flex-direction:column;background:#fff}
+.sms-info-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;padding:calc(var(--page-header-safe-top,48px) + 4px) 16px 16px;position:relative}
+.sms-info-body>*{flex:none}
+.sms .sms-info-back{position:absolute;left:19px;top:calc(var(--page-header-safe-top,48px) + 10px)}
+.sms .sms-info-edit{position:absolute;right:15px;top:calc(var(--page-header-safe-top,48px) + 10px)}
+.sms-info h2{font-size:20px;font-weight:800;margin:10px 0 16px}
+.sms-actions{display:flex;gap:26px}
+.sms .sms-actions button{width:44px;height:44px;border-radius:50%;background:#eee;display:grid;place-items:center}
+.sms .sms-actions button:disabled{color:#bbb}
+.sms-seg{display:flex;gap:8px;margin:14px 0 18px}
+.sms .sms-seg button{padding:8px 16px;font-size:13px;font-weight:600;color:#888;border-radius:999px}
+.sms .sms-seg button.sms-glass{color:#000}
+.sms-card{width:100%;background:#f0f0f3;border-radius:20px;margin-bottom:13px;overflow:hidden}
+.sms .sms-line{display:flex;width:100%;justify-content:space-between;align-items:center;padding:13px 18px;min-height:47px;text-align:left;font-size:13.5px;font-weight:600}
+.sms-tel span{padding-left:28px}
+.sms-tel small{display:block;color:#888}
+.sms .sms-blue,.sms-foot span{color:#007aff}
+.sms .sms-red{color:#e33}
+.sms-switch{width:44px;height:26px;border-radius:13px;background:#d8d8dc;padding:2px;flex:none}
+.sms-switch::before{content:"";display:block;width:26px;height:22px;border-radius:11px;background:#fff}
+.sms-switch.on{background:#34c759}
+.sms-switch.on::before{margin-left:14px}
+.sms-foot{align-self:flex-start;margin:80px 18px 0;font-size:11px;color:#888}
+.sms-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;width:100%}
+.sms-grid img{width:100%;aspect-ratio:1;object-fit:cover}
+@media (prefers-color-scheme:dark){
+.sms-info{background:#000}
+.sms-card,.sms .sms-actions button{background:#1c1c1e}
+.sms .sms-seg button.sms-glass{color:#fff}
+.sms.sms-sheet,.sms.sms-new{background:#222}
+.sms-sheet .sms-list-head,.sms-sheet .sms-scroll,.sms-sheet .sms-nav,.sms.sms-new .chat-app,.sms-new .chat-room-wrapper,.sms-new .chat-classic-box,.sms-new .chat-classic-plus,.sms-ja .sms-bubble{background:#000;color:#fff}
 .sms-set{background:#000}
 .sms-set section{background:#1c1c1e}
 .sms{background:#000;color:#fff}

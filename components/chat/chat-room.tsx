@@ -66,6 +66,7 @@ import { CustomAppForegroundBoundary } from "@/components/app-market/custom-app-
 
 import { ChatSettingsPanel } from "./chat-settings-panel";
 import { VoiceCallScreen } from "./voice-call-screen";
+import { splitNarration } from "@/lib/call-narration";
 import { VideoCallScreen } from "./video-call-screen";
 import { GroupCallScreen } from "./group-call-screen";
 import { TransferTargetModal } from "./transfer-target-modal";
@@ -5456,7 +5457,20 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 });
             }
         }
-        return projected;
+        // 通话里的 [旁白:…] 拆出来按系统提示显示（旧记录同样生效）
+        return projected.flatMap((msg): RenderChatMessage[] => {
+            if (msg.role !== "assistant" || msg.mediaType || !/[\[【]旁白[:：]/.test(msg.content)) return [msg];
+            const lines = splitNarration(msg.content);
+            const firstSpeech = lines.findIndex(l => !l.narration);
+            return lines.map((line, i) => ({
+                ...msg,
+                id: i ? `${msg.id}__nar${i}` : msg.id,
+                displaySourceId: msg.displaySourceId || msg.id,
+                content: line.text,
+                ...(line.narration ? { role: "system" as const, displayProjected: true } : {}),
+                ...(i === firstSpeech ? {} : { statusPanel: undefined, innerMonologue: undefined, reasoningText: undefined, stateValues: undefined, freshStateValues: undefined }),
+            }));
+        });
     }, [dedupedMessages, normalizeDisplayParts, renderDisplayText]);
 
     // Build a map: startMsgId → { startIdx, endIdx, duration }
