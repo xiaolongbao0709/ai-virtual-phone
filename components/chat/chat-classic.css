@@ -200,3 +200,4 @@
 .chat-classic.chat-glass .chat-msg-wrapper[data-voice-text] { margin-top: -3px; }
 /* 简白：转文字展开时收起中间的日期和 SEND，免得把两者隔开 */
 .chat-classic.chat-paper .chat-msg-wrapper:has(+ [data-voice-text]) .paper-meta { display: none; }
+.i16-only { display: none; }

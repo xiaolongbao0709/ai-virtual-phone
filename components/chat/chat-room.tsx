@@ -81,7 +81,7 @@ import { useKeyboardDismissAutoSend } from "@/components/chat/use-keyboard-dismi
 import { cancelBailoutKey } from "@/lib/push-bailout-client";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
 import type { UserIdentity } from "@/components/settings/user-identity";
-import { UserX, Ellipsis, Volume2, MessageCircle, Plus, Smile, Sticker, MapPin, Video, AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X, Sun, Moon, Star, ChevronDown, SlidersHorizontal, AudioLines } from "lucide-react";
+import { UserX, Ellipsis, Volume2, MessageCircle, Plus, Smile, Sticker, MapPin, Video, AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X, Sun, Moon, Star, ChevronDown, SlidersHorizontal, AudioLines, Camera, Mic } from "lucide-react";
 import { setDebugChatState } from "@/lib/debug-store";
 import { BLOCK_TAG, getBlockState, setBlock } from "@/lib/chat-block";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
@@ -123,6 +123,8 @@ import "./chat-classic.css";
 import "./chat-glass.css";
 import "./chat-wechat.css";
 import "./chat-paper.css";
+import "./chat-ios16.css";
+import { I16Icon } from "./ios16-icons";
 import { ThoughtHistory } from "./thought-history";
 import { loadDrafts } from "@/lib/live-draft";
 import { CHAT_PREFS_EVENT, getChatPrefs, setChatPrefs } from "@/lib/chat-prefs";
@@ -672,6 +674,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     wechat: boolean;
     paperName?: string;
     onToggleWechat: () => void;
+    ios16?: boolean;
     onSendVoice: (text: string, audioDataUrl: string, seconds: number) => boolean;
     onVoiceToast: (message: string) => void;
     onClosePanels: () => void;
@@ -709,6 +712,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     wechat,
     paperName,
     onToggleWechat,
+    ios16,
     onSendVoice,
     onVoiceToast,
     onClosePanels,
@@ -891,6 +895,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 <button type="button" className="paper-from" onClick={onTogglePlusMenu} aria-label="功能面板" aria-expanded={showPlusMenu}>FROM / {paperName}</button>
             )}
             <div className="chat-classic-row">
+                {ios16 && <button type="button" className="i16-camera" aria-label="照片" disabled={inputLocked} onClick={() => onOpenRichModal("photo")}><Camera /></button>}
                 {wechat && <button type="button" className="wx-icon wx-voice" aria-label="语音条" disabled={inputLocked} onClick={() => onOpenRichModal("voice_msg")}><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="15" cy="15" r="13" /><circle cx="10.5" cy="15" r="1.6" fill="currentColor" stroke="none" /><path d="M14 11.5a5 5 0 0 1 0 7M17.5 8.5a9.5 9.5 0 0 1 0 13" /></svg></button>}
                 {wechat && <button type="button" className="wx-icon wx-smile" aria-label="表情" disabled={inputLocked} onClick={onToggleEmojiPanel}><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="15" cy="15" r="13" /><path d="M11 11.5h.01M19 11.5h.01" strokeWidth="3.2" /><path d="M8.5 17h13a6.5 6 0 0 1-13 0z" strokeLinejoin="round" /></svg></button>}
                 {wechat && !isGenerating && !inputLocked && inputText.trim() ? (
@@ -939,12 +944,15 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 disabled={inputLocked}
                 placeholder={inputLocked
                     ? (isSpectator ? "围观中，你不在这个群里" : `禁言中，剩余${Math.ceil(muteRemainingMs / 60000)}分钟`)
-                    : (theaterMode ? "写下番外指令..." : wechat ? "可按住 转文字" : paperName !== undefined ? "TYPING" : "iMessage 信息")}
+                    : (theaterMode ? "写下番外指令..." : ios16 ? "iMessage" : wechat ? "可按住 转文字" : paperName !== undefined ? "TYPING" : "iMessage 信息")}
                 {...holdVoice.inputProps}
             />
             {holdVoice.overlay}
 
             <div className="chat-input-actions">
+                {ios16 && !isGenerating && !inputText.trim() && (
+                    <button type="button" className="ui-bare-btn i16-mic" aria-label="语音条" disabled={inputLocked} onClick={() => onOpenRichModal("voice_msg")}><Mic size={20} /></button>
+                )}
                 {paperName !== undefined && !isGenerating && !inputText.trim() && (
                     <button type="button" className="ui-bare-btn paper-voice" aria-label="语音条" disabled={inputLocked} onClick={() => onOpenRichModal("voice_msg")}><AudioLines size={20} strokeWidth={1.6} /></button>
                 )}
@@ -994,6 +1002,22 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                     </div>
                 </div>
             </div>
+
+            {ios16 && (
+                <div className="i16-drawer">
+                    {([
+                        ["照片", <I16Icon key="i" name="photo" />, () => onOpenRichModal("photo")],
+                        ["表情包", <I16Icon key="i" name="sticker" />, onToggleStickerPanel],
+                        ["语音条", <I16Icon key="i" name="voice" />, () => onOpenRichModal("voice_msg")],
+                        ["表情", <I16Icon key="i" name="face" />, onToggleEmojiPanel],
+                        ["线下模式", <I16Icon key="i" name="place" />, onToggleOfflineMode],
+                        ["让对方回复", <I16Icon key="i" name="reply" />, onTriggerAIResponse],
+                        ["更多功能", <I16Icon key="i" name="more" />, onTogglePlusMenu],
+                    ] as const).map(([label, icon, act]) => (
+                        <button key={label} type="button" aria-label={label} title={label} disabled={inputLocked} onClick={act}>{icon}</button>
+                    ))}
+                </div>
+            )}
 
             {showPlusMenu && <div className="chat-classic-shade" onClick={onClosePanels} />}
             {showPlusMenu && (
@@ -5647,7 +5671,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     } : undefined;
 
     return (
-        <div ref={wrapperRef} data-scheme={chatScheme} className={`session-${session.id} chat-room-wrapper chat-classic ${chatSkin === "glass" ? "chat-glass" : chatSkin === "wechat" ? "chat-wechat" : chatSkin === "paper" ? "chat-paper" : ""} ${session.isGroup ? "chat-classic-group" : ""} page-shell inset-0 flex flex-col z-20`} style={chatRoomBackgroundStyle} onTouchStart={handleSwipeStart} onTouchMove={handleSwipeMove} onTouchEnd={() => handleSwipeEnd(projectedMessages.find(m => m.id === swipeRef.current?.id))} onTouchCancel={() => handleSwipeEnd(undefined)} {...(bubbleCSS ? { "data-bubble-custom": "" } : {})} {...(bgLoading ? { "data-loading": "" } : {})} {...(bgImageResolved ? { "data-has-bg-image": "" } : {})} {...(showSettings ? { "data-settings-open": "" } : {})}>
+        <div ref={wrapperRef} data-scheme={chatScheme} className={`session-${session.id} chat-room-wrapper chat-classic ${chatSkin === "glass" ? "chat-glass" : chatSkin === "wechat" ? "chat-wechat" : chatSkin === "paper" ? "chat-paper" : chatSkin === "ios16" ? "chat-ios16" : ""} ${session.isGroup ? "chat-classic-group" : ""} page-shell inset-0 flex flex-col z-20`} style={chatRoomBackgroundStyle} onTouchStart={handleSwipeStart} onTouchMove={handleSwipeMove} onTouchEnd={() => handleSwipeEnd(projectedMessages.find(m => m.id === swipeRef.current?.id))} onTouchCancel={() => handleSwipeEnd(undefined)} {...(bubbleCSS ? { "data-bubble-custom": "" } : {})} {...(bgLoading ? { "data-loading": "" } : {})} {...(bgImageResolved ? { "data-has-bg-image": "" } : {})} {...(showSettings ? { "data-settings-open": "" } : {})}>
             {/* 气泡预设与颜色；放在自定义 CSS 之前，让自定义 CSS 仍可覆盖 */}
             {bubbleCSS && <style dangerouslySetInnerHTML={{ __html: bubbleCSS }} />}
             {/* 美化室导入的点九气泡 */}
@@ -5665,6 +5689,10 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 <div className="page-header-content">
                     <button className="page-back-btn" type="button" onClick={onBack} aria-label="返回">
                         <ChevronLeft size={24} strokeWidth={1.5} />
+                        {chatSkin === "ios16" && (() => {
+                            const unread = loadChatSessions().reduce((n, s) => n + (s.id === session.id ? 0 : s.unreadCount || 0), 0);
+                            return unread > 0 ? <em className="i16-unread">{unread}</em> : null;
+                        })()}
                     </button>
                     <span className="page-title" style={{ position: 'relative' }} onClick={() => setShowSettings(true)}>
                         <span className={`chat-classic-avatar ${session.isGroup ? "chat-classic-avatar-grid" : ""}`}>
@@ -6170,6 +6198,16 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                 {...(isEmptyBubble && renderMsg.reasoningText ? { "data-reasoning-empty": "" } : {})}
                                 {...(isConsecutive ? { "data-consecutive": "" } : {})}
                                 {...(!hasNextInGroup && uiRole(msg) !== "system" ? { "data-tail": "" } : {})}
+                                {...(() => {
+                                    // iOS16 皮肤的已读回执：只挂在最后一条、且对方已经回复的我方消息上
+                                    if (chatSkin !== "ios16" || msg.role !== "user") return {};
+                                    const later = projectedMessages.slice(idx + 1);
+                                    const reply = later.find(m => m.role === "assistant");
+                                    if (later.some(m => m.role === "user")) return {};
+                                    if (!reply) return { "data-read": isGenerating ? "已读" : "已送达" };
+                                    const hm = new Date(reply.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+                                    return { "data-read": `已读 ${hm}` };
+                                })()}
                                 {...(activeMessageId === msg.id ? { "data-active": "" } : {})}
                                 {...(highlightMessageId === msg.id ? { "data-highlight": "" } : {})}
                                 {...multiSelectWrapperProps}
@@ -6633,6 +6671,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 customPlusActions={customPlusActions}
                 onClearQuote={() => setQuotingMessage(null)}
                 wechat={chatSkin === "wechat"}
+                ios16={chatSkin === "ios16"}
                 paperName={chatSkin === "paper" ? (session.isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || "对方")) : undefined}
                 onToggleWechat={() => { setChatPrefs(session.id, { skin: chatSkin === "wechat" ? "classic" : "wechat" }); setShowPlusMenu(false); }}
                 onToggleOfflineMode={toggleOfflineMode}

@@ -72,9 +72,9 @@ function shrinkAvatar(src: string | null): Promise<string> {
         image.onload = () => {
             try {
                 const canvas = document.createElement("canvas");
-                canvas.width = canvas.height = 256;
+                canvas.width = canvas.height = 720;
                 const side = Math.min(image.width, image.height);
-                canvas.getContext("2d")!.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 256, 256);
+                canvas.getContext("2d")!.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 720, 720);
                 resolve(canvas.toDataURL("image/jpeg", 0.85).split(",")[1]);
             } catch { resolve(""); }
         };

@@ -40,7 +40,7 @@ const ICONS = {
 
 export function MessageDecor({ message }: { message: ChatMessage }) {
     return (<>
-        {(message.reaction || message.aiReaction) && <span className="ios-reaction-badge" data-role={message.role}>{message.reaction}{message.aiReaction}</span>}
+        {(message.reaction || message.aiReaction) && <span className="ios-reaction-badge" data-heart={/^(❤️|♥️|❤)$/.test(`${message.reaction || ""}${message.aiReaction || ""}`) || undefined} data-role={message.role}>{message.reaction}{message.aiReaction}</span>}
         {[message.attachedSticker, message.aiSticker].map((s, i) => s && <img key={i} className="ios-attached-sticker" data-role={message.role} style={i ? { marginBottom: 30 } : undefined} src={s.url} alt={s.name} />)}
     </>);
 }

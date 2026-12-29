@@ -726,6 +726,11 @@ function TransferBubble({ msg, charName, userName, onShowDetail }: {
             className="chat-transfer-card w-[240px] rounded-xl overflow-hidden cursor-pointer"
             onClick={() => onShowDetail?.(msg)}
         >
+            <div className="i16-only i16-cash">
+                <span><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9" /></svg> Cash</span>
+                <b>${d?.amount?.toFixed(2)}</b>
+                <small>{d?.label || "转账"}{isReceived ? " · 已收款" : isDeclined ? " · 已退回" : ""}</small>
+            </div>
             <div className="wx-only wx-transfer" data-done={isReceived || isDeclined ? "" : undefined}>
                 <svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <circle cx="22" cy="22" r="20" />

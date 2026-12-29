@@ -8,12 +8,8 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.BitmapShader;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
 import android.graphics.PixelFormat;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
@@ -183,7 +179,10 @@ public class AppLockService extends AccessibilityService {
         if (overlay != null) return;
         if (!byLimit) {
             SharedPreferences prefs = AppLockStore.prefs(this);
-            prefs.edit().putInt("attempts", prefs.getInt("attempts", 0) + 1).apply();
+            String day = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(new java.util.Date());
+            int dayCount = day.equals(prefs.getString("countDay", "")) ? prefs.getInt("dayCount", 0) : 0;
+            prefs.edit().putInt("attempts", prefs.getInt("attempts", 0) + 1)
+                    .putString("countDay", day).putInt("dayCount", dayCount + 1).apply();
         }
         limitReached = byLimit;
         showOverlay(false);
@@ -202,55 +201,85 @@ public class AppLockService extends AccessibilityService {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(32), dp(56), dp(32), dp(40));
+        String theme = prefs.getString("theme", "purple");
+        int[] colors = themeColors(theme);
 
-        root.addView(text("· 专 注 锁 定 中 ·", 13, PINK), row(0));
-        root.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
-
-        ImageView avatar = new ImageView(this);
+        // 立绘铺满上半屏，底部渐隐进背景色
+        FrameLayout hero = new FrameLayout(this);
         Bitmap face = decode(prefs.getString(key + "avatar", ""));
-        if (face != null) avatar.setImageBitmap(circle(face));
-        GradientDrawable ring = new GradientDrawable();
-        ring.setShape(GradientDrawable.OVAL);
-        ring.setColor(Color.argb(45, 255, 255, 255));
-        ring.setStroke(dp(2), PINK);
-        avatar.setBackground(ring);
-        avatar.setPadding(dp(6), dp(6), dp(6), dp(6));
-        if (face != null) root.addView(avatar, new LinearLayout.LayoutParams(dp(120), dp(120)));
-
-        if (!who.isEmpty()) {
-            TextView title = text(who, 20, CREAM);
-            title.setTypeface(Typeface.DEFAULT_BOLD);
-            root.addView(title, row(14));
+        if (face != null) {
+            ImageView portrait = new ImageView(this);
+            portrait.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            portrait.setImageBitmap(face);
+            hero.addView(portrait, new FrameLayout.LayoutParams(-1, -1));
+            // 自定义照片背景时不套主题色渐变
+            if (!"photo".equals(theme)) {
+                View fade = new View(this);
+                fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{0x66000000, colors[1] & 0x00FFFFFF, colors[1]}));
+                hero.addView(fade, new FrameLayout.LayoutParams(-1, -1));
+            }
         }
+        TextView title = text(who.isEmpty() ? "专注锁定中" : who, 28, CREAM);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setShadowLayer(dp(8), 0, dp(2), 0x99000000);
+        hero.addView(title, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        int screenHeight = getResources().getDisplayMetrics().heightPixels;
+        root.addView(hero, new LinearLayout.LayoutParams(-1, Math.round(screenHeight * (face != null ? 0.5f : 0.24f))));
 
-        TextView bubble = text(limitReached ? "今天给这个应用的时间用完了。" : line(prefs.getString(key + "lines", "[]"), attempts), 16, Color.rgb(58, 40, 55));
+        TextView bubble = text(limitReached ? "今天给这个应用的时间用完了。" : line(prefs.getString(key + "lines", "[]"), attempts), 16, CREAM);
         bubble.setLineSpacing(dp(4), 1f);
-        bubble.setPadding(dp(20), dp(16), dp(20), dp(16));
-        bubble.setBackground(rounded(CREAM, 20));
+        bubble.setPadding(dp(20), dp(14), dp(20), dp(14));
+        GradientDrawable glass = rounded(0x26FFFFFF, 18);
+        glass.setStroke(1, 0x40FFFFFF);
+        bubble.setBackground(glass);
         bubble.setMaxLines(6);
-        root.addView(bubble, row(18));
+        root.addView(bubble, inset(16));
 
-        clock = text("", 58, CREAM);
-        clock.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
-        root.addView(clock, row(30));
-        root.addView(text(isPreview ? "预览效果" : limitReached ? "每日限时" : "这次已经拦住你 " + attempts + " 次", 13, Color.argb(160, 255, 255, 255)), row(4));
+
+        TextView plead = text("跟 TA 求情", 14, PINK);
+        plead.setPadding(0, dp(12), 0, dp(12));
+        plead.setOnClickListener(new View.OnClickListener() {
+            private int times;
+
+            @Override
+            public void onClick(View v) {
+                String[] replies = {"不行。时间到了再说。", "撒娇也没用。", "再忍一下，我陪着你。", "先把手上的事做完。"};
+                bubble.setText(replies[times++ % replies.length]);
+                // 正在说话，重新计算自动收起
+                handler.removeCallbacks(hide);
+                handler.postDelayed(hide, 20000);
+            }
+        });
+        if (!limitReached) root.addView(plead, row(4));
 
         root.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+        clock = text("", 72, CREAM);
+        clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        clock.setFontFeatureSettings("tnum");
+        root.addView(clock, row(12));
+        root.addView(text(isPreview ? "预览效果" : limitReached ? "每日限时" : "这次拦住你 " + attempts + " 次 · 今天共 " + prefs.getInt("dayCount", 0) + " 次", 13, Color.argb(150, 255, 255, 255)), row(0));
+        root.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+
         TextView button = text(isPreview ? "关闭预览" : "乖乖回到桌面", 16, Color.rgb(48, 30, 46));
         button.setTypeface(Typeface.DEFAULT_BOLD);
-        button.setPadding(dp(44), dp(14), dp(44), dp(14));
-        button.setBackground(rounded(PINK, 99));
+        button.setPadding(0, dp(15), 0, dp(15));
+        button.setBackground(rounded(PINK, 16));
         button.setOnClickListener(v -> hideOverlay());
-        root.addView(button, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams bp = inset(16);
+        bp.bottomMargin = dp(36);
+        root.addView(button, bp);
 
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
         View screen = withBackground(root, prefs.getString("theme", "purple"));
         ((WindowManager) getSystemService(WINDOW_SERVICE)).addView(screen, params);
         overlay = screen;
@@ -261,8 +290,7 @@ public class AppLockService extends AccessibilityService {
         handler.postDelayed(hide, 20000);
     }
 
-    private View withBackground(View content, String theme) {
-        FrameLayout frame = new FrameLayout(this);
+    private int[] themeColors(String theme) {
         int[] colors;
         switch (theme) {
             case "ocean": colors = new int[]{0xFF0B1B2E, 0xFF13395A, 0xFF2D6A82}; break;
@@ -270,6 +298,12 @@ public class AppLockService extends AccessibilityService {
             case "black": colors = new int[]{0xFF000000, 0xFF000000, 0xFF111111}; break;
             default: colors = new int[]{0xFF1E1728, 0xFF3E2842, 0xFF7A485E};
         }
+        return colors;
+    }
+
+    private View withBackground(View content, String theme) {
+        FrameLayout frame = new FrameLayout(this);
+        int[] colors = themeColors(theme);
         frame.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors));
         if ("photo".equals(theme)) {
             Bitmap photo = BitmapFactory.decodeFile(new File(getFilesDir(), "lock_bg.jpg").getPath());
@@ -321,6 +355,12 @@ public class AppLockService extends AccessibilityService {
         return params;
     }
 
+    private LinearLayout.LayoutParams inset(int top) {
+        LinearLayout.LayoutParams params = row(top);
+        params.leftMargin = params.rightMargin = dp(28);
+        return params;
+    }
+
     private GradientDrawable rounded(int color, int radius) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(color);
@@ -336,15 +376,6 @@ public class AppLockService extends AccessibilityService {
         } catch (IllegalArgumentException e) {
             return null;
         }
-    }
-
-    private static Bitmap circle(Bitmap source) {
-        int size = Math.min(source.getWidth(), source.getHeight());
-        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setShader(new BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
-        new Canvas(out).drawCircle(size / 2f, size / 2f, size / 2f, paint);
-        return out;
     }
 
     private void hideOverlay() {

@@ -1,0 +1,91 @@
+/* iOS16 信息风格。叠加在 .chat-classic 之上 */
+.i16-only, .i16-drawer, .i16-camera, .i16-unread { display: none; }
+.chat-classic.chat-ios16 { --i16-bg: #f4f4f4; --i16-them: #e4e5e9; --i16-ink: #111; --i16-green: #34c759; --cc-ink: #111; background-color: var(--i16-bg); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+.chat-classic.chat-ios16[data-scheme="dark"] { --i16-bg: #000; --i16-them: #262629; --i16-ink: #f5f5f7; --cc-ink: #f5f5f7; }
+
+.chat-classic.chat-ios16 .page-header { background: color-mix(in srgb, var(--i16-bg) 92%, transparent); border-bottom: 1px solid rgba(128,128,128,.28); backdrop-filter: blur(20px); }
+.chat-classic.chat-ios16 .page-header-content { align-items: center; padding: 4px 14px 6px; }
+.chat-classic.chat-ios16 .page-header .page-back-btn { width: auto; min-width: 44px; margin: 0; display: flex; align-items: center; gap: 4px; background: none; box-shadow: none; color: var(--i16-green); }
+.chat-classic.chat-ios16 .page-back-btn svg { width: 30px; height: 30px; stroke-width: 2.2; }
+.chat-ios16 .i16-unread { display: block; font-style: normal; font-size: 12px; font-weight: 700; color: #fff; background: var(--i16-green); border-radius: 99px; padding: 1px 6px; }
+.chat-classic.chat-ios16 .chat-classic-avatar { width: 54px; height: 54px; }
+.chat-classic.chat-ios16 .chat-classic-name { margin: 3px 0 0; padding: 0; background: none; box-shadow: none; font-size: calc(13px*var(--app-text-scale,1)); color: var(--i16-ink); }
+.chat-classic.chat-ios16 .chat-classic-name::after { content: " ›"; position: static; border: 0; width: auto; height: auto; transform: none; opacity: .4; background: none; }
+
+/* 两侧头像，每条都显示 */
+.chat-classic.chat-ios16 .chat-msg-wrapper { gap: 8px; }
+.chat-classic.chat-ios16 .chat-msg-wrapper .chat-msg-avatar { display: flex; }
+.chat-classic.chat-ios16 .chat-msg-avatar, .chat-classic.chat-ios16 .chat-msg-avatar > div, .chat-classic.chat-ios16 .chat-msg-avatar img { width: 33px; height: 33px; border-radius: 50%; opacity: 1; }
+.chat-classic.chat-ios16 .chat-msg-wrapper :is(.chat-bubble-role-user, .chat-bubble-role-assistant):not(.chat-bubble-media) { border-radius: 19px; padding: 7px 11px; font-size: calc(15px*var(--app-text-scale,1)); line-height: 1.35; }
+.chat-classic.chat-ios16 .chat-msg-wrapper .chat-bubble-role-user:not(.chat-bubble-media) { background: var(--i16-green); color: #fff; }
+.chat-classic.chat-ios16 .chat-msg-wrapper .chat-bubble-role-assistant:not(.chat-bubble-media) { background: var(--i16-them); color: var(--i16-ink); }
+.chat-classic.chat-ios16 .chat-msg-wrapper .chat-bubble-role-assistant:not(.chat-bubble-media)::after { content: none; }
+
+.chat-ios16 .chat-msg-wrapper[data-read] { position: relative; margin-bottom: 20px; }
+.chat-ios16 .chat-msg-wrapper[data-read]::after { content: attr(data-read); position: absolute; right: 42px; top: calc(100% + 4px); font-size: 11px; font-weight: 600; color: #8a8a8e; }
+
+/* 转账卡 */
+.chat-ios16 .chat-transfer-card { width: 165px; border-radius: 18px; background: var(--i16-them); overflow: visible; }
+.chat-ios16 .chat-transfer-card > :not(.i16-cash) { display: none; }
+.chat-ios16 .i16-cash { display: flex; flex-direction: column; padding: 10px 12px 12px; color: var(--i16-ink); }
+.chat-ios16 .i16-cash span { font-size: 14px; font-weight: 500; }
+.chat-ios16 .i16-cash b { font-size: 29px; letter-spacing: -.5px; margin: 12px 0 4px; }
+.chat-ios16 .i16-cash small { font-size: 9px; opacity: .55; }
+
+/* 输入栏 */
+.chat-classic.chat-ios16 .chat-input-bar { background: var(--i16-bg); border-top: 1px solid rgba(128,128,128,.25); }
+.chat-ios16 .chat-classic-row { align-items: center; gap: 10px; }
+.chat-ios16 .i16-camera { display: grid; place-items: center; color: #8a8a8e; }
+.chat-ios16 .i16-camera svg { width: 29px; height: 29px; }
+.chat-classic.chat-ios16 .chat-classic-plus { flex-basis: 34px; height: 34px; background: #8a8a8e; color: var(--i16-bg); box-shadow: none; }
+.chat-classic.chat-ios16 .chat-classic-box { background: transparent; box-shadow: none; border: 1px solid rgba(128,128,128,.4); }
+.chat-ios16 .chat-classic-subject { display: none; }
+.chat-ios16 .i16-drawer { display: flex; justify-content: space-between; padding: 6px 14px 4px; }
+.chat-ios16 .i16-drawer button { width: 38px; height: 38px; border: 0; border-radius: 50%; display: grid; place-items: center; }
+.chat-ios16 .i16-drawer svg { width: 21px; height: 21px; }
+.chat-classic.chat-ios16 .chat-msg-wrapper[data-tail] .chat-bubble-role-user:not(.chat-bubble-media)::after { background-color: var(--i16-green); }
+.chat-classic.chat-ios16 :is(.page-back-btn, .chat-classic-name) { border: 0; box-shadow: none !important; background: transparent !important; backdrop-filter: none; }
+.chat-classic.chat-ios16 .chat-msg-wrapper[data-tail] .chat-transfer-card { border-bottom-left-radius: 6px; }
+
+/* ── 按原图量出的尺寸（1080px 宽截图 ÷ 2.75） ── */
+.chat-classic.chat-ios16 .page-header-content { height: 93px; padding: 0 14px; }
+.chat-classic.chat-ios16 .chat-classic-avatar { width: 55px; height: 55px; }
+.chat-classic.chat-ios16 .chat-classic-name { font-weight: 700; }
+.chat-classic.chat-ios16 .page-body { padding-left: 9px; padding-right: 9px; gap: 4px; }
+.chat-classic.chat-ios16 .chat-msg-wrapper { gap: 7px; }
+.chat-classic.chat-ios16 .chat-msg-wrapper :is(.chat-bubble-role-user, .chat-bubble-role-assistant):not(.chat-bubble-media) { padding: 6px 11px; min-height: 31px; font-size: calc(14px*var(--app-text-scale,1)); line-height: 18.5px; }
+.chat-ios16 .chat-msg-wrapper[data-role="assistant"] + .chat-msg-wrapper[data-role="user"], .chat-ios16 .chat-msg-wrapper[data-role="user"] + .chat-msg-wrapper[data-role="assistant"] { margin-top: 14px; }
+.chat-ios16 .chat-transfer-card { width: 160px; height: 104px; }
+.chat-ios16 .i16-cash b { margin: 14px 0 6px; line-height: 1.1; }
+.chat-ios16 .i16-cash span { font-size: 13px; }
+.chat-ios16 .chat-msg-wrapper:has(.ios-reaction-badge) { margin-top: 18px; }
+.chat-ios16 .ios-reaction-badge { top: -15px; right: -5px; min-width: 27px; height: 27px; border: 0; background: var(--i16-them); }
+.chat-ios16 .ios-reaction-badge::after { content: ""; position: absolute; right: -4px; bottom: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--i16-them); }
+.chat-ios16 .ios-reaction-badge[data-heart] { font-size: 0; }
+.chat-ios16 .ios-reaction-badge[data-heart]::before { content: ""; width: 17px; height: 17px; background: var(--i16-green); -webkit-mask: var(--i16-heart) center / contain no-repeat; mask: var(--i16-heart) center / contain no-repeat; }
+.chat-ios16 { --i16-heart: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 21C5 16 1 12 1 7a5.8 5.8 0 0 1 11-3 5.8 5.8 0 0 1 11 3c0 5-4 9-11 14z'/%3E%3C/svg%3E"); }
+.chat-ios16 .chat-bubble-media img { max-width: 160px; max-height: 167px; border-radius: 10px; }
+.chat-ios16 .chat-sticker-image { padding: 0; }
+.chat-ios16 .chat-sticker-image img { width: 75px; height: 75px; }
+.chat-ios16 .chat-classic-row { gap: 0; padding: 0; }
+.chat-ios16 .i16-camera { width: 38px; margin-right: 10px; }
+.chat-ios16 .i16-camera svg { width: 32px; height: 32px; }
+.chat-classic.chat-ios16 .chat-classic-plus { flex: 0 0 39px; height: 34px; border-radius: 17px; margin-right: 11px; }
+.chat-classic.chat-ios16 .chat-classic-box { min-height: 31px; border-radius: 17px; }
+.chat-ios16 .i16-mic { color: #8a8a8e; }
+.chat-ios16 .chat-ai-reply, .chat-ios16 .chat-classic-send:disabled { display: none; }
+.chat-ios16 .i16-drawer { justify-content: space-between; padding: 10px 6px 4px; }
+.chat-ios16 .i16-drawer button { width: 47px; height: 35px; border-radius: 18px; }
+.chat-classic.chat-ios16 .chat-msg-wrapper { align-items: flex-start; }
+.chat-classic.chat-ios16 .chat-msg-wrapper .chat-msg-avatar { align-self: flex-start; }
+.chat-ios16 .i16-cash span { display: flex; align-items: center; gap: 4px; }
+/* 彩色胶囊 */
+.chat-classic.chat-ios16 .i16-drawer button { color: #fff; }
+.chat-classic.chat-ios16 .i16-drawer button:nth-child(1) { background: #ff9f43; }
+.chat-classic.chat-ios16 .i16-drawer button:nth-child(2) { background: #34c7a9; }
+.chat-classic.chat-ios16 .i16-drawer button:nth-child(3) { background: #5e5ce6; }
+.chat-classic.chat-ios16 .i16-drawer button:nth-child(4) { background: #ff7aa8; }
+.chat-classic.chat-ios16 .i16-drawer button:nth-child(5) { background: #30b0e8; }
+.chat-classic.chat-ios16 .i16-drawer button:nth-child(6) { background: #a66cf0; }
+.chat-classic.chat-ios16 .i16-drawer button:nth-child(7) { background: #8e8e93; }
+.chat-ios16 .i16-drawer svg { width: 23px; height: 23px; stroke-width: 2.2; }
