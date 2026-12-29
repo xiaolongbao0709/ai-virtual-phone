@@ -1,6 +1,10 @@
 package com.weiguzhi.floatapp;
 
+import android.app.NotificationManager;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.provider.Settings;
 
 import com.getcapacitor.JSArray;
@@ -17,9 +21,11 @@ import java.util.Set;
 public class NoticePlugin extends Plugin {
     @PluginMethod
     public void status(PluginCall call) {
-        String listeners = Settings.Secure.getString(getContext().getContentResolver(), "enabled_notification_listeners");
+        NotificationManager manager = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        boolean granted = Build.VERSION.SDK_INT >= 27 && manager != null
+                && manager.isNotificationListenerAccessGranted(new ComponentName(getContext(), NoticeService.class));
         JSObject out = new JSObject();
-        out.put("enabled", listeners != null && listeners.contains(getContext().getPackageName() + "/"));
+        out.put("enabled", granted);
         JSArray packages = new JSArray();
         for (String pkg : NoticeService.packages(getContext())) packages.put(pkg);
         out.put("packages", packages);

@@ -277,7 +277,11 @@ public class AppLockPlugin extends Plugin {
     public void setUiScale(PluginCall call) {
         float scale = Math.max(0.7f, Math.min(1.3f, call.getFloat("scale", 1f)));
         AppLockStore.prefs(getContext()).edit().putFloat("uiScale", scale).apply();
-        getActivity().runOnUiThread(() -> ((MainActivity) getActivity()).applyUiScale());
+        getActivity().runOnUiThread(() -> {
+            MainActivity activity = (MainActivity) getActivity();
+            // 和当前不一样才重建界面，避免每次打开网页都重启
+            if (!CrashGuard.safeMode(activity) && Math.abs(activity.appliedScale - scale) > 0.001f) activity.recreate();
+        });
         call.resolve();
     }
 

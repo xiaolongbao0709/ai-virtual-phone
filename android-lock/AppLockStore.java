@@ -8,6 +8,8 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.provider.Settings;
+import android.view.inputmethod.InputMethodInfo;
+import android.view.inputmethod.InputMethodManager;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -83,8 +85,13 @@ final class AppLockStore {
     }
 
     static boolean inputMethod(Context c, String pkg) {
-        String enabled = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_INPUT_METHODS);
-        return enabled != null && (":" + enabled).contains(":" + pkg + "/");
+        // 安卓 14 起不能再直接读输入法设置项，要走系统服务
+        InputMethodManager manager = (InputMethodManager) c.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (manager == null) return false;
+        for (InputMethodInfo info : manager.getEnabledInputMethodList()) {
+            if (info.getPackageName().equals(pkg)) return true;
+        }
+        return false;
     }
 
     static JSONObject json(Context c, String key) {

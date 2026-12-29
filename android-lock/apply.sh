@@ -36,6 +36,7 @@ notice = '''<service android:name=".NoticeService" android:exported="true"
         </service>
     '''
 queries = '''<queries>
+        <intent><action android:name="android.view.InputMethod"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
         <intent><action android:name="android.intent.action.DIAL"/><data android:scheme="tel"/></intent>
