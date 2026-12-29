@@ -1,7 +1,7 @@
 // APK 里的应用锁机：原生部分在 android-lock/，这里是调用和角色绑定
 import { kvGet, kvSet } from "./kv-db";
 import { loadCharacters } from "./character-storage";
-import { loadChatSessions } from "./chat-storage";
+import { loadChatSessions, pushChatMessage } from "./chat-storage";
 import { askCharacter, recentChat } from "./character-voice";
 import { replyInChat } from "./companion";
 import { markReleased } from "./lock-directive";
@@ -51,6 +51,14 @@ export const lockPartners = () => {
     });
 };
 const partner = (sessionId: string) => lockPartners().find(p => p.sessionId === sessionId);
+
+/** 在绑定的私聊里插一条系统提示，并让打开着的聊天室立刻刷新 */
+export function lockNotice(sessionId: string, content: string): void {
+    if (!partner(sessionId)) return;
+    pushChatMessage({ sessionId, role: "system", content });
+    window.dispatchEvent(new CustomEvent("chat-messages-updated", { detail: { sessionId } }));
+}
+const partnerName = (sessionId: string) => partner(sessionId)?.character.name ?? "TA";
 
 const BOUND_KEY = "app-lock-partner-v1";
 export const getBoundSession = () => kvGet(BOUND_KEY) || "";
@@ -107,6 +115,7 @@ export async function startSupervisedLock(sessionId: string, minutes: number, ta
     catch (e) { console.warn("[AppLock] 台词没写成，用默认的", e); }
     const next = await lock.start({ minutes, ...look });
     setLockRecord({ sessionId, minutes, endsAt: next.endsAt });
+    lockNotice(sessionId, `🔒 ${partnerName(sessionId)} 开始监督专注，手机应用已锁定 ${minutes} 分钟`);
 }
 
 /** 权限开了、名单有内容、现在没在锁定或番茄钟里，才能开 */
@@ -121,12 +130,15 @@ export async function pleadWithPartner(record: LockRecord, reason: string, attem
     const found = partner(record.sessionId);
     if (!found) throw new Error("找不到绑定的角色");
     const left = Math.max(1, Math.ceil((record.endsAt - Date.now()) / 60_000));
+    lockNotice(record.sessionId, `🙏 向 ${found.character.name} 求情：${reason}`);
     const text = await askCharacter(found.character,
         "你正在监督对方专注，锁着 TA 的手机应用。TA 向你求情想提前解锁，按你的性格决定。第一行只写“同意”或“拒绝”，从第二行起写你要对 TA 说的话。如果理由涉及身体不适、危险或紧急情况，必须同意。",
         `原定 ${record.minutes} 分钟，还剩 ${left} 分钟，期间 TA 试图打开被锁应用 ${attempts} 次。TA 说：${reason}\n最近的聊天：\n${recentChat(found.character.id)}`);
     const [verdict, ...rest] = text.split("\n");
     const agreed = verdict.trim().startsWith("同意");
-    return { agreed, reply: rest.join("\n").trim() || (agreed ? "好吧，这次放过你。" : "不行。") };
+    const reply = rest.join("\n").trim() || (agreed ? "好吧，这次放过你。" : "不行。");
+    lockNotice(record.sessionId, `${agreed ? "✅" : "⛔"} ${found.character.name} ${agreed ? "同意解锁" : "拒绝解锁"}：${reply}`);
+    return { agreed, reply };
 }
 
 /** 锁定结束：先清记录避免重复，再让角色在私聊里回应 */
@@ -135,6 +147,9 @@ export async function finishLock(completed: boolean, attempts: number): Promise<
     if (!record) return;
     setLockRecord(null);
     if (!completed) markReleased();
+    lockNotice(record.sessionId, completed
+        ? `🔓 锁定结束，原定 ${record.minutes} 分钟已完成，试图打开被锁应用 ${attempts} 次`
+        : `🔓 已提前解锁（原定 ${record.minutes} 分钟），试图打开被锁应用 ${attempts} 次`);
     await replyInChat(record.sessionId,
         `（系统提示：你刚才应对方的请求锁住了 TA 的手机应用监督专注，原定 ${record.minutes} 分钟，${completed ? "TA 坚持到了时间结束" : "提前解锁了"}，期间 TA 试图打开被锁应用 ${attempts} 次。按你的性格在私聊里说几句，只说上面给出的事实。）`);
 }
@@ -170,6 +185,7 @@ export async function startPartnerLock(sessionId: string, minutes: number): Prom
     if (!await ready()) return;
     const next = await lock.start({ minutes, ...look });
     setLockRecord({ sessionId, minutes, endsAt: next.endsAt });
+    lockNotice(sessionId, `🔒 ${partnerName(sessionId)} 锁住了手机应用 ${minutes} 分钟`);
 }
 
 /** 定时锁机是原生自己开始的，结束后在这里补让角色回应 */

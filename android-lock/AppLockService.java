@@ -8,6 +8,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Outline;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
@@ -18,6 +19,7 @@ import android.os.SystemClock;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.widget.FrameLayout;
@@ -36,8 +38,6 @@ import java.io.File;
 public class AppLockService extends AccessibilityService {
     static AppLockService instance;
 
-    private static final int PINK = Color.rgb(240, 166, 184);
-    private static final int CREAM = Color.rgb(250, 242, 245);
     private static final String[] DEFAULT_LINES = {"先把手上的事做完。", "说好了的，现在不可以看。", "再忍一下，快到时间了。"};
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -201,44 +201,65 @@ public class AppLockService extends AccessibilityService {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        String theme = prefs.getString("theme", "purple");
-        int[] colors = themeColors(theme);
 
-        // 立绘铺满上半屏，底部渐隐进背景色
-        FrameLayout hero = new FrameLayout(this);
+        // 顶部：状态 + 大号倒计时，锁屏时第一眼要看的就是还剩多久
+        root.addView(text(isPreview ? "预览效果" : limitReached ? "每日限时" : "专注锁定中", 15, 0xB3FFFFFF), row(72));
+        clock = text("", 76, Color.WHITE);
+        clock.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
+        clock.setFontFeatureSettings("tnum");
+        root.addView(clock, row(4));
+        if (!isPreview && !limitReached) {
+            root.addView(text("拦下 " + attempts + " 次，今天共 " + prefs.getInt("dayCount", 0) + " 次", 13, 0x80FFFFFF), row(2));
+        }
+        root.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+
+        // 中间：角色的通知卡片
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(16), dp(18), dp(18));
+        card.setBackground(rounded(0x29FFFFFF, 26));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
         Bitmap face = decode(prefs.getString(key + "avatar", ""));
         if (face != null) {
             ImageView portrait = new ImageView(this);
             portrait.setScaleType(ImageView.ScaleType.CENTER_CROP);
             portrait.setImageBitmap(face);
-            hero.addView(portrait, new FrameLayout.LayoutParams(-1, -1));
-            // 自定义照片背景时不套主题色渐变
-            if (!"photo".equals(theme)) {
-                View fade = new View(this);
-                fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{0x66000000, colors[1] & 0x00FFFFFF, colors[1]}));
-                hero.addView(fade, new FrameLayout.LayoutParams(-1, -1));
-            }
+            portrait.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setOval(0, 0, view.getWidth(), view.getHeight());
+                }
+            });
+            portrait.setClipToOutline(true);
+            LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(48), dp(48));
+            pp.rightMargin = dp(12);
+            head.addView(portrait, pp);
         }
-        TextView title = text(who.isEmpty() ? "专注锁定中" : who, 28, CREAM);
+        TextView title = text(who.isEmpty() ? "专注提醒" : who, 17, Color.WHITE);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setShadowLayer(dp(8), 0, dp(2), 0x99000000);
-        hero.addView(title, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-        int screenHeight = getResources().getDisplayMetrics().heightPixels;
-        root.addView(hero, new LinearLayout.LayoutParams(-1, Math.round(screenHeight * (face != null ? 0.5f : 0.24f))));
+        head.addView(title);
+        card.addView(head, row(0));
 
-        TextView bubble = text(limitReached ? "今天给这个应用的时间用完了。" : line(prefs.getString(key + "lines", "[]"), attempts), 16, CREAM);
-        bubble.setLineSpacing(dp(4), 1f);
-        bubble.setPadding(dp(20), dp(14), dp(20), dp(14));
-        GradientDrawable glass = rounded(0x26FFFFFF, 18);
-        glass.setStroke(1, 0x40FFFFFF);
-        bubble.setBackground(glass);
+        TextView bubble = text(limitReached ? "今天给这个应用的时间用完了。" : line(prefs.getString(key + "lines", "[]"), attempts), 17, Color.WHITE);
+        bubble.setGravity(Gravity.START);
+        bubble.setLineSpacing(dp(5), 1f);
         bubble.setMaxLines(6);
-        root.addView(bubble, inset(16));
+        card.addView(bubble, row(12));
+        root.addView(card, inset(24));
+        root.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
 
+        // 底部：主按钮在前，求情是次要文字按钮
+        TextView button = text(isPreview ? "关闭预览" : "回到桌面", 17, Color.rgb(28, 28, 30));
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setPadding(0, dp(15), 0, dp(15));
+        button.setBackground(rounded(0xF2FFFFFF, 30));
+        button.setOnClickListener(v -> hideOverlay());
+        root.addView(button, inset(24));
 
-        TextView plead = text("跟 TA 求情", 14, PINK);
-        plead.setPadding(0, dp(12), 0, dp(12));
+        TextView plead = text("跟 TA 求情", 15, 0xCCFFFFFF);
+        plead.setPadding(0, dp(14), 0, dp(14));
         plead.setOnClickListener(new View.OnClickListener() {
             private int times;
 
@@ -252,23 +273,7 @@ public class AppLockService extends AccessibilityService {
             }
         });
         if (!limitReached) root.addView(plead, row(4));
-
-        root.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
-        clock = text("", 72, CREAM);
-        clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        clock.setFontFeatureSettings("tnum");
-        root.addView(clock, row(12));
-        root.addView(text(isPreview ? "预览效果" : limitReached ? "每日限时" : "这次拦住你 " + attempts + " 次 · 今天共 " + prefs.getInt("dayCount", 0) + " 次", 13, Color.argb(150, 255, 255, 255)), row(0));
-        root.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
-
-        TextView button = text(isPreview ? "关闭预览" : "乖乖回到桌面", 16, Color.rgb(48, 30, 46));
-        button.setTypeface(Typeface.DEFAULT_BOLD);
-        button.setPadding(0, dp(15), 0, dp(15));
-        button.setBackground(rounded(PINK, 16));
-        button.setOnClickListener(v -> hideOverlay());
-        LinearLayout.LayoutParams bp = inset(16);
-        bp.bottomMargin = dp(36);
-        root.addView(button, bp);
+        root.addView(new View(this), new LinearLayout.LayoutParams(1, dp(24)));
 
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,

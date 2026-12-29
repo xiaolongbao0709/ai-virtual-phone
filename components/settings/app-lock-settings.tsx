@@ -4,7 +4,7 @@ import { LockSection } from "./lock-section";
 import { ScreenTimeCard } from "./screen-time";
 import { useCallback, useEffect, useState } from "react";
 import {
-    finishLock, getAppLock, getBoundSession, getLockRecord, lockPartners, partnerLines, partnerLook, pleadWithPartner,
+    finishLock, getAppLock, lockNotice, getBoundSession, getLockRecord, lockPartners, partnerLines, partnerLook, pleadWithPartner,
     setBoundSession, setLockRecord, type InstalledApp, type LockStatus,
 } from "@/lib/app-lock";
 import { markReleased } from "@/lib/lock-directive";
@@ -98,6 +98,7 @@ export function AppLockSettings({ onNotice }: { onNotice: (msg: string) => void 
             const next = repeat ? await lock.startPomodoro({ focus: length, rest, rounds, ...look }) : await lock.start({ minutes: length, ...look });
             // 上一次还没来得及回应的记录直接覆盖；多轮结束不单独回应
             setLockRecord(supervisor && !repeat ? { sessionId, minutes: length, endsAt: next.endsAt } : null);
+            if (supervisor) lockNotice(sessionId, `🔒 手机应用已锁定 ${length} 分钟${repeat ? `，共 ${rounds} 轮` : ""}，由 ${supervisor.character.name} 监督${goal.trim() ? `（${goal.trim()}）` : ""}`);
             setStatus(next);
             onNotice("开始锁定");
         } finally { setBusy(""); }
