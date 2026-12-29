@@ -452,10 +452,10 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     const [altKey, setAltKey] = useState<string | null>(null);
     const [tab, setTab] = useState<"msg" | "people">("msg");
     const [menu, setMenu] = useState(false);
+    const [skin, setSkin] = useState<"ja" | "cn" | "orig">("ja");
     const lang = skin === "cn" ? "cn" : "ja";
     const pickSkin = (v: "ja" | "cn" | "orig") => { setSkin(v); kvSet("sms-skin", v); setMenu(false); };
     const [info, setInfo] = useState<"data" | "photo" | null>(null);
-    const [skin, setSkin] = useState<"ja" | "cn" | "orig">("ja");
     const [onlyUnread, setOnlyUnread] = useState(false);
     const [selected, setSelected] = useState<string[] | null>(null);
     const [query, setQuery] = useState<string | null>(null);

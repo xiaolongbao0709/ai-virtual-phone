@@ -8,6 +8,8 @@ const DARK = { darkThem: "#262629", darkThemText: "#f5f5f7" };
 export const BUBBLE_PRESETS: { id: string; name: string; colors: Palette }[] = [
     { id: "classic", name: "经典", colors: { me: "#38acfc", meText: "#ffffff", them: "#e9e9eb", themText: "#000000", ...DARK } },
     // 颜色取自当前主题变量，深浅色由主题决定
+    // 整套聊天室样式在 components/chat/chat-pickup.css
+    { id: "pickup", name: "捡手机", colors: { me: "#f7e96f", meText: "#111111", them: "#ffffff", themText: "#111111" } },
     { id: "default", name: "跟随主题", colors: { me: "var(--c-bubble-self)", meText: "#ffffff", them: "var(--c-bubble-other)", themText: "var(--c-text-title)" } },
     { id: "wechat", name: "清新绿", colors: { me: "#95ec69", meText: "#111111", them: "#f1f1f1", themText: "#111111", ...DARK } },
     { id: "sakura", name: "樱花粉", colors: { me: "#ffb7ce", meText: "#4a1f2e", them: "#fff0f4", themText: "#4a1f2e", darkThem: "#3a272e", darkThemText: "#ffe3ec" } },
