@@ -1007,12 +1007,12 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 <div className="i16-drawer">
                     {([
                         ["照片", <I16Icon key="i" name="photo" />, () => onOpenRichModal("photo")],
-                        ["表情包", <I16Icon key="i" name="sticker" />, onToggleStickerPanel],
+                        ["更多功能", <I16Icon key="i" name="more" />, onTogglePlusMenu],
                         ["语音条", <I16Icon key="i" name="voice" />, () => onOpenRichModal("voice_msg")],
                         ["表情", <I16Icon key="i" name="face" />, onToggleEmojiPanel],
-                        ["线下模式", <I16Icon key="i" name="place" />, onToggleOfflineMode],
+                        ["表情包", <I16Icon key="i" name="sticker" />, onToggleStickerPanel],
                         ["让对方回复", <I16Icon key="i" name="reply" />, onTriggerAIResponse],
-                        ["更多功能", <I16Icon key="i" name="more" />, onTogglePlusMenu],
+                        ["线下模式", <I16Icon key="i" name="place" />, onToggleOfflineMode],
                     ] as const).map(([label, icon, act]) => (
                         <button key={label} type="button" aria-label={label} title={label} disabled={inputLocked} onClick={act}>{icon}</button>
                     ))}
