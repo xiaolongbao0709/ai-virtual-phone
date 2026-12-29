@@ -2,7 +2,9 @@
 .chat-room-wrapper.chat-classic.chat-pickup { --cc-ink: #111; color-scheme: light; }
 .chat-room-wrapper.chat-pickup:not([data-has-bg-image]) { background: #b2bece !important; box-shadow: none; }
 .chat-pickup .page-body { background: transparent; }
-.chat-classic.chat-pickup .page-header { background: #fff; }
+/* 顶栏直接露出聊天背景；消息区从顶栏下方开始，消息不会透到顶栏里 */
+.chat-room-wrapper.chat-classic.chat-pickup .page-header { position: relative; flex-shrink: 0; background: transparent; }
+.chat-room-wrapper.chat-classic.chat-pickup > .page-body { position: relative; top: auto; flex: 1 1 0; min-height: 0; padding-top: calc(8px + var(--chat-plugin-header-height, 0px)); }
 
 /* 顶栏 */
 .chat-classic.chat-pickup .page-header-content { grid-template-columns: 76px 1fr 76px; align-items: center; padding: 6px 12px 10px; }
