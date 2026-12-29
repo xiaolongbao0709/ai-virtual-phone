@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_description">只在你开始代操作任务后，读取你指定应用的屏幕文字并点击、输入。屏幕文字会发给你配置的模型接口。支付、银行和系统应用不会操作。随时可以在这里关闭。</string>
+</resources>
