@@ -45,7 +45,8 @@
 
 /* 引用：气泡下方灰条，去掉经典皮肤的连接线 */
 .chat-classic.chat-wechat .chat-msg-wrapper:has(.chat-classic-reply)::before, .chat-classic.chat-wechat .chat-msg-wrapper:has(.chat-classic-reply)::after { content: none; }
-.chat-classic.chat-wechat .chat-classic-reply { order: 1; -webkit-line-clamp: 1; max-width: 250px; margin: 4px 0 0; padding: 6px 9px; border: 0; border-radius: 5px; background: rgba(128,128,128,.14); font-size: calc(12px*var(--app-text-scale,1)); }
+.chat-classic.chat-wechat .chat-classic-reply { order: 1; max-width: 250px; margin: 4px 0 0; padding: 6px 9px; border: 0; border-radius: 5px; background: rgba(128,128,128,.14); font-size: calc(12px*var(--app-text-scale,1)); }
+.chat-classic.chat-wechat .chat-classic-reply > span { -webkit-line-clamp: 1; }
 
 /* 语音条与转文字 */
 .chat-wechat .voice-msg-bubble { height: 23px; min-width: 76px; gap: 6px; padding: 0; }

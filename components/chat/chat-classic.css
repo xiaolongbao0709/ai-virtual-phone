@@ -111,7 +111,9 @@
 /* 引用：气泡上方的描边小框（不画连接线） */
 .chat-classic .chat-quote-preview { display: none; }
 .chat-classic .chat-quote-bar { border-bottom: 0; }
-.chat-classic-reply { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: fit-content; min-width: 54px; max-width: min(60vw,258px); margin: 0 0 10px; padding: 6px 10px 7px; border: 1px solid rgba(142,142,147,.34); border-radius: 16px; color: #8e8e93; font-size: calc(10px*var(--app-text-scale,1)); line-height: 1.34; overflow-wrap: anywhere; }
+.chat-classic-reply { overflow: hidden; width: fit-content; min-width: 54px; max-width: min(60vw,258px); margin: 0 0 10px; padding: 6px 10px 7px; border: 1px solid rgba(142,142,147,.34); border-radius: 16px; color: #8e8e93; font-size: calc(10px*var(--app-text-scale,1)); line-height: 1.34; overflow-wrap: anywhere; }
+/* 截断行数放在内层 span 上：和内边距写在同一个盒子时，多出的行会从下内边距里露出半截 */
+.chat-classic-reply > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .chat-classic .chat-msg-wrapper[data-role="user"] .chat-classic-reply { align-self: flex-end; }
 
 /* 加号面板：和长按菜单同款的悬浮面板 */

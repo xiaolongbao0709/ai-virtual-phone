@@ -72,7 +72,7 @@
 .chat-classic.chat-paper .chat-classic-reply { order: 1; display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 4px; max-width: min(240px, 75%); min-width: 0; margin: 6px 0 0; padding: 0; border: 0; border-radius: 0; overflow: visible; font-size: calc(11px*var(--app-text-scale,1)); }
 .chat-paper .chat-classic-reply::before { content: "SEND"; padding: 0 4px; border-radius: 2px; background: #8f8f8f; color: #fff; font-size: 7.5px; line-height: 13px; }
 .chat-paper .chat-classic-reply::after { content: "返信"; }
-.chat-paper .chat-classic-reply > span { order: 1; flex: 0 0 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--paper-ink); }
+.chat-paper .chat-classic-reply > span { display: block; order: 1; flex: 0 0 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--paper-ink); }
 .chat-classic.chat-paper .chat-msg-wrapper:has(.chat-bubble-role-user) .chat-classic-reply { justify-content: flex-end; text-align: right; }
 
 /* 底栏：FROM + 细线 + TYPING */
