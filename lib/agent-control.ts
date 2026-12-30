@@ -8,6 +8,8 @@ type AgentPlugin = {
     requestShizuku?(): Promise<void>;
     enableByShizuku?(): Promise<void>;
     note?(options: { text: string }): Promise<void>;
+    setBall?(options: { enabled: boolean; tasks: string }): Promise<void>;
+    takePending?(): Promise<{ task?: string }>;
     openAccessibility(): Promise<void>;
     start(options: { pkg: string }): Promise<AgentScreen>;
     act(options: { type: string; id?: number; text?: string; x?: number; y?: number }): Promise<AgentScreen>;

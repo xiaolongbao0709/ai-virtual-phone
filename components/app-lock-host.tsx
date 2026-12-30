@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { finishLock, getAppLock, getLockRecord, lockPartners, reportScheduled, startPartnerLock } from "@/lib/app-lock";
 import { LOCK_REQUEST_EVENT } from "@/lib/lock-directive";
-import { isKvHydrated } from "@/lib/kv-db";
+import { isKvHydrated, kvGet } from "@/lib/kv-db";
 import { isChatStorageHydrated, pushChatMessage } from "@/lib/chat-storage";
 import { getAgent, runAgentTask } from "@/lib/agent-control";
 import { AGENT_REQUEST_EVENT, getAgentChat } from "@/lib/agent-directive";
@@ -11,15 +11,16 @@ import { AGENT_REQUEST_EVENT, getAgentChat } from "@/lib/agent-directive";
 let working = false;
 
 /** 聊天里发起的代操作：本人点了确认才执行 */
-async function runFromChat(sessionId: string, task: string) {
+async function runFromChat(sessionId: string, task: string, ballPkg?: string) {
     const agent = getAgent();
-    const { pkg } = getAgentChat();
+    const pkg = ballPkg || getAgentChat().pkg;
     const character = lockPartners().find(p => p.sessionId === sessionId)?.character;
     if (!agent || !pkg || !character || working) return;
     working = true;
     const say = (content: string) => pushChatMessage({ sessionId, role: "assistant", content: content.replace(/\[代操作[^\]]*\]/g, "") });
     try {
-        if (!window.confirm(`${character.name}想帮你操作手机（${pkg}）：\n\n${task}\n\n现在开始吗？`)) return;
+        // 悬浮球里是本人亲手选的任务，不再问一次
+        if (!ballPkg && !window.confirm(`${character.name}想帮你操作手机（${pkg}）：\n\n${task}\n\n现在开始吗？`)) return;
         if (!(await agent.status()).enabled) { say("（代操作权限没开，先到应用锁机页面开启）"); return; }
         say(await runAgentTask(character, pkg, task, () => {}));
     } catch (error) {
@@ -40,7 +41,15 @@ export function AppLockHost() {
             else if (!record) await reportScheduled(await lock.status());
         };
         const warn = (e: unknown) => console.warn("[AppLock]", e);
-        const run = () => void check().catch(warn);
+        const ball = async () => {
+            const agent = getAgent();
+            if (document.hidden || working || !agent?.takePending || !isKvHydrated() || !isChatStorageHydrated()) return;
+            const { task } = await agent.takePending();
+            if (!task) return;
+            const saved = (JSON.parse(kvGet("agent-saved-tasks") || "[]") as { pkg: string; sessionId: string; task: string }[]).find(s => s.task === task);
+            if (saved) await runFromChat(saved.sessionId, saved.task, saved.pkg);
+        };
+        const run = () => { void check().catch(warn); void ball().catch(() => {}); };
         const request = (e: Event) => {
             const { sessionId, minutes } = (e as CustomEvent<{ sessionId: string; minutes: number }>).detail;
             void startPartnerLock(sessionId, minutes).catch(warn);

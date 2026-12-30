@@ -25,6 +25,11 @@ export function AgentControlSettings({ onNotice }: { onNotice: (msg: string) => 
         try { return JSON.parse(kvGet("agent-saved-tasks") || "[]"); } catch { return []; }
     });
     const [chat, setChat] = useState(getAgentChat);
+    const [ballOn, setBallOn] = useState(() => kvGet("agent-ball-on") === "1");
+    // 常用任务有变化时同步给悬浮球
+    useEffect(() => {
+        if (enabled) void agent?.setBall?.({ enabled: ballOn, tasks: JSON.stringify(saved.map(x => x.task)) })?.catch(() => {});
+    }, [agent, enabled, ballOn, saved]);
     useEffect(() => {
         if (!agent) return;
         const refresh = () => void agent.status().then(s => {
@@ -54,6 +59,10 @@ export function AgentControlSettings({ onNotice }: { onNotice: (msg: string) => 
         }
     };
 
+    const toggleBall = (on: boolean) => {
+        setBallOn(on);
+        kvSet("agent-ball-on", on ? "1" : "");
+    };
     const allowChat = (on: boolean) => {
         setAgentChat(on ? sessionId : "", on ? pkg : "");
         setChat(getAgentChat());
@@ -104,6 +113,7 @@ export function AgentControlSettings({ onNotice }: { onNotice: (msg: string) => 
                 </div>
             ))}
             <label><input type="checkbox" checked={!!chat.sessionId} disabled={!chat.sessionId && (!sessionId || !pkg)} onChange={e => allowChat(e.target.checked)} /> 允许在聊天里吩咐（用上面选的角色和应用）</label>
+            <label><input type="checkbox" checked={ballOn} disabled={!saved.length} onChange={e => toggleBall(e.target.checked)} /> 显示悬浮球（点它运行常用任务，最多 6 个）</label>
             {lines.length > 0 && <button type="button" className="ui-btn ui-btn-ghost" onClick={() => {
                 // 聊天内容和打的字一律打码
                 const safe = lines.map(l => l.replace(/^纠正：.*$/, "纠正：…")).map(l => l.replace(/「[^」]*」/g, "「…」").replace(/^((?:type|tap|click|long_press)[^：]*|[^ ：]{1,20})：.*$/, "$1：…"));

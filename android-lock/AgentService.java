@@ -69,6 +69,7 @@ public class AgentService extends AccessibilityService {
         CrashGuard.install(this);
         instance = this;
         registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
+        showBall();
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) { }
@@ -119,6 +120,71 @@ public class AgentService extends AccessibilityService {
         remove(dialog);
         stopButton = null;
         dialog = null;
+        if (ball != null) ball.setVisibility(View.VISIBLE);
+    }
+
+    private View ball;
+    private View menu;
+    /** 悬浮球里点中的任务，等网页来取 */
+    String pending;
+
+    private android.content.SharedPreferences ballPrefs() { return getSharedPreferences("agent-ball", MODE_PRIVATE); }
+
+    void setBall(String tasks) {
+        ballPrefs().edit().putString("tasks", tasks).apply();
+        showBall();
+    }
+
+    private void showBall() {
+        remove(menu);
+        remove(ball);
+        menu = null;
+        ball = null;
+        if (ballPrefs().getString("tasks", null) == null) return;
+        Button button = new Button(this);
+        button.setText("F");
+        button.setTextColor(Color.WHITE);
+        android.graphics.drawable.GradientDrawable round = new android.graphics.drawable.GradientDrawable();
+        round.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        round.setColor(0xaa222222);
+        button.setBackground(round);
+        button.setOnClickListener(v -> openMenu());
+        ball = button;
+        int size = (int) (48 * getResources().getDisplayMetrics().density);
+        WindowManager.LayoutParams at = new WindowManager.LayoutParams(size, size, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        at.gravity = Gravity.CENTER_VERTICAL | Gravity.LEFT;
+        ((WindowManager) getSystemService(WINDOW_SERVICE)).addView(button, at);
+        if (target != null) button.setVisibility(View.GONE);
+    }
+
+    private void openMenu() {
+        if (menu != null) { remove(menu); menu = null; return; }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundColor(Color.WHITE);
+        box.setPadding(24, 24, 24, 24);
+        try {
+            JSONArray tasks = new JSONArray(ballPrefs().getString("tasks", "[]"));
+            for (int i = 0; i < Math.min(tasks.length(), 6); i++) {
+                String task = tasks.getString(i);
+                Button item = new Button(this);
+                item.setText(task.length() > 24 ? task.substring(0, 24) + "…" : task);
+                item.setOnClickListener(v -> {
+                    pending = task;
+                    remove(menu);
+                    menu = null;
+                    startActivity(getPackageManager().getLaunchIntentForPackage(getPackageName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                });
+                box.addView(item);
+            }
+        } catch (JSONException ignored) { }
+        Button close = new Button(this);
+        close.setText("关闭");
+        close.setOnClickListener(v -> { remove(menu); menu = null; });
+        box.addView(close);
+        menu = box;
+        add(box, Gravity.CENTER, WindowManager.LayoutParams.WRAP_CONTENT);
     }
 
     private void later(long delay, Result result) {
@@ -482,6 +548,9 @@ public class AgentService extends AccessibilityService {
     }
 
     private void showStop() {
+        remove(menu);
+        menu = null;
+        if (ball != null) ball.setVisibility(View.GONE);
         Button button = new Button(this);
         button.setText("■ 停止代操作");
         button.setOnClickListener(v -> end());

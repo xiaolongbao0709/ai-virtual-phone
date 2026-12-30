@@ -64,6 +64,24 @@ public class AgentPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setBall(PluginCall call) {
+        run(call, service -> {
+            service.setBall(call.getBoolean("enabled", false) ? call.getString("tasks", "[]") : null);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void takePending(PluginCall call) {
+        run(call, service -> {
+            JSObject out = new JSObject();
+            if (service.pending != null) out.put("task", service.pending);
+            service.pending = null;
+            call.resolve(out);
+        });
+    }
+
+    @PluginMethod
     public void note(PluginCall call) {
         run(call, service -> { service.note(call.getString("text", "")); call.resolve(); });
     }
