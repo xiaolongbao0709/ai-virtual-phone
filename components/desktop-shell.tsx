@@ -943,6 +943,31 @@ function usePageShellScrollGuard() {
   }, []);
 }
 
+// 兜底：手机上偶尔整页停在上移位置（顶部被切、底部露白）。键盘没开时页面本来就不该有任何
+// 滚动偏移，定时检查并拉回。收键盘、切后台不一定会发事件，所以不能只靠监听。
+function usePageShiftHealer() {
+  useEffect(() => {
+    if (!window.matchMedia("(max-width: 600px) and (hover: none) and (pointer: coarse)").matches) return;
+    const heal = () => {
+      const active = document.activeElement;
+      const viewport = window.visualViewport;
+      const keyboardOpen = !!active && isKeyboardEditableElement(active)
+        && (window.innerHeight - (viewport?.height ?? window.innerHeight) >= 80 || window.innerHeight < window.screen.height * 0.75);
+      if (keyboardOpen) return;
+      if (window.scrollY || (viewport && viewport.offsetTop > 1)) window.scrollTo(0, 0);
+      document.querySelectorAll("html, body, .app-root, .phone-shell-wrap, .phone-case, .phone-frame, .phone-shell").forEach((el) => {
+        if (el.scrollTop) el.scrollTop = 0;
+      });
+    };
+    const timer = window.setInterval(heal, 800);
+    document.addEventListener("visibilitychange", heal);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", heal);
+    };
+  }, []);
+}
+
 function useAndroidCaretKeyboardLift() {
   useEffect(() => {
     if (typeof window === "undefined" || typeof document === "undefined") return;
@@ -1024,6 +1049,9 @@ function useAndroidCaretKeyboardLift() {
       settleTimer = window.setTimeout(requestUpdate, 350);
     };
 
+    // 输入框没了、键盘收了却没有任何事件时，上移量靠这里归零
+    const liftCheck = window.setInterval(() => { if (currentLift) requestUpdate(); }, 800);
+
     document.addEventListener("focusin", handleFocusIn);
     document.addEventListener("focusout", handleFocusOut);
     document.addEventListener("click", handleCaretMove, true);
@@ -1035,6 +1063,7 @@ function useAndroidCaretKeyboardLift() {
     return () => {
       if (raf) window.cancelAnimationFrame(raf);
       window.clearTimeout(settleTimer);
+      window.clearInterval(liftCheck);
       document.removeEventListener("focusin", handleFocusIn);
       document.removeEventListener("focusout", handleFocusOut);
       document.removeEventListener("click", handleCaretMove, true);
@@ -1079,6 +1108,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   }, []);
   useAndroidCaretKeyboardLift();
   usePageShellScrollGuard();
+  usePageShiftHealer();
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [layout, setLayout] = useState<DesktopLayout>(DEFAULT_LAYOUT);
   // Dock is an ordered icon-id list (max DOCK_MAX), kept disjoint from `layout`.
