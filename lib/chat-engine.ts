@@ -44,7 +44,6 @@ import {
 import { assemblePromptPayload, applyOutputRegex, type LLMMessage, type LLMContentPart } from "./llm-prompt-assembler";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { prepareAvatarPick } from "./chat-avatar-pick";
-import { prepareStatusPick } from "./chat-status-pick";
 import { isNoticeMessage, prepareNoticeHint } from "./notice-access";
 import { describeUserImages, resolveVisionConfig } from "./chat-vision";
 import { appendChatBackgroundContext } from "./chat-background-vision";
@@ -2688,8 +2687,6 @@ async function generateChatCompletionCore(
 
     // 放在离线兜底快照之后：服务端接管生成时换不了本地头像
     if (avatarPickHint) llmMessages.push({ role: "system", content: avatarPickHint });
-    const statusPickHint = !session.isGroup && (options?.appId ?? "chat") === "chat" ? prepareStatusPick(session.id) : null;
-    if (statusPickHint) llmMessages.push({ role: "system", content: statusPickHint });
     // 同样在兜底快照之后：通知内容不上传
     const noticeHint = !session.isGroup && (options?.appId ?? "chat") === "chat" ? await prepareNoticeHint(session.id) : null;
     if (noticeHint) llmMessages.push({ role: "system", content: noticeHint });

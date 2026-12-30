@@ -26,12 +26,7 @@
 .paper-online::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #9a9aa4; }
 .paper-head .paper-name { display: flex; align-items: center; gap: 12px; margin-left: auto; font-size: 13px; color: var(--paper-ink); }
 .paper-title { display: flex; justify-content: space-between; align-items: center; height: 36px; margin-top: 2px; padding-bottom: 6px; font-size: 13.5px; color: var(--paper-ink); border-bottom: 1px solid var(--paper-rule); box-shadow: 0 2px 4px -3px rgba(0,0,0,.12); }
-.paper-follow { display: flex; align-items: center; height: 46px; margin-top: 0; }
-.paper-faces { display: flex; }
-.paper-faces > span { width: 26px; height: 26px; margin-left: -4px; border-radius: 50%; overflow: hidden; background: #dcdcdc; border: 1px solid var(--paper-bg); }
-.paper-faces > span:first-child { margin-left: 0; }
-.paper-faces img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(.6); }
-.paper-follow-label { margin-left: 14px; margin-right: auto; font-size: 13px; color: var(--paper-ink); }
+.paper-follow { display: flex; align-items: center; justify-content: flex-end; height: 46px; margin-top: 0; }
 .paper-head .paper-follow button { position: relative; min-width: 48px; height: 26px; margin-left: 10px; padding: 0 9px; border-radius: 7px; background: var(--paper-chip); font-size: 12px; color: #8a8a8c; }
 .paper-head .paper-follow button::after { content: ""; position: absolute; inset: -9px -4px; }
 .paper-head .paper-follow button:active:not(:disabled) { background: var(--paper-line); }

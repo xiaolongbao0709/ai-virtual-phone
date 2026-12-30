@@ -1337,7 +1337,7 @@ export function ChatSettingsPanel({
                             ))}
                         </div>
                     </div>
-                    {prefs.skin === "paper" && ([["paperStatus", "在线状态", "ONLINE"], ["paperTitle", "顶部标题", `${alias || character?.name || groupName || "对方"}のメッセージ`], ["paperFollow", "头像旁文字", "followers"]] as const).map(([field, label, fallback]) => (
+                    {prefs.skin === "paper" && ([["paperStatus", "在线状态", "ONLINE"], ["paperTitle", "顶部标题", `${alias || character?.name || groupName || "对方"}のメッセージ`]] as const).map(([field, label, fallback]) => (
                         <label key={field} className="menu-item">
                             <div className="menu-label-group"><span className="menu-label">{label}</span></div>
                             <input className="cs-text-input" maxLength={20} value={prefs[field] || ""} placeholder={fallback} onChange={e => savePrefs({ [field]: e.target.value })} />
