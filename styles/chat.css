@@ -7262,3 +7262,16 @@
   bottom: calc(max(30px, env(safe-area-inset-bottom, 0px)) + 208px);
   max-height: min(32dvh, 260px);
 }
+
+/* ── 通话设置：右上角按钮 + 收纳面板 ── */
+.call-tools-shade { position: absolute; inset: 0; z-index: 139; }
+.call-tools-btn { position: absolute; top: max(var(--phone-titlebar-safe-top, 48px), env(safe-area-inset-top, 0px)); right: 14px; z-index: 141; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgba(0,0,0,.35); color: #fff; }
+.call-tools-panel { position: absolute; top: calc(max(var(--phone-titlebar-safe-top, 48px), env(safe-area-inset-top, 0px)) + 42px); right: 14px; z-index: 140; width: min(250px, calc(100% - 28px)); max-height: 60%; overflow-y: auto; display: flex; flex-direction: column; padding: 4px 14px; border-radius: 18px; background: rgba(20,20,24,.86); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); color: #fff; font-size: calc(13px*var(--app-text-scale,1)); text-align: left; }
+.call-tools-panel[hidden] { display: none; }
+.call-tools-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; flex-shrink: 0; width: 100%; padding: 0; border: 0; border-bottom: 1px solid rgba(255,255,255,.1); background: none; color: inherit; font: inherit; text-align: left; }
+.call-tools-panel > :last-child { border-bottom: 0; }
+.call-tools-row > span:first-child { white-space: nowrap; }
+.call-tools-row input[type="range"] { width: 120px; min-width: 0; accent-color: #fff; }
+.call-tools-row select { border: 0; border-radius: 8px; padding: 5px 8px; background: rgba(255,255,255,.14); color: #fff; font: inherit; }
+.call-tools-row option { color: #000; }
+.call-tools-row > span + span { opacity: .65; }

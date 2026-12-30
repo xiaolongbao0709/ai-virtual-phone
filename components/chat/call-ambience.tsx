@@ -32,12 +32,20 @@ export function CallAmbience() {
     useEffect(() => { if (gain) gain.gain.value = volume; }, [gain, volume]);
 
     return (
-        <div className="absolute left-3 top-[42%] z-[120] flex flex-col items-start gap-1 text-sm text-white">
-            <select value={kind} onChange={(e) => setKind(e.target.value as "" | keyof typeof SOUNDS)} className="rounded-full bg-black/60 px-3 py-2">
-                <option value="" className="text-black">背景音：关</option>
-                {Object.entries(SOUNDS).map(([value, s]) => <option key={value} value={value} className="text-black">{s.label}</option>)}
-            </select>
-            {kind && <input type="range" min={0.02} max={0.5} step={0.02} value={volume} onChange={(e) => setVolume(Number(e.target.value))} aria-label="背景音量" className="w-24" />}
-        </div>
+        <>
+            <label className="call-tools-row">
+                <span>背景音</span>
+                <select value={kind} onChange={(e) => setKind(e.target.value as "" | keyof typeof SOUNDS)}>
+                    <option value="">关</option>
+                    {Object.entries(SOUNDS).map(([value, s]) => <option key={value} value={value}>{s.label}</option>)}
+                </select>
+            </label>
+            {kind && (
+                <label className="call-tools-row">
+                    <span>背景音量</span>
+                    <input type="range" min={0.02} max={0.5} step={0.02} value={volume} onChange={(e) => setVolume(Number(e.target.value))} />
+                </label>
+            )}
+        </>
     );
 }

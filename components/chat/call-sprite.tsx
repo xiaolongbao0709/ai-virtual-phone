@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { loadVoiceConfigs } from "@/lib/settings-storage";
 
 // 视频通话立绘：每个角色可存多张图和生成的视频，数据只在本机 IndexedDB
@@ -49,7 +50,7 @@ const MOODS: Record<string, RegExp> = {
     惊讶: /什么[？?!！]|真的吗|天哪|居然|竟然/,
 };
 
-export function CallSprite({ characterId, line = "" }: { characterId: string; line?: string }) {
+export function CallSprite({ characterId, line = "", hidden = false, buttonSlot, onOpen }: { characterId: string; line?: string; hidden?: boolean; buttonSlot: HTMLElement | null; onOpen?: () => void }) {
     const [data, setData] = useState<Data>({ items: [], active: "" });
     const [open, setOpen] = useState(false);
     const [message, setMessage] = useState("");
@@ -131,14 +132,17 @@ export function CallSprite({ characterId, line = "" }: { characterId: string; li
 
     return (
         <>
-            {src && (
+            {src && !hidden && (
                 <div className="absolute inset-0 z-[1] bg-black pointer-events-none">
                     {current?.video
                         ? <video src={src} autoPlay loop muted playsInline className="w-full h-full object-cover" />
                         : <img src={src} alt="" className="w-full h-full object-contain" />}
                 </div>
             )}
-            <button type="button" onClick={() => setOpen(!open)} className="absolute left-3 top-1/3 z-[120] rounded-full bg-black/60 px-3 py-2 text-sm text-white">立绘</button>
+            {buttonSlot && createPortal(
+                <button type="button" className="call-tools-row" onClick={() => { setOpen(true); onOpen?.(); }}><span>立绘</span><span>设置</span></button>,
+                buttonSlot,
+            )}
             {open && (
                 <div className="absolute inset-x-3 top-1/4 z-[121] flex flex-col gap-2 rounded-2xl bg-black/85 p-3 text-sm text-white">
                     <div className="flex gap-2 overflow-x-auto">

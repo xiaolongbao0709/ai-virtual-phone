@@ -203,3 +203,13 @@
 .chat-room-wrapper.chat-classic .chat-media-file-play { background: var(--file-accent); color: var(--file-on-accent); }
 .chat-room-wrapper.chat-classic .chat-media-file-progress { background: color-mix(in srgb, var(--file-ink) 14%, transparent); }
 .chat-room-wrapper.chat-classic .chat-media-file-save { opacity: .75; }
+
+/* 通话回听 */
+.chat-room-wrapper.chat-classic .call-replay { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 16px; background: var(--cc-them); color: var(--cc-them-text, #111); font-size: calc(12px*var(--app-text-scale,1)); }
+.chat-room-wrapper.chat-classic .call-replay button { border: 0; background: transparent; color: inherit; text-align: left; padding: 7px 8px; border-radius: 10px; }
+.chat-room-wrapper.chat-classic .call-replay .call-replay-main { font-weight: 600; text-align: center; }
+.chat-room-wrapper.chat-classic .call-replay-row { display: flex; gap: 8px; min-width: 0; }
+.chat-room-wrapper.chat-classic .call-replay-row b { flex: none; }
+.chat-room-wrapper.chat-classic .call-replay-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-room-wrapper.chat-classic .call-replay-row[data-playing] { background: color-mix(in srgb, currentColor 14%, transparent); }
+.chat-room-wrapper.chat-classic .call-replay small { text-align: center; opacity: .7; }

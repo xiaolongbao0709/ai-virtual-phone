@@ -109,6 +109,7 @@ export type ChatMessage = {
     toolExecutionId?: string; // Links visible tool attachments to their persisted tool result
     editableResponseText?: string; // Processed text shown in the reply editor
     isRetracted?: boolean;
+    callAudio?: string[]; // 通话里这条消息的声音（media-store 引用），用于回听
     reaction?: string; // 长按菜单的表情回应
     attachedSticker?: { name: string; url: string }; // 附加贴纸
     aiReaction?: string; // 角色给的表情回应
@@ -1813,6 +1814,14 @@ export function clearFollowUpSchedule(sessionId: string): void {
 }
 
 /** Update the mediaData.status of a message (for red packet / transfer interactions). */
+export function appendCallAudio(messageId: string, ref: string) {
+    const idx = _messagesCache.findIndex(m => m.id === messageId);
+    if (idx !== -1) {
+        _messagesCache[idx] = { ..._messagesCache[idx], callAudio: [...(_messagesCache[idx].callAudio || []), ref] };
+        dbPutMessage(_messagesCache[idx]);
+    }
+}
+
 export function updateMessageMediaStatus(messageId: string, newStatus: "pending" | "opened" | "received" | "declined") {
     const idx = _messagesCache.findIndex(m => m.id === messageId);
     if (idx !== -1) {

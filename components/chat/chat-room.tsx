@@ -66,6 +66,7 @@ import { CustomAppForegroundBoundary } from "@/components/app-market/custom-app-
 
 import { ChatSettingsPanel } from "./chat-settings-panel";
 import { VoiceCallScreen } from "./voice-call-screen";
+import { CallReplay } from "./call-replay";
 import { splitNarration } from "@/lib/call-narration";
 import { VideoCallScreen } from "./video-call-screen";
 import { GroupCallScreen } from "./group-call-screen";
@@ -6108,6 +6109,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                 </div>
                                 {isExpanded && (
                                     <div className="chat-vc-group-border">
+                                        <CallReplay sessionId={session.id} messageIds={groupMessages.map(m => m.displaySourceId || m.id)} otherName={session.alias || character?.name || "对方"} />
                                         {groupMessages.map((gMsg) => (
                                             uiRole(gMsg) === "system" ? (
                                                 <div key={gMsg.id} className="flex justify-center">

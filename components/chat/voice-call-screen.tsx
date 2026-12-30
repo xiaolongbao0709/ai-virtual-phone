@@ -13,6 +13,7 @@ import { createSTTSession, type STTSession } from "@/lib/stt-service";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
+import { saveCallAudio } from "@/lib/call-record";
 import { TranscriptEditor } from "./transcript-editor";
 import { CallMiniWindow } from "./call-mini-window";
 import { CallAmbience } from "./call-ambience";
@@ -20,6 +21,7 @@ import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-wei
 import { BilingualTextBlock } from "./message-bubble";
 import { splitBilingualText } from "@/lib/bilingual-text";
 import { NarrationToggle } from "./narration-toggle";
+import { CallTools } from "./call-tools";
 import { splitNarration } from "@/lib/call-narration";
 import type { Character } from "@/lib/character-types";
 import { useCallKeyboardOffsetStyle } from "./use-call-keyboard-offset";
@@ -348,9 +350,10 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     }, [session.id, session.contactId]);
 
     // 可以连着发多条；点「让对方回复」后角色才一起回
-    const say = useCallback((text: string) => {
+    const say = useCallback((text: string, audio?: Blob) => {
         const userMsg = pushChatMessage({ sessionId: session.id, role: "user", content: text, });
         messagesRef.current = [...messagesRef.current, userMsg];
+        if (audio) void saveCallAudio(userMsg.id, audio);
         setSubtitles(prev => [...prev, { id: userMsg.id, role: "user", text }]);
         setPending(n => n + 1);
         setInterimText("");
@@ -389,6 +392,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                 if (!lines[i].narration && voiceConfig) {
                     try {
                         const audioBlob = await synthesizeSpeech(stripBilingualForSpeech(lines[i].text), voiceConfig);
+                        if (audioBlob) void saveCallAudio([...messagesRef.current].reverse().find(m => m.role === "assistant" && m.content.includes(lines[i].text))?.id, audioBlob);
                         if ((stateRef.current as CallState) === "ENDED") return;
                         if (audioBlob && !minimizedRef.current) {
                             const { promise, abort } = playCallAudio(audioBlob);
@@ -569,7 +573,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         onTranscribeStart: () => {
             if (stateRef.current === "USER_SPEAKING") setCallState("PROCESSING");
         },
-        onTranscript: (text) => { void say(text); },
+        onTranscript: (text, audio) => { void say(text, audio); },
         onError: () => {
             if (stateRef.current === "USER_SPEAKING" || stateRef.current === "PROCESSING") {
                 setCallState("IDLE");
@@ -631,7 +635,6 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                     message={[...subtitles].reverse().find(entry => entry.role === "assistant")}
                     onRestore={onRestore}
                 />
-                <NarrationToggle />
                 <TranscriptEditor hold={holdInput} />
             </>
         );
@@ -648,9 +651,11 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                 {...(bgImageResolved ? { "data-has-image": "" } : {})}
             />
 
-            <CallVolumeControl />
-            <CallAmbience />
-            <NarrationToggle />
+            <CallTools>
+                <CallVolumeControl />
+                <NarrationToggle />
+                <CallAmbience />
+            </CallTools>
             <TranscriptEditor hold={holdInput} />
 
             {onMinimize && callState !== "ENDED" && (

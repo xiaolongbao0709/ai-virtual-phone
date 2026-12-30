@@ -29,7 +29,7 @@ export type HoldToTalkOptions = {
     /** 松手后进入转写阶段 */
     onTranscribeStart?: () => void;
     /** 转写成功，text 非空 */
-    onTranscript: (text: string) => void;
+    onTranscript: (text: string, audio?: Blob) => void;
     /** 录音/转写失败或被丢弃（太短、没声音）。UI 应回到待命态 */
     onError?: (message: string) => void;
 };
@@ -171,7 +171,7 @@ export function useHoldToTalk(options: HoldToTalkOptions): HoldToTalkHandle {
             if (!text) { fail(""); return; }
             void (async () => {
                 if (audio) await queueCallAudio(audio, text);
-                optionsRef.current.onTranscript(text);
+                optionsRef.current.onTranscript(text, audio || undefined);
             })();
         },
         cancelDraft: () => { setDraft(null); fail(""); },

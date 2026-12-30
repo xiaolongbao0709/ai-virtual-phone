@@ -13,6 +13,7 @@ import { createSTTSession, type STTSession } from "@/lib/stt-service";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
+import { saveCallAudio } from "@/lib/call-record";
 import { TranscriptEditor } from "./transcript-editor";
 import { CallMiniWindow } from "./call-mini-window";
 import { CallAmbience } from "./call-ambience";
@@ -21,6 +22,7 @@ import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-wei
 import { BilingualTextBlock } from "./message-bubble";
 import { splitBilingualText } from "@/lib/bilingual-text";
 import { NarrationToggle } from "./narration-toggle";
+import { CallTools } from "./call-tools";
 import { splitNarration } from "@/lib/call-narration";
 import type { Character } from "@/lib/character-types";
 import { useCallKeyboardOffsetStyle } from "./use-call-keyboard-offset";
@@ -84,6 +86,8 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
     const [callState, setCallState] = useState<CallState>("CONNECTING");
     const hasConnectedRef = useRef(false);
     const [callDuration, setCallDuration] = useState(0);
+    const [toolsOpen, setToolsOpen] = useState(false);
+    const [spriteSlot, setSpriteSlot] = useState<HTMLDivElement | null>(null);
     const [subtitles, setSubtitles] = useState<SubtitleEntry[]>([]);
     const [pending, setPending] = useState(0); // 还没让对方回复的条数
     const [interimText, setInterimText] = useState("");
@@ -489,9 +493,10 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
     }, [session.id, session.contactId]);
 
     // 可以连着发多条；点「让对方回复」后角色才一起回
-    const say = useCallback((text: string) => {
+    const say = useCallback((text: string, audio?: Blob) => {
         const userMsg = pushChatMessage({ sessionId: session.id, role: "user", content: text });
         messagesRef.current = [...messagesRef.current, userMsg];
+        if (audio) void saveCallAudio(userMsg.id, audio);
         setSubtitles(prev => [...prev, { id: userMsg.id, role: "user", text }]);
         setPending(n => n + 1);
         setInterimText("");
@@ -527,6 +532,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                 if (!lines[i].narration && voiceConfig && !isSpeakerMutedRef.current) {
                     try {
                         const audioBlob = await synthesizeSpeech(stripBilingualForSpeech(lines[i].text), voiceConfig);
+                        if (audioBlob) void saveCallAudio([...messagesRef.current].reverse().find(m => m.role === "assistant" && m.content.includes(lines[i].text))?.id, audioBlob);
                         if ((stateRef.current as CallState) === "ENDED") return;
                         if (audioBlob && !minimizedRef.current && !isSpeakerMutedRef.current) {
                             const { promise, abort } = playCallAudio(audioBlob);
@@ -653,7 +659,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         onTranscribeStart: () => {
             if (stateRef.current === "USER_SPEAKING") setCallState("PROCESSING");
         },
-        onTranscript: (text) => { void say(text); },
+        onTranscript: (text, audio) => { void say(text, audio); },
         onError: () => {
             if (stateRef.current === "USER_SPEAKING" || stateRef.current === "PROCESSING") {
                 setCallState("IDLE");
@@ -711,7 +717,6 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                     message={[...subtitles].reverse().find(entry => entry.role === "assistant")}
                     onRestore={onRestore}
                 />
-                <NarrationToggle />
                 <TranscriptEditor hold={holdInput} />
             </>
         );
@@ -719,9 +724,26 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
 
     return (
         <div className="absolute inset-0 z-[100] flex flex-col bg-black text-white overflow-hidden call-keyboard-shift" style={keyboardOffsetStyle}>
-            <CallVolumeControl />
-            <CallAmbience />
-            <NarrationToggle />
+            <CallTools open={toolsOpen} onOpenChange={setToolsOpen}>
+                <CallVolumeControl />
+                <NarrationToggle />
+                <CallAmbience />
+                <label className="call-tools-row">
+                    <span>画面抽帧</span>
+                    <select value={frameEvery} onChange={(e) => { const v = Number(e.target.value); setFrameEvery(v); localStorage.setItem("call-frame-every", String(v)); }}>
+                        <option value={0}>单张</option>
+                        {[0.5, 1, 2, 5].map(v => <option key={v} value={v}>每 {v} 秒</option>)}
+                    </select>
+                </label>
+                <label className="call-tools-row">
+                    <span>摄像头图片</span><span>{cameraImage ? "更换" : "选择"}</span>
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { void pickCameraImage(e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+                {cameraImage && (
+                    <button type="button" className="call-tools-row" onClick={() => { localStorage.removeItem("call-camera-image"); setCameraImage(""); }}>移除摄像头图片</button>
+                )}
+                <div ref={setSpriteSlot} style={{ display: "contents" }} />
+            </CallTools>
             <TranscriptEditor hold={holdInput} />
 
             {onMinimize && callState !== "ENDED" && (
@@ -789,7 +811,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                 )}
             </div>
 
-            {!pipSwapped && <CallSprite characterId={session.contactId} line={[...subtitles].reverse().find(entry => entry.role === "assistant")?.text} />}
+            <CallSprite hidden={pipSwapped} buttonSlot={spriteSlot} onOpen={() => setToolsOpen(false)} characterId={session.contactId} line={[...subtitles].reverse().find(entry => entry.role === "assistant")?.text} />
 
             {/* PIP corner (self by default, character when swapped) — click to swap */}
             <button
@@ -822,22 +844,6 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                     </svg>
                 )}
             </button>
-
-            <div className="absolute right-3 top-1/2 z-[120] flex flex-col items-end gap-2 text-sm">
-                <select value={frameEvery} className="rounded-full bg-black/60 px-3 py-2 text-white"
-                    onChange={(e) => { const v = Number(e.target.value); setFrameEvery(v); localStorage.setItem("call-frame-every", String(v)); }}>
-                    <option value={0} className="text-black">抽帧：单张</option>
-                    {[0.5, 1, 2, 5].map(v => <option key={v} value={v} className="text-black">每 {v} 秒</option>)}
-                </select>
-                <label className="rounded-full bg-black/60 px-3 py-2">
-                    摄像头图片
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { void pickCameraImage(e.target.files?.[0]); e.target.value = ""; }} />
-                </label>
-                {cameraImage && (
-                    <button type="button" className="rounded-full bg-black/60 px-3 py-2"
-                        onClick={() => { localStorage.removeItem("call-camera-image"); setCameraImage(""); }}>移除图片</button>
-                )}
-            </div>
 
             {/* Top info bar */}
             <div className="relative z-10 gcall-topbar gcall-topbar-video">
