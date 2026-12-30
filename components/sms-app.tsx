@@ -1110,7 +1110,7 @@ const NEW_CSS = `.sms-title{flex:1;text-align:center;font-size:17px}
 .sms-letter{margin:0 20px;padding:12px 0 6px;color:#c7c7cc;border-bottom:1px solid #e5e5ea}
 .sms .sms-contact{display:flex;align-items:center;gap:14px;width:100%;padding:11px 20px;text-align:left}
 .sms-nav{gap:10px;align-items:center}
-.sms .sms-find{flex:1;display:flex;align-items:center;gap:8px;height:48px;padding:0 16px}
+.sms .sms-find{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:48px;padding:0 16px}
 .sms-find input{flex:1;min-width:0;border:0;outline:0;background:none;color:inherit;font-size:16px}
 .sms .sms-compose{width:48px;height:48px}
 .sms .sms-list-head{padding-left:19px;padding-right:19px}
