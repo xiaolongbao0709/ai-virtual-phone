@@ -1,6 +1,6 @@
 "use client";
 
-import { nativeResized, visibleHeight } from "@/lib/ui-scale";
+import { getKeyboardAdjust, nativeResized, visibleHeight } from "@/lib/ui-scale";
 import { unshiftPage } from "@/lib/apk-back";
 import { saveKeyboardSnapshot } from "@/lib/screen-diag";
 import { SmsCallHost } from "@/components/sms-call-host";
@@ -988,12 +988,13 @@ function useAndroidCaretKeyboardLift() {
     let raf = 0;
     let currentLift = 0;
     let settleTimer = 0;
+    let sawKeyboard = false; // 本次聚焦里是否检测到过键盘，用来识别“收了键盘但焦点还在”
 
     const applyLift = (nextLift: number) => {
-      const rounded = Math.max(0, Math.round(nextLift));
+      const rounded = Math.round(nextLift); // 手动调节时可以是负数
       if (Math.abs(rounded - currentLift) < 2) return;
       currentLift = rounded;
-      if (rounded > 0) {
+      if (rounded !== 0) {
         root.style.setProperty("--mobile-keyboard-lift", `${rounded}px`);
       } else {
         root.style.removeProperty("--mobile-keyboard-lift");
@@ -1016,19 +1017,25 @@ function useAndroidCaretKeyboardLift() {
 
       // 安装包里原生层已经把页面缩到键盘上方时，不能再抬一次，否则标题栏会被顶进状态栏
       const resized = nativeResized();
+      const { mode, offset } = getKeyboardAdjust();
+      const detected = resized || keyboardInset >= 80;
+      if (detected) sawKeyboard = true;
+      else if (sawKeyboard) { applyLift(0); return; }
 
+      // 手动模式不看检测结果；有些机型检测不到键盘，所以只要输入框聚焦就生效
+      if (mode === "manual") { applyLift(offset); return; }
       if (resized || keyboardInset < 80) {
-        applyLift(0);
+        applyLift(offset);
         return;
       }
 
       const shell = document.querySelector(".phone-shell-wrap");
       const transform = shell ? getComputedStyle(shell).transform : "none";
       // 用实际偏移而不是目标值：过渡动画进行中两者不同，按目标值算会多抬一截
-      const applied = transform === "none" ? 0 : -new DOMMatrixReadOnly(transform).m42;
+      const applied = transform === "none" ? 0 : -new DOMMatrixReadOnly(transform).m42; // 可能为负
       const naturalBottom = targetRect.bottom + applied;
-      const neededLift = Math.max(0, naturalBottom + gap - keyboardTop);
-      applyLift(Math.min(keyboardInset, neededLift));
+      const neededLift = Math.max(0, naturalBottom + gap - keyboardTop); // naturalBottom 已还原偏移
+      applyLift(Math.min(keyboardInset, neededLift) + offset);
     };
 
     const requestUpdate = () => {
@@ -1040,6 +1047,7 @@ function useAndroidCaretKeyboardLift() {
       const target = event.target;
       if (!isKeyboardEditableElement(target)) return;
       focusedElement = target;
+      sawKeyboard = false;
       requestUpdate();
     };
 

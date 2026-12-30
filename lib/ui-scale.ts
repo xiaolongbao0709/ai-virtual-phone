@@ -74,3 +74,17 @@ export function setUiScale(scale: number) {
     localStorage.setItem(KEY, String(scale));
     applyUiScale(scale);
 }
+
+// 键盘弹起的手动调节。auto：自动计算后再加 offset；manual：只抬 offset。负数表示往下挪。
+export type KeyboardAdjust = { mode: "auto" | "manual"; offset: number };
+const KEYBOARD_KEY = "keyboard-adjust-v1";
+export function getKeyboardAdjust(): KeyboardAdjust {
+    try {
+        const saved = JSON.parse(localStorage.getItem(KEYBOARD_KEY) || "{}");
+        const offset = Number(saved.offset) || 0;
+        return { mode: saved.mode === "manual" ? "manual" : "auto", offset: Math.max(-300, Math.min(400, offset)) };
+    } catch { return { mode: "auto", offset: 0 }; }
+}
+export function setKeyboardAdjust(value: KeyboardAdjust) {
+    try { localStorage.setItem(KEYBOARD_KEY, JSON.stringify(value)); } catch { }
+}
