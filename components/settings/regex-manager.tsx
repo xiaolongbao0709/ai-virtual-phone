@@ -1,5 +1,6 @@
 "use client";
 
+import { scrollWithin } from "@/lib/scroll-within";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
 import { Plus, Trash2, Download, Database, Play, Upload, ChevronLeft, AlertCircle, Maximize2, X, Replace, Copy, Check } from "lucide-react";
 import {
@@ -414,9 +415,8 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         swipe.close();
         setEditingRuleId(newRule.id);
         window.setTimeout(() => {
-            rxContainerRef.current
-                ?.querySelector(`[data-swipe-id="${CSS.escape(newRule.id)}"]`)
-                ?.scrollIntoView({ behavior: "smooth", block: "center" });
+            scrollWithin(rxContainerRef.current
+                ?.querySelector(`[data-swipe-id="${CSS.escape(newRule.id)}"]`), "center", "smooth");
         }, 80);
     };
 
@@ -464,9 +464,8 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         updateGroup(group.id, { rules: [...(group.rules || []), ...appended] });
         if (appended.length === 1) setEditingRuleId(appended[0].id);
         window.setTimeout(() => {
-            rxContainerRef.current
-                ?.querySelector(`[data-swipe-id="${CSS.escape(appended[0].id)}"]`)
-                ?.scrollIntoView({ behavior: "smooth", block: "center" });
+            scrollWithin(rxContainerRef.current
+                ?.querySelector(`[data-swipe-id="${CSS.escape(appended[0].id)}"]`), "center", "smooth");
         }, 80);
     };
 

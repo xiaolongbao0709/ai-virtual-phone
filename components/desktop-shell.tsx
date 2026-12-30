@@ -931,6 +931,18 @@ function getKeyboardTargetRect(element: HTMLElement): KeyboardTargetRect {
   };
 }
 
+// .page-shell 本身不该滚动。点输入框时浏览器会硬把它滚上去，顶栏就不见了，这里滚回来。
+function usePageShellScrollGuard() {
+  useEffect(() => {
+    const reset = (event: Event) => {
+      const el = event.target;
+      if (el instanceof HTMLElement && el.classList.contains("page-shell") && el.scrollTop && getComputedStyle(el).overflowY === "hidden") el.scrollTop = 0;
+    };
+    document.addEventListener("scroll", reset, true);
+    return () => document.removeEventListener("scroll", reset, true);
+  }, []);
+}
+
 function useAndroidCaretKeyboardLift() {
   useEffect(() => {
     if (typeof window === "undefined" || typeof document === "undefined") return;
@@ -946,6 +958,7 @@ function useAndroidCaretKeyboardLift() {
     let focusedElement: HTMLElement | null = null;
     let raf = 0;
     let currentLift = 0;
+    let settleTimer = 0;
 
     const applyLift = (nextLift: number) => {
       const rounded = Math.max(0, Math.round(nextLift));
@@ -1002,8 +1015,13 @@ function useAndroidCaretKeyboardLift() {
       if (focusedElement) requestUpdate();
     };
 
+    // 部分安卓机收键盘时 resize 来得早、数值还是旧的，或输入框被移除而没有 focusout，
+    // 上移量会卡住（底部露白）。动画结束后再量一次。
     const handleViewportChange = () => {
-      if (focusedElement) requestUpdate();
+      if (!focusedElement && !currentLift) return;
+      requestUpdate();
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(requestUpdate, 350);
     };
 
     document.addEventListener("focusin", handleFocusIn);
@@ -1016,6 +1034,7 @@ function useAndroidCaretKeyboardLift() {
 
     return () => {
       if (raf) window.cancelAnimationFrame(raf);
+      window.clearTimeout(settleTimer);
       document.removeEventListener("focusin", handleFocusIn);
       document.removeEventListener("focusout", handleFocusOut);
       document.removeEventListener("click", handleCaretMove, true);
@@ -1059,6 +1078,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     musicOverlayControllerRef.current = controller;
   }, []);
   useAndroidCaretKeyboardLift();
+  usePageShellScrollGuard();
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [layout, setLayout] = useState<DesktopLayout>(DEFAULT_LAYOUT);
   // Dock is an ordered icon-id list (max DOCK_MAX), kept disjoint from `layout`.

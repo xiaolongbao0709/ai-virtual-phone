@@ -35,8 +35,8 @@ const CSS = `
 /* 放进 base 层，避免盖掉子页面的 Tailwind 尺寸和按钮颜色 */
 @layer base{.ph button{font:inherit;cursor:pointer;background:none;border:0;color:inherit}}
 .ph .glass{background:var(--g);backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);box-shadow:0 8px 30px #0002,inset 0 0 0 1px #8883}
-.ph-top{position:absolute;z-index:4;top:var(--page-header-safe-top,48px);left:16px;right:16px;display:flex;justify-content:space-between}
-.ph .pill{min-width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center;padding:0 14px;font-weight:600}
+.ph-top{position:absolute;z-index:4;top:var(--page-header-safe-top,48px);left:12px;right:12px;display:flex;justify-content:space-between}
+.ph .pill{min-width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center;padding:0 11px;white-space:nowrap;font-weight:600}
 .ph-scroll{height:100%;overflow-y:auto;padding:calc(var(--page-header-safe-top,48px) + 60px) 0 110px}
 .ph-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}.ph-grid button{aspect-ratio:1;padding:0}
 @layer base{:where(.ph) img{width:100%;height:100%;object-fit:cover;display:block}}

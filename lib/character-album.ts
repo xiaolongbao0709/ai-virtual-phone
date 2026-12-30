@@ -15,6 +15,8 @@ function db<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest)
             const req = run(tx.objectStore("a"));
             tx.oncomplete = () => { open.result.close(); ok(req.result as T); };
             tx.onerror = () => fail(tx.error);
+            // 空间不足时只触发 abort，不接住的话界面会一直卡在“添加中”
+            tx.onabort = () => { open.result.close(); fail(tx.error?.name === "QuotaExceededError" ? new Error("存储空间不足") : tx.error); };
         };
     });
 }
@@ -28,15 +30,14 @@ if (typeof indexedDB !== "undefined") void loadAlbum().catch(() => {});
 export async function addAlbumItem(characterId: string, rawName: string, blob: Blob): Promise<void> {
     const type = (["image", "video", "audio"] as const).find(t => blob.type.startsWith(t));
     if (!type) throw new Error("只支持图片、视频、音频");
-    // 文件会随聊天记录一起保存，限制大小
-    if (blob.size > 8 * 1024 * 1024) throw new Error("单个文件请控制在 8MB 以内");
     const base = rawName.replace(/\.\w+$/, "").replace(/[[\]:：\n]/g, "").trim() || "未命名";
     let name = base;
     for (let n = 2; cache.some(i => i.name === name); n++) name = `${base}${n}`;
     const url = await new Promise<string>((ok, fail) => {
         const r = new FileReader();
-        r.onload = () => ok(String(r.result));
-        r.onerror = () => fail(r.error);
+        const tooBig = () => fail(new Error("文件太大，浏览器读不进来"));
+        r.onload = () => r.result ? ok(String(r.result)) : tooBig();
+        r.onerror = tooBig;
         r.readAsDataURL(blob);
     });
     await db("readwrite", s => s.put({ id: `${Date.now()}-${Math.random()}`, characterId, name, type, url }));

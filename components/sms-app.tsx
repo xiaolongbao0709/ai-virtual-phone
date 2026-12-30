@@ -1,5 +1,6 @@
 "use client";
 
+import { scrollWithin } from "@/lib/scroll-within";
 import { RetryNoteDialog } from "@/components/chat/retry-note-dialog";
 import { buildRetryNote } from "@/lib/retry-note";
 import { useEffect, useRef, useState } from "react";
@@ -509,7 +510,8 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
     const title = (c: Character, t?: Thread) => !t?.alt ? c.name : masked(t) ? t.alt.number : t.alt.by === "char" ? `${c.name}的小号` : `${c.name}（我的小号 ${t.alt.number.slice(-4)}）`;
     const reply = (c: Character, initiate = false, retryNote?: string) => void requestReply(c, initiate, "", retryNote, key);
     const [viewing, setViewing] = useState<string | null>(null);
-    useEffect(() => { bottom.current?.scrollIntoView(); }, [key, count, typing]);
+    // 只滚消息列表本身：scrollIntoView 会连外层容器和整页一起滚，顶栏被顶出屏幕、底部露白
+    useEffect(() => { const list = bottom.current?.parentElement; if (list) list.scrollTop = list.scrollHeight; }, [key, count, typing]);
 
     const open = (c: Character, k = c.id) => {
         openId = k;
@@ -981,7 +983,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                     {face(c, t, skin === "ja" ? 112 : 92)}
                                     <small>{!!t?.unread && <i className="sms-dot on" />}{skin === "ja" && !t?.unread && <i className="sms-dot gray" />}{title(c, t)}</small>
                                 </button>)}</div>}
-                                {tab === "people" && <div className="sms-index">{"ABCDEFGHIJKLMNOPQRSTUVWXYZ#".split("").map(x => <button key={x} onClick={() => document.getElementById(`sms-l-${x}`)?.scrollIntoView()}>{x}</button>)}</div>}
+                                {tab === "people" && <div className="sms-index">{"ABCDEFGHIJKLMNOPQRSTUVWXYZ#".split("").map(x => <button key={x} onClick={() => scrollWithin(document.getElementById(`sms-l-${x}`))}>{x}</button>)}</div>}
                                 {rows.map(({ c, k, t }, i) => {
                                     const last = t?.messages.at(-1);
                                     const on = selected?.includes(k);

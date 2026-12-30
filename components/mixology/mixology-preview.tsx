@@ -4,6 +4,7 @@
 // 小票喂示例数据渲染，装饰套在样例正文上，尾调进沙盒跑，滤网拿样文试洗，
 // 机括摆进一块假的对局画面里，界面能拖能点、钩子能当场跑一遍看它还回来什么。
 
+import { scrollWithin } from "@/lib/scroll-within";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronLeft, Copy, Play, X } from "lucide-react";
 import { MixProseView, type MixProseDialogue } from "./prose-view";
@@ -494,7 +495,7 @@ export function MixPreviewInline({
     useEffect(() => {
         if (!open) return;
         const timer = window.setTimeout(() => {
-            panelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            scrollWithin(panelRef.current, "nearest", "smooth");
         }, 60);
         return () => window.clearTimeout(timer);
     }, [open]);

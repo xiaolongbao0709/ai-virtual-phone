@@ -1,5 +1,6 @@
 "use client";
 
+import { scrollWithin } from "@/lib/scroll-within";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
 import { Plus, Upload, Download, Trash2, RotateCcw, ChevronLeft, ChevronDown, GripVertical, MessageSquare, AlertCircle, Maximize2, Copy, Replace, CheckSquare, Check, Filter, MoreHorizontal } from "lucide-react";
 import {
@@ -932,9 +933,8 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
         swipe.close();
         setEditingPromptId(newPrompt.identifier);
         window.setTimeout(() => {
-            promptListRef.current
-                ?.querySelector(`[data-swipe-id="${newPrompt.identifier}"]`)
-                ?.scrollIntoView({ behavior: "smooth", block: "center" });
+            scrollWithin(promptListRef.current
+                ?.querySelector(`[data-swipe-id="${newPrompt.identifier}"]`), "center", "smooth");
         }, 80);
     };
 
@@ -1020,9 +1020,8 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
         updatePreset(preset.id, { prompts: newPrompts, prompt_order: newOrder });
         if (appended.length === 1) setEditingPromptId(appended[0].identifier);
         window.setTimeout(() => {
-            promptListRef.current
-                ?.querySelector(`[data-swipe-id="${CSS.escape(appended[0].identifier)}"]`)
-                ?.scrollIntoView({ behavior: "smooth", block: "center" });
+            scrollWithin(promptListRef.current
+                ?.querySelector(`[data-swipe-id="${CSS.escape(appended[0].identifier)}"]`), "center", "smooth");
         }, 80);
     };
 

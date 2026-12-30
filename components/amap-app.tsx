@@ -1,5 +1,6 @@
 "use client";
 
+import { scrollWithin } from "@/lib/scroll-within";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpDown, Briefcase, ChevronLeft, House, Coffee, LocateFixed, MapPin, Route, Search, Settings2, ShoppingBag, Star, TrainFront, Trees, Utensils, X } from "lucide-react";
 import { hydrateKvDb, kvGet, kvSet } from "@/lib/kv-db";
@@ -76,7 +77,7 @@ export function AmapApp({ onClose }: { onClose: () => void }) {
     const [picking, setPicking] = useState(false);
     const [sent, setSent] = useState("");
     const [focus, setFocus] = useState(""); // 在地图上点中的地点
-    useEffect(() => { if (focus) document.getElementById(`am-poi-${focus}`)?.scrollIntoView({ block: "nearest" }); }, [focus, open, tab]);
+    useEffect(() => { if (focus) scrollWithin(document.getElementById(`am-poi-${focus}`), "nearest"); }, [focus, open, tab]);
     const box = useRef<HTMLDivElement>(null);
     const engine = useRef<MapEngine | null>(null);
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { scrollWithin } from "@/lib/scroll-within";
 import { docxToText, textToWorldBook } from "@/lib/worldbook-doc";
 import { useState, useEffect, useRef, useContext, useCallback } from "react";
 import { Plus, BookOpen, Trash2, Upload, Download, ChevronLeft, AlertCircle, Maximize2, Replace } from "lucide-react";
@@ -365,9 +366,8 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         swipe.close();
         setEditingUid(newEntry.uid);
         window.setTimeout(() => {
-            wbContainerRef.current
-                ?.querySelector(`[data-swipe-id="${CSS.escape(newEntry.uid)}"]`)
-                ?.scrollIntoView({ behavior: "smooth", block: "center" });
+            scrollWithin(wbContainerRef.current
+                ?.querySelector(`[data-swipe-id="${CSS.escape(newEntry.uid)}"]`), "center", "smooth");
         }, 80);
     };
 
@@ -415,9 +415,8 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         updateBook(book.id, { entries: [...(book.entries || []), ...appended] });
         if (appended.length === 1) setEditingUid(appended[0].uid);
         window.setTimeout(() => {
-            wbContainerRef.current
-                ?.querySelector(`[data-swipe-id="${CSS.escape(appended[0].uid)}"]`)
-                ?.scrollIntoView({ behavior: "smooth", block: "center" });
+            scrollWithin(wbContainerRef.current
+                ?.querySelector(`[data-swipe-id="${CSS.escape(appended[0].uid)}"]`), "center", "smooth");
         }, 80);
     };
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { scrollWithin } from "@/lib/scroll-within";
 import { memo, useCallback, useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Trash2, Plus, Smile, ImagePlus, Check, ChevronDown, ChevronRight, Info, Pencil, Sticker, Layers } from "lucide-react";
@@ -995,7 +996,7 @@ function BatchAddStickerDialog({
                                                     style={err ? { borderColor: "var(--c-danger)" } : undefined}
                                                     value={r.name}
                                                     onChange={e => setRowName(r.id, e.target.value)}
-                                                    onFocus={e => e.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" })}
+                                                    onFocus={e => scrollWithin(e.currentTarget, "center", "smooth")}
                                                     placeholder="表情名称"
                                                     autoComplete="off"
                                                 />
