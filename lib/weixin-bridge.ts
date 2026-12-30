@@ -1108,7 +1108,7 @@ async function handleIncomingMessage(
             if (isMediaStoreRef(att.url)) {
                 const media = await loadMediaBlob(att.url);
                 if (media) blob = media.blob;
-            } else if (att.url.startsWith("http://") || att.url.startsWith("https://")) {
+            } else if (att.url.startsWith("blob:") || att.url.startsWith("http://") || att.url.startsWith("https://")) {
                 const res = await fetch(att.url);
                 if (res.ok) blob = await res.blob();
             }

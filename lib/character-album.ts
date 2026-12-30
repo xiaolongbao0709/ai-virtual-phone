@@ -1,7 +1,7 @@
 // 角色相册分组：角色在聊天里用 [相册:名称] 发出这里的图片/视频/音频
 import { getInternalCapability } from "./internal-capability-storage";
 
-export type AlbumItem = { id: string; characterId: string; name: string; type: "image" | "video" | "audio"; url: string; note?: string };
+export type AlbumItem = { id: string; characterId: string; name: string; type: "image" | "video" | "audio"; url: string; note?: string; blob?: Blob };
 
 let cache: AlbumItem[] = [];
 
@@ -21,8 +21,17 @@ function db<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest)
     });
 }
 
+// 视频、音频直接存原始文件，地址在打开应用时临时生成（刷新后会变）
+const urls = new Map<string, string>();
+
 export async function loadAlbum(): Promise<AlbumItem[]> {
-    cache = await db<AlbumItem[]>("readonly", s => s.getAll());
+    const rows = await db<AlbumItem[]>("readonly", s => s.getAll());
+    cache = rows.map(item => {
+        if (!item.blob) return item;
+        const url = urls.get(item.id) ?? URL.createObjectURL(item.blob);
+        urls.set(item.id, url);
+        return { ...item, url };
+    });
     return cache;
 }
 if (typeof indexedDB !== "undefined") void loadAlbum().catch(() => {});
@@ -33,14 +42,17 @@ export async function addAlbumItem(characterId: string, rawName: string, blob: B
     const base = rawName.replace(/\.\w+$/, "").replace(/[[\]:：\n]/g, "").trim() || "未命名";
     let name = base;
     for (let n = 2; cache.some(i => i.name === name); n++) name = `${base}${n}`;
-    const url = await new Promise<string>((ok, fail) => {
+    // 图片仍转成 data: 地址（角色识图和聊天记录要用）；视频、音频原样保存，不占内存也不变大
+    const content = type !== "image" ? { blob } : { url: await new Promise<string>((ok, fail) => {
         const r = new FileReader();
-        const tooBig = () => fail(new Error("文件太大，浏览器读不进来"));
+        const tooBig = () => fail(new Error("图片太大，浏览器读不进来"));
         r.onload = () => r.result ? ok(String(r.result)) : tooBig();
         r.onerror = tooBig;
         r.readAsDataURL(blob);
-    });
-    await db("readwrite", s => s.put({ id: `${Date.now()}-${Math.random()}`, characterId, name, type, url }));
+    }) };
+    // 请浏览器不要在空间紧张时自动清掉这些文件
+    void navigator.storage?.persist?.().catch(() => {});
+    await db("readwrite", s => s.put({ id: `${Date.now()}-${Math.random()}`, characterId, name, type, ...content }));
     await loadAlbum();
 }
 
@@ -50,7 +62,8 @@ export async function removeAlbumItem(id: string): Promise<void> {
 }
 
 export async function setAlbumNote(item: AlbumItem, note: string): Promise<void> {
-    await db("readwrite", s => s.put({ ...item, note: note.slice(0, 800) }));
+    const { url, ...rest } = item;
+    await db("readwrite", s => s.put({ ...rest, ...(item.blob ? {} : { url }), note: note.slice(0, 800) }));
     await loadAlbum();
 }
 

@@ -108,7 +108,10 @@ export async function describeMedia(characterId: string, blob: Blob, interval = 
     };
 
     // 这类接口收不了音频，直接只看画面，避免弹出提示框
-    if (!blob.type.startsWith("image") && !isNativeAnthropicApi(config)) {
+    // 提取声音要把整个文件读进内存，太大的只看画面
+    const canHear = blob.size <= 25 * 1024 * 1024;
+    if (!canHear && !images.length) throw new Error("音频超过 25MB，没法让角色听，请手动填写内容");
+    if (canHear && !blob.type.startsWith("image") && !isNativeAnthropicApi(config)) {
         const heard = await ask(true);
         if (heard) return heard;
         if (!images.length) throw new Error("当前模型听不了声音，请换支持音频输入的模型，或手动填写内容");

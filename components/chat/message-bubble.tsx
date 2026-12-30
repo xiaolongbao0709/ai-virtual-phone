@@ -1,6 +1,6 @@
 "use client";
 
-import { findAlbumItem } from "@/lib/character-album";
+import { findAlbumItem, loadAlbum } from "@/lib/character-album";
 import { ChatRecordCard } from "./chat-record";
 import { ChatShotCard } from "./chat-shot";
 import { RouteBubble } from "./route-card";
@@ -1973,7 +1973,12 @@ function MediaFileBubble({
     characterId?: string;
 }) {
     // 旧版本保存的相册消息没有带上 mediaUrl，这里按文件名从相册找回
-    const rawUrl = msg.mediaUrl || (msg.mediaData?.mediaCleanedAt ? "" : findAlbumItem(msg.mediaData?.fileName || "")?.url) || "";
+    // 相册的视频、音频用的是 blob: 临时地址，刷新后失效，同样按文件名找回
+    const stale = !msg.mediaUrl || msg.mediaUrl.startsWith("blob:");
+    const [, setAlbumLoaded] = useState(false);
+    useEffect(() => { if (stale) void loadAlbum().then(() => setAlbumLoaded(true)).catch(() => {}); }, [stale]);
+    const albumUrl = stale && !msg.mediaData?.mediaCleanedAt ? findAlbumItem(msg.mediaData?.fileName || "")?.url : "";
+    const rawUrl = albumUrl || msg.mediaUrl || "";
     const fileType = msg.mediaData?.fileType || "file";
     const title = msg.mediaData?.fileName || msg.content || "";
     const [resolvedUrl, setResolvedUrl] = useState<string>(isMediaStoreRef(rawUrl) ? "" : rawUrl);

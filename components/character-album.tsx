@@ -55,7 +55,7 @@ export function CharacterAlbum({ photos, onClose }: { photos: Photo[]; onClose: 
         for (const file of list) {
             const label = window.prompt("给它起个名字（角色靠名字判断该发什么）", file.name);
             if (label === null) continue;
-            setMessage("正在添加…大文件要等一会儿");
+            setMessage(`正在添加 ${file.name}…大文件要等一会儿，请别关闭`);
             try { await addAlbumItem(roleId, label, await file.load()); done++; }
             catch (e) { errors.push(`${file.name}：${e instanceof Error ? e.message : String(e)}`); }
         }
