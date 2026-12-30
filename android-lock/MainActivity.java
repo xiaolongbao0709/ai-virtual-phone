@@ -9,6 +9,7 @@ import android.view.WindowManager;
 
 import androidx.activity.OnBackPressedCallback;
 
+import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -50,8 +51,18 @@ public class MainActivity extends BridgeActivity {
                     && !CrashGuard.safeMode(this) && AppLockStore.prefs(this).getBoolean("immersive_full", false)) {
                 view.postDelayed(() -> applyImmersive(this, true), 300);
             }
+            // 键盘让位只改内边距时不会触发布局变化监听，这里补算一次缩放尺寸
+            view.post(this::applyWebScale);
             return ViewCompat.onApplyWindowInsets(view, insets);
         });
+        // 外层已经把 WebView 缩到键盘上方了。新版系统 WebView（139 起）收到键盘高度后
+        // 还会自己再缩一次可视区域，界面缩放时表现为输入栏被裁掉、整页能上下拖动。
+        // 所以交给 WebView 之前把键盘高度清零（清零而不是吞掉，否则收键盘后状态会残留）
+        ViewCompat.setOnApplyWindowInsetsListener(getBridge().getWebView(), (view, insets) ->
+                ViewCompat.onApplyWindowInsets(view, new WindowInsetsCompat.Builder(insets)
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                        .setVisible(WindowInsetsCompat.Type.ime(), false)
+                        .build()));
     }
 
     // 界面大小：WebView 不理会应用自己改的显示密度，所以把它排得大一些再整体缩小
