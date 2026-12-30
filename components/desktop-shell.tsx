@@ -1,5 +1,6 @@
 "use client";
 
+import { saveKeyboardSnapshot } from "@/lib/screen-diag";
 import { SmsCallHost } from "@/components/sms-call-host";
 import { useSyncExternalStore, Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 
@@ -953,7 +954,7 @@ function usePageShiftHealer() {
       const viewport = window.visualViewport;
       const keyboardOpen = !!active && isKeyboardEditableElement(active)
         && (window.innerHeight - (viewport?.height ?? window.innerHeight) >= 80 || window.innerHeight < window.screen.height * 0.75);
-      if (keyboardOpen) return;
+      if (keyboardOpen) { saveKeyboardSnapshot(); return; }
       if (window.scrollY || (viewport && viewport.offsetTop > 1)) window.scrollTo(0, 0);
       document.querySelectorAll("html, body, .app-root, .phone-shell-wrap, .phone-case, .phone-frame, .phone-shell").forEach((el) => {
         if (el.scrollTop) el.scrollTop = 0;
@@ -1014,7 +1015,11 @@ function useAndroidCaretKeyboardLift() {
         return;
       }
 
-      const naturalBottom = targetRect.bottom + currentLift;
+      const shell = document.querySelector(".phone-shell-wrap");
+      const transform = shell ? getComputedStyle(shell).transform : "none";
+      // 用实际偏移而不是目标值：过渡动画进行中两者不同，按目标值算会多抬一截
+      const applied = transform === "none" ? 0 : -new DOMMatrixReadOnly(transform).m42;
+      const naturalBottom = targetRect.bottom + applied;
       const neededLift = Math.max(0, naturalBottom + gap - keyboardTop);
       applyLift(Math.min(keyboardInset, neededLift));
     };
