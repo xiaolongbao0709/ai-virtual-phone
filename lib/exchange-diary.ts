@@ -21,6 +21,7 @@ export function writePage(characterId: string, text: string, mood?: string) {
 }
 
 const running = new Set<string>();
+export const isReplying = (id: string) => running.has(id);
 export async function replyTo(id: string) {
   const page = loadPages().find(p => p.id === id);
   if (!page || page.replied || running.has(id)) return;

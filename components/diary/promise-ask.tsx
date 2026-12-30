@@ -10,7 +10,7 @@ const localInput = (t: number) => new Date(t - new Date(t).getTimezoneOffset() *
 
 /** 时间 + “提醒我”按钮，弹窗和心愿单共用 */
 export function ReminderControls({ wish, onDone }: { wish: Wish; onDone: (message: string) => void }) {
-    const [value, setValue] = useState(() => localInput(wish.when!));
+    const [value, setValue] = useState(() => localInput(wish.when && wish.when > Date.now() ? wish.when : new Date().setHours(24 + 20, 0, 0, 0)));
     const [error, setError] = useState("");
     const set = async () => {
         const when = new Date(value).getTime();

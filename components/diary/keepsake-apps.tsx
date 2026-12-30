@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Chips, Desk, Who } from "./desk";
+import { Chips, Desk, Who, useCharacter } from "./desk";
 import { loadCharacters } from "@/lib/character-storage";
 import { FRAMES, POSES, STICKERS, W, canvas, takePhoto } from "@/lib/photo-booth";
 import { remember } from "@/lib/keepsake-items";
@@ -16,7 +16,7 @@ async function share(url: string, name: string) {
 
 export function KeepsakeApp({ mode, onBack }: { mode: "booth" | "report"; onBack: () => void }) {
   const characters = loadCharacters();
-  const [id, setId] = useState(characters[0]?.id ?? "");
+  const [id, setId] = useCharacter();
   const [frame, setFrame] = useState<keyof typeof FRAMES>("灰烬");
   const [pose, setPose] = useState(POSES[0]);
   const [stickers, setStickers] = useState<string[]>(["💗"]);
@@ -32,6 +32,7 @@ export function KeepsakeApp({ mode, onBack }: { mode: "booth" | "report"; onBack
   async function shoot() {
     if (!character) return;
     setImage(await takePhoto(id, pose, frame, stickers, me));
+    setMemory(`${new Date().toLocaleDateString("zh-CN")} 我和对方拍了一张“${pose}”合照`);
     setStatus("已存进相册");
   }
 
@@ -57,18 +58,19 @@ export function KeepsakeApp({ mode, onBack }: { mode: "booth" | "report"; onBack
     }
     setImage(c.toDataURL("image/jpeg", 0.9));
     setMemory(lines.map(([t]) => t).join("；"));
+    setStatus("");
   }
 
   async function run() {
     setBusy(true); setStatus("生成中…");
-    try { setStatus(""); await (mode === "booth" ? shoot() : report()); }
+    try { await (mode === "booth" ? shoot() : report()); }
     catch (e) { setStatus(e instanceof Error ? e.message : "生成失败"); }
     finally { setBusy(false); }
   }
 
   return (
     <Desk title={mode === "booth" ? "合照机" : "关系年报"} hint={mode === "booth" ? "和 TA 拍一张大头贴" : "这一年聊过、听过的"} onBack={onBack}>
-        <Who value={id} disabled={busy} onChange={v => { setId(v); setImage(""); }} />
+        <Who value={id} disabled={busy} onChange={v => { setId(v); setImage(""); setStatus(""); }} />
         {stats && <div className="env-card env-stats">
           <span><b>{stats.days}</b>聊天天数</span><span><b>{stats.total}</b>条消息</span><span><b>{stats.songs.length}</b>首歌</span>
         </div>}
@@ -88,7 +90,7 @@ export function KeepsakeApp({ mode, onBack }: { mode: "booth" | "report"; onBack
           <img src={image} alt="生成结果" style={{ width: "100%" }} />
           <button type="button" className="env-btn" onClick={() => share(image, `${mode}-${year}.jpg`)}>分享 / 保存</button>
           <button type="button" className="env-btn is-quiet" onClick={async () => {
-            await remember(id, mode === "report" ? `report_${year}` : `booth_${Date.now()}`, mode === "report" ? memory : `${new Date().toLocaleDateString("zh-CN")} 我和对方拍了一张“${pose}”合照`);
+            await remember(id, mode === "report" ? `report_${year}` : `booth_${Date.now()}`, memory);
             setStatus("已记入记忆");
           }}>记入记忆</button>
         </>}

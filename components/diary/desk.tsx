@@ -4,7 +4,7 @@ import { loadCharacters } from "@/lib/character-storage";
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { WaxSeal, waxFor } from "./envelope";
 
-const PAGES: Record<string, [number, string]> = { 交换日记: [1, "Diary"], 时间胶囊: [2, "Time Capsule"], 愿望清单: [3, "Wish List"], 合照机: [4, "Photo Booth"], 节日卡片: [5, "Holiday"], 关系年报: [6, "Annual"] };
+const PAGES: Record<string, [number, string]> = { 交换日记: [1, "Diary"], 时间胶囊: [2, "Time Capsule"], 愿望清单: [3, "Wish List"], 合照机: [4, "Photo Booth"], 节日卡片: [5, "Holiday"], 关系年报: [6, "Annual"], 信箱: [7, "Letters"] };
 
 export function Desk({ title, hint, onBack, children }: { title: string; hint: string; onBack: () => void; children: ReactNode }) {
   const [no, en] = PAGES[title] ?? [0, title];
@@ -42,7 +42,21 @@ export function Chips<T extends string>({ label, options, value, onPick }: { lab
 }
 
 /** 没写完的草稿，退出再进来还在 */
-export function useDraft(key: string) {
-  const [text, setText] = useState(() => kvGet(key) || "");
-  return [text, (v: string) => { setText(v); kvSet(key, v); }] as const;
+export function useDraft(base: string, characterId: string) {
+  const key = `${base}:${characterId}`;
+  const [, setTick] = useState(0);
+  // 旧版本所有角色共用一份草稿，归到第一次打开的角色名下
+  const old = kvGet(base);
+  if (characterId && old) { if (!kvGet(key)) kvSet(key, old); kvSet(base, ""); }
+  return [kvGet(key) || "", (v: string) => { kvSet(key, v); setTick(t => t + 1); }] as const;
+}
+
+/** 手记各页共用上次选的角色，切换页面不用重选 */
+export function useCharacter(only?: string) {
+  const [id, setId] = useState(() => {
+    const list = loadCharacters();
+    const last = kvGet("diary-last-character");
+    return only ?? (list.some(c => c.id === last) ? last! : list[0]?.id ?? "");
+  });
+  return [id, (v: string) => { setId(v); kvSet("diary-last-character", v); }] as const;
 }

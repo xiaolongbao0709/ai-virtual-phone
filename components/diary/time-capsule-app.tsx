@@ -2,18 +2,17 @@
 import { useState } from "react";
 import { ItemActions } from "./item-actions";
 import { Envelope, LetterPaper, WaxSeal, WAXES } from "./envelope";
-import { Chips, Desk, Who, useDraft } from "./desk";
+import { Chips, Desk, Who, useCharacter, useDraft } from "./desk";
 import { loadCharacters } from "@/lib/character-storage";
 import { createCapsule, loadCapsules, openCapsule } from "@/lib/time-capsule";
 
 export function TimeCapsuleApp({ onBack, onNotice, only }: { onBack: () => void; onNotice?: (m: string) => void; /** 只看、只写给这个角色（情侣空间用） */ only?: string }) {
   const chars = loadCharacters();
-  const [charId, setCharId] = useState(only ?? chars[0]?.id ?? "");
-  const [letter, setLetter] = useDraft("capsule-draft-v1");
+  const [charId, setCharId] = useCharacter(only);
+  const [letter, setLetter] = useDraft("capsule-draft-v1", charId);
   const [date, setDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [wax, setWax] = useState<string>(WAXES[0].id);
-  const [opening, setOpening] = useState("");
   const [, setTick] = useState(0);
   const openAt = date ? new Date(`${date}T00:00:00`).getTime() : 0;
 
@@ -25,9 +24,6 @@ export function TimeCapsuleApp({ onBack, onNotice, only }: { onBack: () => void;
   };
   const SPANS = { "明天": 1, "一周后": 7, "一个月后": 30, "半年后": 182, "一年后": 365 } as const;
   const inDays = (n: number) => new Date(Date.now() + n * 86400000).toLocaleDateString("sv-SE");
-  const who = (id: string) => chars.find(x => x.id === id)?.name ?? "已删除的角色";
-  const dayText = (n: number) => new Date(n).toLocaleDateString("sv-SE");
-  const daysLeft = (n: number) => Math.max(1, Math.ceil((n - Date.now()) / 86400000));
 
   return (
     <Desk title="时间胶囊" hint="各写一封信，到期再拆" onBack={onBack}>
@@ -46,11 +42,37 @@ export function TimeCapsuleApp({ onBack, onNotice, only }: { onBack: () => void;
           </div>
           <button type="button" className="env-btn" disabled={busy || !charId || !letter.trim() || openAt <= Date.now()}
             onClick={() => run(() => createCapsule(charId, letter.trim(), openAt, wax), () => setLetter(""))}>
-            {busy && !opening ? "封缄中…" : "盖上火漆"}
+            {busy ? "封缄中…" : "盖上火漆"}
           </button>
         </div>
+        {charId && <CapsuleList characterId={charId} onNotice={onNotice} />}
+    </Desk>
+  );
+}
+
+/** 只列一个角色的胶囊；时间胶囊页和信箱共用 */
+export function CapsuleList({ characterId, onNotice }: { characterId: string; onNotice?: (m: string) => void }) {
+  const chars = loadCharacters();
+  const [opening, setOpening] = useState("");
+  const [error, setError] = useState("");
+  const [, setTick] = useState(0);
+  const refresh = () => setTick(t => t + 1);
+  const who = (id: string) => chars.find(x => x.id === id)?.name ?? "已删除的角色";
+  const dayText = (n: number) => new Date(n).toLocaleDateString("sv-SE");
+  const daysLeft = (n: number) => Math.max(1, Math.ceil((n - Date.now()) / 86400000));
+  const open = async (id: string) => {
+    setOpening(id); setError("");
+    try { await openCapsule(id); }
+    catch (e) { const m = e instanceof Error ? e.message : "操作失败"; setError(m); onNotice?.(m); }
+    finally { setOpening(""); }
+  };
+
+  return (
+    <>
+      {error && <p role="alert">{error}</p>}
         <div className="env-list">
-          {loadCapsules().filter(c => !only || c.characterId === only).sort((a, b) => a.openAt - b.openAt).map(c => {
+          {!loadCapsules().some(c => c.characterId === characterId) && <div className="env-card"><p>还没有和 TA 埋下的胶囊。</p></div>}
+          {loadCapsules().filter(c => c.characterId === characterId).sort((a, b) => a.openAt - b.openAt).map(c => {
             const due = c.openAt <= Date.now();
             return (
               <div key={c.id} className="env-item">
@@ -60,16 +82,16 @@ export function TimeCapsuleApp({ onBack, onNotice, only }: { onBack: () => void;
                   <LetterPaper heading={`${who(c.characterId)}当时写的`} date={dayText(c.createdAt)} sign={who(c.characterId)}>{c.charLetter}</LetterPaper>
                   <LetterPaper heading="拆开后的回应" date={dayText(c.openAt)} sign={who(c.characterId)}>{c.reply}</LetterPaper>
                 </>) : (
-                  <Envelope name={who(c.characterId)} wax={c.wax} busy={opening === c.id} disabled={busy}
+                  <Envelope name={who(c.characterId)} wax={c.wax} busy={opening === c.id} disabled={Boolean(opening)}
                     note={due ? "到期了，点火漆拆开" : `还有 ${daysLeft(c.openAt)} 天`}
                     caption={`给 ${who(c.characterId)}，${dayText(c.openAt)} 开启`}
-                    onOpen={due ? () => { setOpening(c.id); void run(() => openCapsule(c.id)).then(() => setOpening("")); } : undefined} />
+                    onOpen={due ? () => { void open(c.id); } : undefined} />
                 )}
-                <ItemActions kind="capsule" characterId={c.characterId} id={c.id} onChange={() => setTick(t => t + 1)} />
+                <ItemActions kind="capsule" characterId={c.characterId} id={c.id} onChange={refresh} />
               </div>
             );
           })}
         </div>
-    </Desk>
+    </>
   );
 }

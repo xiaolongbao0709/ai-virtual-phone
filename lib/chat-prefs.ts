@@ -1,6 +1,6 @@
 // 单个会话的外观与回复偏好
 export const CHAT_PREFS_EVENT = "chat-prefs-updated";
-export type ChatPrefs = { autoReply?: boolean; quoteTranslate?: boolean; preset?: string; meColor?: string; themColor?: string; opacity?: number; skin?: "classic" | "glass" | "wechat" | "ios16" | "pickup" | "ios6" | "x" };
+export type ChatPrefs = { autoReply?: boolean; quoteTranslate?: boolean; preset?: string; meColor?: string; themColor?: string; opacity?: number; skin?: "classic" | "glass" | "wechat" | "ios16" | "pickup" | "ios6" | "x" | "paper"; paperStatus?: string; paperTitle?: string; paperStatusAuto?: boolean };
 
 export function getChatPrefs(sessionId?: string): ChatPrefs {
     try {
@@ -10,8 +10,6 @@ export function getChatPrefs(sessionId?: string): ChatPrefs {
             delete prefs.preset;
             if (!prefs.skin || prefs.skin === "classic") prefs.skin = "pickup";
         }
-        // “简白”已下线，原来选它的聊天回到经典
-        if ((prefs.skin as string) === "paper") delete prefs.skin;
         return prefs;
     } catch { return {}; }
 }

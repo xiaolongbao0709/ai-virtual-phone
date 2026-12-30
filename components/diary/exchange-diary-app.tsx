@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import { ItemActions } from "./item-actions";
-import { Chips, Desk, Who, useDraft } from "./desk";
+import { Chips, Desk, Who, useCharacter, useDraft } from "./desk";
 import { loadCharacters } from "@/lib/character-storage";
-import { loadPages, paragraphs, replyDue, replyTo, writePage } from "@/lib/exchange-diary";
+import { isReplying, loadPages, paragraphs, replyDue, replyTo, writePage } from "@/lib/exchange-diary";
 
 const WEATHER = ["晴", "阴", "雨", "雪", "风"] as const;
 const MOODS = ["开心", "平静", "想你", "累了", "委屈"] as const;
@@ -11,8 +11,8 @@ const TOPICS = ["今天最想分享的一件小事", "最近反复在听的一�
 
 export function ExchangeDiaryApp({ onBack }: { onBack: () => void }) {
   const chars = loadCharacters();
-  const [charId, setCharId] = useState(chars[0]?.id ?? "");
-  const [draft, setDraft] = useDraft("exchange-draft-v1");
+  const [charId, setCharId] = useCharacter();
+  const [draft, setDraft] = useDraft("exchange-draft-v1", charId);
   const [weather, setWeather] = useState<(typeof WEATHER)[number]>("晴");
   const [mood, setMood] = useState<(typeof MOODS)[number]>("平静");
   const [topic, setTopic] = useState("");
@@ -32,8 +32,8 @@ export function ExchangeDiaryApp({ onBack }: { onBack: () => void }) {
       <Who value={charId} onChange={setCharId} />
       {waiting ? (
         <div className="env-card">
-          <p>{waiting.error ?? `本子在${name}那里，晚点再来看。`}</p>
-          <button type="button" className="env-btn" onClick={() => { void replyTo(waiting.id); }}>{waiting.error ? "重试" : "催一下"}</button>
+          <p>{isReplying(waiting.id) ? `${name}正在写…` : waiting.error ?? `本子在${name}那里，晚点再来看。`}</p>
+          <button type="button" className="env-btn" disabled={isReplying(waiting.id)} onClick={() => { void replyTo(waiting.id); refresh(); }}>{waiting.error ? "重试" : "催一下"}</button>
         </div>
       ) : (
         <div className="env-desk">
