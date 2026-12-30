@@ -5786,7 +5786,6 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 })()}
                 {chatSkin === "paper" && (() => {
                     const peer = session.isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || "对方");
-                    const lastReply = [...messages].reverse().find(m => m.role === "assistant" && m.content && !m.isRetracted);
                     return (
                         <div className="paper-head">
                             <div className="paper-top">
@@ -5800,10 +5799,6 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                             <div className="paper-title">
                                 <span lang="ja">{paperText.paperTitle || `${peer}のメッセージ`}</span>
                                 <button type="button" aria-label="聊天设置" onClick={() => setShowSettings(true)}><SlidersHorizontal size={17} strokeWidth={1.4} /></button>
-                            </div>
-                            <div className="paper-follow">
-                                <button type="button" disabled={isGenerating} onClick={() => { void triggerAIResponse(); }} lang="ja">入力中</button>
-                                <button type="button" disabled={!lastReply} onClick={() => { if (lastReply) void translateBubble(lastReply); }} lang="ja">翻訳</button>
                             </div>
                         </div>
                     );

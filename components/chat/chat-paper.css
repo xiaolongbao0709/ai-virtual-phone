@@ -26,15 +26,10 @@
 .paper-online::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #9a9aa4; }
 .paper-head .paper-name { display: flex; align-items: center; gap: 12px; margin-left: auto; font-size: 13px; color: var(--paper-ink); }
 .paper-title { display: flex; justify-content: space-between; align-items: center; height: 36px; margin-top: 2px; padding-bottom: 6px; font-size: 13.5px; color: var(--paper-ink); border-bottom: 1px solid var(--paper-rule); box-shadow: 0 2px 4px -3px rgba(0,0,0,.12); }
-.paper-follow { display: flex; align-items: center; justify-content: flex-end; height: 46px; margin-top: 0; }
-.paper-head .paper-follow button { position: relative; min-width: 48px; height: 26px; margin-left: 10px; padding: 0 9px; border-radius: 7px; background: var(--paper-chip); font-size: 12px; color: #8a8a8c; }
-.paper-head .paper-follow button::after { content: ""; position: absolute; inset: -9px -4px; }
-.paper-head .paper-follow button:active:not(:disabled) { background: var(--paper-line); }
-.paper-head .paper-follow button:disabled { opacity: .5; }
 
 /* 消息区按顶部实际高度留白；收起后只剩第一行，留白不变，避免滚动位置跳动 */
-.chat-room-wrapper.chat-classic.chat-paper { --page-header-content-height: 128px; }
-.chat-paper[data-paper-compact] :is(.paper-title, .paper-follow) { display: none; }
+.chat-room-wrapper.chat-classic.chat-paper { --page-header-content-height: 82px; }
+.chat-paper[data-paper-compact] .paper-title { display: none; }
 .chat-paper[data-paper-compact] .paper-head { padding-bottom: 6px; }
 .paper-online { max-width: 45%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
