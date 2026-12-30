@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Chips, Desk, useDraft } from "./desk";
 import { Bookshelf, FIXED, addBook, inBook, loadBooks } from "./letter-shelf";
 import { loadCapsules } from "@/lib/time-capsule";
+import { LetterPhotos } from "./letter-photos";
 import { CapsuleList } from "./time-capsule-app";
 import { ItemActions } from "./item-actions";
 import { isChristmasCard, loadCards } from "@/lib/holiday-cards";
@@ -43,6 +44,8 @@ function Mailbox({ id, name, onBack }: { id: string; name: string; onBack: () =>
   const [tab, setTab] = useState<"写信" | "书架">(() => loadLetters().some(l => l.characterId === id && l.unread) ? "书架" : "写信");
   const [title, setTitle] = useDraft("letter-title", id);
   const [body, setBody] = useDraft("letter-body", id);
+  const [photoDraft, setPhotoDraft] = useDraft("letter-images", id);
+  const photos: string[] = photoDraft ? JSON.parse(photoDraft) : [];
   const [paper, setPaper] = useState<Paper>(() => (kvGet(`letter-paper:${id}`) as Paper) || "米白");
   // 正抽出来的那本书；有新回信时直接翻到它所在的那本
   const [book, setBook] = useState(() => {
@@ -69,9 +72,10 @@ function Mailbox({ id, name, onBack }: { id: string; name: string; onBack: () =>
           <span>给 {name}：</span>
           <input aria-label="信的标题" placeholder="标题（可不填）" maxLength={30} value={title} onChange={e => setTitle(e.target.value)} />
           <textarea rows={12} aria-label="信的内容" placeholder="见字如面…" value={body} onChange={e => setBody(e.target.value)} />
+          <LetterPhotos ids={photos} onChange={ids => setPhotoDraft(JSON.stringify(ids))} />
           <span className="env-hint">草稿自动保存</span>
           <button type="button" className="env-btn" disabled={!body.trim()}
-            onClick={() => { sendLetter(id, title.trim(), body.trim()); setTitle(""); setBody(""); setBook("散信"); setTab("书架"); }}>寄给{name}</button>
+            onClick={() => { sendLetter(id, title.trim(), body.trim(), photos); setTitle(""); setBody(""); setPhotoDraft(""); setBook("散信"); setTab("书架"); }}>寄给{name}</button>
         </div>
         <span className="env-hint">信纸</span>
         <Chips label="信纸" options={Object.keys(PAPERS) as Paper[]} value={[paper]} onPick={p => { setPaper(p); kvSet(`letter-paper:${id}`, p); }} />
@@ -98,7 +102,7 @@ function Mailbox({ id, name, onBack }: { id: string; name: string; onBack: () =>
 function LetterItem({ letter: l, name, color, boxes, open, answered, onToggle, onChange }: {
   letter: Letter; name: string; color: string; boxes: string[]; open: boolean; answered: boolean; onToggle: () => void; onChange: () => void;
 }) {
-  const [edit, setEdit] = useState<{ title: string; text: string } | null>(null);
+  const [edit, setEdit] = useState<{ title: string; text: string; images: string[] } | null>(null);
   const [boxing, setBoxing] = useState(false);
   const [newBox, setNewBox] = useState("");
   const [saved, setSaved] = useState(false);
@@ -127,12 +131,14 @@ function LetterItem({ letter: l, name, color, boxes, open, answered, onToggle, o
       {open && (edit ? <div className="env-desk" style={{ background: color }}>
         <input aria-label="标题" value={edit.title} onChange={e => setEdit({ ...edit, title: e.target.value })} />
         <textarea rows={10} aria-label="正文" value={edit.text} onChange={e => setEdit({ ...edit, text: e.target.value })} />
-        <button type="button" className="env-btn" disabled={!edit.text.trim()} onClick={() => run(async () => { await editLetter(l, edit.title.trim(), edit.text.trim()); setEdit(null); })}>保存</button>
+        <LetterPhotos ids={edit.images} onChange={images => setEdit(current => current && { ...current, images })} />
+        <button type="button" className="env-btn" disabled={!edit.text.trim()} onClick={() => run(async () => { await editLetter(l, edit.title.trim(), edit.text.trim(), edit.images); setEdit(null); })}>保存</button>
         <button type="button" className="env-btn is-quiet" onClick={() => setEdit(null)}>取消</button>
       </div> : <>
         <LetterPaper heading={l.title || "无题"} date={date} sign={who}>{l.text}</LetterPaper>
+        <LetterPhotos ids={l.images ?? []} />
         <div className="env-chips">
-          <button type="button" onClick={() => setEdit({ title: l.title, text: l.text })}>编辑</button>
+          <button type="button" onClick={() => setEdit({ title: l.title, text: l.text, images: l.images ?? [] })}>编辑</button>
           <button type="button" aria-pressed={!!l.star} onClick={() => run(() => patchLetter(l.id, { star: !l.star }))}>{l.star ? "已收藏" : "收藏"}</button>
           <button type="button" aria-pressed={boxing} onClick={() => setBoxing(v => !v)}>收进书里</button>
           <button type="button" onClick={() => run(() => patchLetter(l.id, { archived: !l.archived }))}>{l.archived ? "移出归档" : "归档"}</button>

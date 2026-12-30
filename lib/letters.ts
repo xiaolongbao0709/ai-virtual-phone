@@ -5,7 +5,7 @@ import { forget, isRemembered, remember } from "./keepsake-items";
 
 export type Letter = {
   id: string; characterId: string; from: "user" | "char"; title: string; text: string; createdAt: number;
-  replyTo?: string; star?: boolean; box?: string; archived?: boolean; unread?: boolean; error?: string;
+  images?: string[]; replyTo?: string; star?: boolean; box?: string; archived?: boolean; unread?: boolean; error?: string;
 };
 
 const KEY = "letters-v1";
@@ -21,8 +21,8 @@ export const isLetterRemembered = (l: Letter) => isRemembered(l.characterId, mem
 export const rememberLetter = (l: Letter) => remember(l.characterId, memoryKey(l.id), content(l));
 export const forgetLetter = (l: Letter) => forget(l.characterId, memoryKey(l.id));
 
-export async function editLetter(l: Letter, title: string, text: string) {
-  patchLetter(l.id, { title, text });
+export async function editLetter(l: Letter, title: string, text: string, images?: string[]) {
+  patchLetter(l.id, { title, text, images });
   if (await isLetterRemembered(l)) await rememberLetter({ ...l, title, text });
 }
 
@@ -43,7 +43,7 @@ export async function answerLetter(id: string) {
     const history = loadLetters().filter(l => l.characterId === letter.characterId && l.id !== id && l.createdAt < letter.createdAt)
       .slice(-4).map(l => `${l.from === "user" ? "我" : "你"}的信：${l.text}`).join("\n\n");
     const text = await ask(letter.characterId,
-      `我们在通信。之前的几封：\n${history || "（还没有）"}\n\n我刚寄给你的信${letter.title && `《${letter.title}》`}：\n${letter.text}\n\n请以你的身份回一封信。只输出信的正文。`);
+      `我们在通信。之前的几封：\n${history || "（还没有）"}\n\n我刚寄给你的信${letter.title && `《${letter.title}》`}：\n${letter.text}\n\n${letter.images?.length ? `（信里夹了 ${letter.images.length} 张照片。你看不到画面内容，可以提到收到了照片，但不要编造画面。）\n` : ""}请以你的身份回一封信。只输出信的正文。`);
     if (!loadLetters().some(l => l.id === id)) return; // 生成期间被删掉了
     save([...loadLetters(), { id: crypto.randomUUID(), characterId: letter.characterId, from: "char", box: loadLetters().find(l => l.id === id)?.box, title: letter.title && `回：${letter.title.replace(/^回：/, "")}`, text, createdAt: Date.now(), replyTo: id, unread: true }]);
   } catch (e) {
@@ -51,8 +51,8 @@ export async function answerLetter(id: string) {
   } finally { running.delete(id); }
 }
 
-export function sendLetter(characterId: string, title: string, text: string) {
+export function sendLetter(characterId: string, title: string, text: string, images: string[] = []) {
   const id = crypto.randomUUID();
-  save([...loadLetters(), { id, characterId, from: "user", title, text, createdAt: Date.now() }]);
+  save([...loadLetters(), { id, characterId, from: "user", title, text, images, createdAt: Date.now() }]);
   void answerLetter(id);
 }

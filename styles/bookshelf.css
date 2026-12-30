@@ -14,3 +14,11 @@
 .shelf-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .shelf-title b { margin-right: auto; }
 @media (prefers-reduced-motion: reduce) { .shelf button.shelf-book { transition: none; } }
+/* 摆件和封面 */
+.shelf-decor { display: flex; align-items: flex-end; gap: 14px; margin-left: auto; padding-right: 4px; }
+.shelf-frame { width: 62px; height: 76px; padding: 5px; box-sizing: border-box; background: #c9a467; border-radius: 3px; box-shadow: inset 0 0 0 2px #8f7040, 2px 2px 6px rgba(0,0,0,.4); transform: rotate(-3deg); }
+.shelf-frame img, .shelf-frame span { display: grid; place-items: center; width: 100%; height: 100%; object-fit: cover; background: #efe3c8; color: #6b4a32; font-size: 22px; }
+.shelf-plant { display: block; }
+.shelf-cover { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 4px 10px 10px 4px; color: #f6ead2; box-shadow: inset 10px 0 0 rgba(0,0,0,.22), inset 0 0 0 1px rgba(240,212,150,.4), 0 4px 10px rgba(0,0,0,.25); font-family: "Songti SC", "Noto Serif SC", serif; }
+.shelf-cover img, .shelf-cover > span { flex: none; display: grid; place-items: center; width: 56px; height: 56px; margin-left: 6px; border: 2px solid rgba(240,212,150,.8); border-radius: 50%; object-fit: cover; font-size: 22px; }
+.shelf-cover b { display: block; font-size: 18px; letter-spacing: .1em; }
