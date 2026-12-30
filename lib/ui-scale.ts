@@ -24,6 +24,15 @@ export function getUiScale(): number {
     } catch { return 1; }
 }
 
+// 安装包缩小界面时，WebView 报的可视高度是缩放后的（页面高 1000，它报 800），
+// 直接相减会把差出来的 200 当成键盘，整页被抬上去。换算回页面像素再用。
+export function visibleHeight(): number {
+    const height = window.visualViewport?.height ?? window.innerHeight;
+    const plugin = (window as Window & { Capacitor?: { Plugins?: { AppLock?: ScalePlugin } } }).Capacitor?.Plugins?.AppLock;
+    const scale = inApk() && plugin?.setUiScale ? getUiScale() : 1;
+    return scale < 1 ? Math.min(window.innerHeight, height / scale) : height;
+}
+
 type ScalePlugin = { setUiScale?: (options: { scale: number }) => Promise<void> };
 
 export function applyUiScale(scale: number = getUiScale()) {

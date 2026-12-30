@@ -1,5 +1,6 @@
 "use client";
 
+import { visibleHeight } from "@/lib/ui-scale";
 import { unshiftPage } from "@/lib/apk-back";
 import { saveKeyboardSnapshot } from "@/lib/screen-diag";
 import { SmsCallHost } from "@/components/sms-call-host";
@@ -954,7 +955,7 @@ function usePageShiftHealer() {
       const active = document.activeElement;
       const viewport = window.visualViewport;
       const keyboardOpen = !!active && isKeyboardEditableElement(active)
-        && (window.innerHeight - (viewport?.height ?? window.innerHeight) >= 80 || window.innerHeight < window.screen.height * 0.75);
+        && (window.innerHeight - visibleHeight() >= 80 || window.innerHeight < window.screen.height * 0.75);
       if (keyboardOpen) { saveKeyboardSnapshot(); return; }
       if (window.scrollY || (viewport && viewport.offsetTop > 1)) window.scrollTo(0, 0);
       document.querySelectorAll("html, body, .app-root, .phone-shell-wrap, .phone-case, .phone-frame, .phone-shell").forEach((el) => {
@@ -1006,8 +1007,9 @@ function useAndroidCaretKeyboardLift() {
         return;
       }
 
-      const keyboardTop = viewport.offsetTop + viewport.height;
-      const keyboardInset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      const height = visibleHeight();
+      const keyboardTop = viewport.offsetTop + height;
+      const keyboardInset = Math.max(0, window.innerHeight - height - viewport.offsetTop);
       const targetRect = getKeyboardTargetRect(element);
       const gap = 36;
 
