@@ -43,6 +43,9 @@ queries = '''<queries>
     </queries>
 '''
 assert "</application>" in xml and "</manifest>" in xml, "AndroidManifest.xml 结构不对"
+# 键盘弹出时缩小页面，而不是把整个窗口往上推
+if "windowSoftInputMode" not in xml:
+    xml = xml.replace('android:name=".MainActivity"', 'android:name=".MainActivity" android:windowSoftInputMode="adjustResize"', 1)
 if "AppLockService" not in xml:
     xml = xml.replace("</application>", service + "</application>", 1)
     xml = xml.replace("</manifest>", queries + "</manifest>", 1)

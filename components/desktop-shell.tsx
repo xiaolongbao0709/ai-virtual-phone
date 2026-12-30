@@ -1,13 +1,12 @@
 "use client";
 
-import { nativeScale, visibleHeight } from "@/lib/ui-scale";
+import { nativeResized, visibleHeight } from "@/lib/ui-scale";
 import { unshiftPage } from "@/lib/apk-back";
 import { saveKeyboardSnapshot } from "@/lib/screen-diag";
 import { SmsCallHost } from "@/components/sms-call-host";
 import { useSyncExternalStore, Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 
 import { updateStatusBarTone } from "@/lib/bg-tone";
-import { isApk } from "@/lib/download-utils";
 import { startDiaryEntryTimerService, stopDiaryEntryTimerService } from "@/lib/diary-entry-timer-service";
 import { startTwitterAgentService, stopTwitterAgentService } from "@/lib/twitter-agent-service";
 import { startFollowUpService, stopFollowUpService } from "@/lib/follow-up-service";
@@ -955,8 +954,9 @@ function usePageShiftHealer() {
     const heal = () => {
       const active = document.activeElement;
       const viewport = window.visualViewport;
+      const resized = nativeResized(); // 没聚焦时也要调用，用来记下完整高度
       const keyboardOpen = !!active && isKeyboardEditableElement(active)
-        && (window.innerHeight - visibleHeight() >= 80 || window.innerHeight * nativeScale() < window.screen.height * 0.75);
+        && (window.innerHeight - visibleHeight() >= 80 || resized);
       if (keyboardOpen) { saveKeyboardSnapshot(); return; }
       if (window.scrollY || (viewport && viewport.offsetTop > 1)) window.scrollTo(0, 0);
       document.querySelectorAll("html, body, .app-root, .phone-shell-wrap, .phone-case, .phone-frame, .phone-shell").forEach((el) => {
@@ -1015,9 +1015,9 @@ function useAndroidCaretKeyboardLift() {
       const gap = 36;
 
       // 安装包里原生层已经把页面缩到键盘上方时，不能再抬一次，否则标题栏会被顶进状态栏
-      const nativeResized = isApk() && window.innerHeight * nativeScale() < window.screen.height * 0.75;
+      const resized = nativeResized();
 
-      if (keyboardInset < 80 || nativeResized) {
+      if (resized || keyboardInset < 80) {
         applyLift(0);
         return;
       }

@@ -38,6 +38,16 @@ export function visibleHeight(): number {
     return scale < 1 ? Math.min(window.innerHeight, height / scale) : height;
 }
 
+// 安装包里原生层是否已经把页面缩到键盘上方：和同一宽度下见过的最大高度比。
+// 两边都是页面像素，任何界面大小都适用。阈值 150 用来排除系统栏显隐。
+let fullWidth = 0;
+let fullHeight = 0;
+export function nativeResized(): boolean {
+    if (window.innerWidth !== fullWidth) { fullWidth = window.innerWidth; fullHeight = 0; }
+    fullHeight = Math.max(fullHeight, window.innerHeight);
+    return inApk() && fullHeight - window.innerHeight >= 150;
+}
+
 type ScalePlugin = { setUiScale?: (options: { scale: number }) => Promise<void> };
 
 export function applyUiScale(scale: number = getUiScale()) {
