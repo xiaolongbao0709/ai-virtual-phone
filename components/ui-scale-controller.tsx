@@ -2,10 +2,11 @@
 
 import { useEffect } from "react";
 import { applyUiScale, nativeScale } from "@/lib/ui-scale";
+import { installApkDownload } from "@/lib/download-utils";
 import { applyShellOff } from "@/lib/shell-off";
 
 export function UiScaleController() {
-    useEffect(() => { applyUiScale(); applyShellOff(); }, []);
+    useEffect(() => { applyUiScale(); applyShellOff(); installApkDownload(); }, []);
     // 安装包缩小界面时，系统以为网页只露出一部分，会让画面在里面平移（顶部被切、底部露白）。
     // 平移多少，就把整页往回挪多少。挪 body 是为了让弹窗等 fixed 元素一起归位。
     useEffect(() => {

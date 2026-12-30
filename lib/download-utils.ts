@@ -14,7 +14,53 @@ export function isIOSBrowser(): boolean {
     return /iPad|iPhone|iPod/i.test(ua) || (platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
+type NativeWindow = Window & { Capacitor?: {
+    isNativePlatform?: () => boolean;
+    Plugins?: { AppLock?: { saveFile?: (options: { id: string; name: string; data: string; first: boolean; last: boolean }) => Promise<void> } };
+} };
+
+export const isApk = () => typeof window !== "undefined" && (window as NativeWindow).Capacitor?.isNativePlatform?.() === true;
+
+// 安装包里网页的“下载”不会生效，交给原生层写进手机。大备份分块传，避免内存爆掉
+async function saveInApk(blob: Blob, name: string): Promise<void> {
+    const plugin = (window as NativeWindow).Capacitor?.Plugins?.AppLock;
+    if (!plugin?.saveFile) throw new Error("这个安装包版本太旧，存不了文件。请重新打包，直接覆盖安装（不要卸载，否则数据会丢）。");
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const size = 512 * 1024;
+    for (let start = 0; start === 0 || start < blob.size; start += size) {
+        const data = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+            reader.onerror = () => reject(new Error("读取文件失败"));
+            reader.readAsDataURL(blob.slice(start, start + size));
+        });
+        await plugin.saveFile({ id, name, data, first: start === 0, last: start + size >= blob.size });
+    }
+}
+
+// 页面里还有不少地方直接用 <a download>，在安装包里统一接过来
+let installed = false;
+export function installApkDownload(): void {
+    if (!isApk() || installed) return;
+    installed = true;
+    const proto = HTMLAnchorElement.prototype;
+    const click = proto.click;
+    const save = (a: HTMLAnchorElement) => {
+        if (!a.hasAttribute("download") || !/^(blob|data):/.test(a.href)) return false;
+        // fetch 要马上发起：调用方点完就可能回收这个地址
+        fetch(a.href).then(res => res.blob()).then(blob => saveInApk(blob, a.download || "download"))
+            .catch(error => window.alert(error instanceof Error ? error.message : "保存失败"));
+        return true;
+    };
+    proto.click = function () { if (!save(this)) click.call(this); };
+    document.addEventListener("click", event => {
+        const a = (event.target as Element | null)?.closest?.("a");
+        if (a && save(a)) event.preventDefault();
+    });
+}
+
 export async function downloadFile(blob: Blob, filename: string, options: DownloadFileOptions = {}): Promise<void> {
+    if (isApk()) return saveInApk(blob, filename);
     const url = URL.createObjectURL(blob);
     const anchorDownload = () => {
         const a = document.createElement("a");

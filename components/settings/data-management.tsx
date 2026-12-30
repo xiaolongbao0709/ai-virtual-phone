@@ -60,7 +60,7 @@ import {
   type MediaMaintenanceState,
 } from "@/lib/media-maintenance";
 import { clearStorageCategory, scanStorageSpace, type StorageCategoryId, type StorageCategoryStat } from "@/lib/storage-space";
-import { isAndroidBrowser, isIOSBrowser } from "@/lib/download-utils";
+import { isApk, isAndroidBrowser, isIOSBrowser } from "@/lib/download-utils";
 import type { BackupManifest, DataModuleId, DataSnapshot, ImportResult, ModuleStats } from "@/lib/data-management/types";
 
 type PendingImport = {
@@ -474,7 +474,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
       const useNativeShare = isIOSBrowser();
       await downloadBackupBlob(pendingExport.blob, pendingExport.manifest, useNativeShare ? { nativeShareOnly: true } : { disableNativeShare: true });
       setPendingExport(null);
-      onNotice?.(useNativeShare ? "已打开系统分享，请选择“存储到文件”。" : "已开始下载备份文件。");
+      onNotice?.(useNativeShare ? "已打开系统分享，请选择“存储到文件”。" : isApk() ? "备份已保存到手机“下载/Float”文件夹。" : "已开始下载备份文件。");
     } catch (error) {
       onNotice?.(error instanceof Error ? error.message : "无法打开系统分享，请稍后再试。");
     } finally {

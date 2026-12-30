@@ -1,5 +1,7 @@
 package com.weiguzhi.floatapp;
 
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -7,9 +9,12 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.os.PowerManager;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
+import android.widget.Toast;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -22,8 +27,11 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -271,6 +279,56 @@ public class AppLockPlugin extends Plugin {
     @PluginMethod
     public void openAccessibility(PluginCall call) {
         open(call, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+    }
+
+    // 网页分块传来的文件：先攒在缓存里，传完再放进“下载/Float”
+    @PluginMethod
+    public void saveFile(PluginCall call) {
+        String id = call.getString("id", "0").replaceAll("[^0-9a-z]", "");
+        String name = call.getString("name", "download").replaceAll("[/\\\\:*?\"<>|]", "_");
+        File temp = new File(getContext().getCacheDir(), "save-" + id);
+        boolean last = call.getBoolean("last", false);
+        try {
+            try (FileOutputStream out = new FileOutputStream(temp, !call.getBoolean("first", false))) {
+                out.write(Base64.decode(call.getString("data", ""), Base64.DEFAULT));
+            }
+            if (!last) { call.resolve(); return; }
+            String where;
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Float");
+                ContentResolver resolver = getContext().getContentResolver();
+                Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) throw new IOException("无法在下载文件夹里建文件");
+                try (OutputStream out = resolver.openOutputStream(uri)) {
+                    copy(temp, out);
+                } catch (IOException e) {
+                    resolver.delete(uri, null, null);
+                    throw e;
+                }
+                where = "下载/Float/" + name;
+            } else {
+                File target = new File(getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name);
+                try (OutputStream out = new FileOutputStream(target)) { copy(temp, out); }
+                where = target.getAbsolutePath();
+            }
+            temp.delete();
+            getActivity().runOnUiThread(() -> Toast.makeText(getContext(), "已保存：" + where, Toast.LENGTH_LONG).show());
+            call.resolve();
+        } catch (IOException | RuntimeException e) {
+            temp.delete();
+            call.reject("保存失败：" + e.getMessage());
+        }
+    }
+
+    private static void copy(File from, OutputStream out) throws IOException {
+        if (out == null) throw new IOException("无法写入");
+        try (InputStream in = new FileInputStream(from)) {
+            byte[] buffer = new byte[65536];
+            for (int n; (n = in.read(buffer)) > 0;) out.write(buffer, 0, n);
+        }
     }
 
     @PluginMethod
