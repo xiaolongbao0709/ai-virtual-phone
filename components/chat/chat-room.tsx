@@ -82,7 +82,7 @@ import { useKeyboardDismissAutoSend } from "@/components/chat/use-keyboard-dismi
 import { cancelBailoutKey } from "@/lib/push-bailout-client";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
 import type { UserIdentity } from "@/components/settings/user-identity";
-import { Menu, Search, UserX, Ellipsis, Volume2, MessageCircle, Plus, Smile, Sticker, MapPin, Video, AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X, Sun, Moon, Star, ChevronDown, SlidersHorizontal, AudioLines, Camera, Mic } from "lucide-react";
+import { Bell, Phone, Menu, Search, UserX, Ellipsis, Volume2, MessageCircle, Plus, Smile, Sticker, MapPin, Video, AlertCircle, Blocks, Check, Trash2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X, Sun, Moon, Star, ChevronDown, SlidersHorizontal, AudioLines, Camera, Mic } from "lucide-react";
 import { setDebugChatState } from "@/lib/debug-store";
 import { BLOCK_TAG, getBlockState, setBlock } from "@/lib/chat-block";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
@@ -127,6 +127,7 @@ import "./chat-paper.css";
 import "./chat-ios16.css";
 import "./chat-pickup.css";
 import "./chat-ios6.css";
+import "./chat-x.css";
 import { I16Icon } from "./ios16-icons";
 import { ThoughtHistory } from "./thought-history";
 import { loadDrafts } from "@/lib/live-draft";
@@ -678,6 +679,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     paperName?: string;
     onToggleWechat: () => void;
     ios16?: boolean;
+    x?: boolean;
     pickup?: boolean;
     ios6?: boolean;
     onSendVoice: (text: string, audioDataUrl: string, seconds: number) => boolean;
@@ -718,6 +720,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     paperName,
     onToggleWechat,
     ios16,
+    x,
     pickup,
     ios6,
     onSendVoice,
@@ -912,7 +915,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                     <button type="button" className="wx-send" onPointerDown={e => e.preventDefault()} onClick={handleSubmit}>发送</button>
                 ) : (
                     <button type="button" onClick={onTogglePlusMenu} className="chat-classic-plus" aria-label="功能面板" aria-expanded={showPlusMenu}>
-                        {wechat ? <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="15" cy="15" r="13" /><path d="M15 8.5v13M8.5 15h13" /></svg> : ios16 ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M13.500 4 6.500 16.500M10.500 4l7 12.500M3.500 16.500h10M17 16.500h3.500M4.800 19.800l.5-.9M18.800 19l.5.800" /></svg> : <Plus size={24} strokeWidth={1.7} />}
+                        {x ? <Plus size={24} strokeWidth={2} /> : wechat ? <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="15" cy="15" r="13" /><path d="M15 8.5v13M8.5 15h13" /></svg> : ios16 ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M13.500 4 6.500 16.500M10.500 4l7 12.500M3.500 16.500h10M17 16.500h3.500M4.800 19.800l.5-.9M18.800 19l.5.800" /></svg> : <Plus size={24} strokeWidth={1.7} />}
                     </button>
                 )}
                 <div className="chat-classic-box">
@@ -953,7 +956,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 disabled={inputLocked}
                 placeholder={inputLocked
                     ? (isSpectator ? "围观中，你不在这个群里" : `禁言中，剩余${Math.ceil(muteRemainingMs / 60000)}分钟`)
-                    : (theaterMode ? "写下番外指令..." : pickup ? "输入文字或发送语音" : ios6 || ios16 ? "iMessage" : wechat ? "可按住 转文字" : paperName !== undefined ? "TYPING" : "iMessage 信息")}
+                    : (theaterMode ? "写下番外指令..." : pickup ? "输入文字或发送语音" : ios6 || ios16 ? "iMessage" : x ? "Message" : wechat ? "可按住 转文字" : paperName !== undefined ? "TYPING" : "iMessage 信息")}
                 {...holdVoice.inputProps}
             />
             {holdVoice.overlay}
@@ -962,7 +965,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 {pickup && (
                     <button type="button" className="ui-bare-btn pk-smile" aria-label="表情" disabled={inputLocked} onClick={onToggleEmojiPanel}><Smile size={22} strokeWidth={1.9} /></button>
                 )}
-                {ios16 && !isGenerating && !inputText.trim() && (
+                {(ios16 || x) && !isGenerating && !inputText.trim() && (
                     <button type="button" className="ui-bare-btn i16-mic" aria-label="语音条" disabled={inputLocked} onClick={() => onOpenRichModal("voice_msg")}><Mic size={20} /></button>
                 )}
                 {paperName !== undefined && !isGenerating && !inputText.trim() && (
@@ -5702,7 +5705,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     } : undefined;
 
     return (
-        <div ref={wrapperRef} data-scheme={chatScheme} className={`session-${session.id} chat-room-wrapper chat-classic ${chatSkin === "glass" ? "chat-glass" : chatSkin === "wechat" ? "chat-wechat" : chatSkin === "paper" ? "chat-paper" : chatSkin === "ios16" ? "chat-ios16" : pickup ? "chat-pickup" : ios6 ? "chat-ios6" : ""} ${session.isGroup ? "chat-classic-group" : ""} page-shell inset-0 flex flex-col z-20`} style={pickup ? { ...chatRoomBackgroundStyle, "--pk-name": JSON.stringify(session.alias || character?.name || "对方") } as React.CSSProperties : chatRoomBackgroundStyle} onTouchStart={handleSwipeStart} onTouchMove={handleSwipeMove} onTouchEnd={() => handleSwipeEnd(projectedMessages.find(m => m.id === swipeRef.current?.id))} onTouchCancel={() => handleSwipeEnd(undefined)} {...(bubbleCSS ? { "data-bubble-custom": "" } : {})} {...(bgLoading ? { "data-loading": "" } : {})} {...(bgImageResolved ? { "data-has-bg-image": "" } : {})} {...(showSettings ? { "data-settings-open": "" } : {})}>
+        <div ref={wrapperRef} data-scheme={chatScheme} className={`session-${session.id} chat-room-wrapper chat-classic ${chatSkin === "glass" ? "chat-glass" : chatSkin === "wechat" ? "chat-wechat" : chatSkin === "paper" ? "chat-paper" : chatSkin === "ios16" ? "chat-ios16" : pickup ? "chat-pickup" : ios6 ? "chat-ios6" : chatSkin === "x" ? "chat-x" : ""} ${session.isGroup ? "chat-classic-group" : ""} page-shell inset-0 flex flex-col z-20`} style={pickup ? { ...chatRoomBackgroundStyle, "--pk-name": JSON.stringify(session.alias || character?.name || "对方") } as React.CSSProperties : chatRoomBackgroundStyle} onTouchStart={handleSwipeStart} onTouchMove={handleSwipeMove} onTouchEnd={() => handleSwipeEnd(projectedMessages.find(m => m.id === swipeRef.current?.id))} onTouchCancel={() => handleSwipeEnd(undefined)} {...(bubbleCSS ? { "data-bubble-custom": "" } : {})} {...(bgLoading ? { "data-loading": "" } : {})} {...(bgImageResolved ? { "data-has-bg-image": "" } : {})} {...(showSettings ? { "data-settings-open": "" } : {})}>
             {/* 气泡预设与颜色；放在自定义 CSS 之前，让自定义 CSS 仍可覆盖 */}
             {bubbleCSS && <style dangerouslySetInnerHTML={{ __html: bubbleCSS }} />}
             {/* 美化室导入的点九气泡 */}
@@ -5748,12 +5751,14 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                 <button type="button" aria-label="搜索聊天记录" onClick={() => setShowSettings(true)}><Search size={21} strokeWidth={1.9} /></button>
                                 <button type="button" aria-label="聊天信息" onClick={() => setShowSettings(true)}><Menu size={23} strokeWidth={1.9} /></button>
                             </span>
-                        ) : chatSkin === "wechat" ? <button className="page-back-btn" type="button" aria-label="聊天信息" onClick={() => setShowSettings(true)}><Ellipsis size={24} /></button> : !(session.isGroup && (session.isSpectator || (session.groupMutes?.[GROUP_SELF_KEY] && new Date(session.groupMutes[GROUP_SELF_KEY]).getTime() > Date.now()))) && (
+                        ) : chatSkin === "wechat" ? <button className="page-back-btn" type="button" aria-label="聊天信息" onClick={() => setShowSettings(true)}><Ellipsis size={24} /></button> : !(session.isGroup && (session.isSpectator || (session.groupMutes?.[GROUP_SELF_KEY] && new Date(session.groupMutes[GROUP_SELF_KEY]).getTime() > Date.now()))) && (<>
+                            {chatSkin === "x" && <button className="page-back-btn" type="button" aria-label="语音通话"
+                                onClick={() => { cancelFollowUp(session.id); setShowPlusMenu(false); setCallInitiator("user"); setShowVoiceCall(true); }}><Phone size={23} strokeWidth={1.8} /></button>}
                             <button className="page-back-btn" type="button" aria-label="视频通话"
                                 onClick={() => { cancelFollowUp(session.id); setShowPlusMenu(false); setCallInitiator("user"); setShowVideoCall(true); }}>
                                 <Video size={22} strokeWidth={1.7} />
                             </button>
-                        )}
+                        </>)}
                     </span>
                 </div>
                 {ios6 && (() => {
@@ -6403,7 +6408,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                         {!isSilentThought && !isEmptyBubble && <div
                                             className={`chat-msg-content-wrap flex flex-col min-w-0 max-w-[70%] ${isStandaloneHtmlPreview ? "chat-msg-content-wrap-html" : ""}`}
                                             {...(isStandaloneHtmlPreview ? { "data-html": "true" } : {})}
-                                            {...(chatSkin === "paper" ? { "data-time": formatChatUiTime(msg.createdAt) } : {})}
+                                            {...(chatSkin === "paper" || chatSkin === "x" ? { "data-time": formatChatUiTime(msg.createdAt) } : {})}
                                         >
                                             {session.isGroup && msg.role !== "user" && (
                                                 <span className="chat-group-sender-name">{msg.senderName || ""}{renderGroupRoleBadge(msg.senderCharacterId)}</span>
@@ -6711,6 +6716,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     onStopGeneration={clearOfflineGeneration}
                 />
             ) : (
+            <>
             <ChatTextInputBar
                 ref={chatTextInputRef}
                 characterName={character?.name || "对方"}
@@ -6752,7 +6758,18 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 onSendVoice={(text, audioDataUrl, seconds) => sendRichMessage("audio", { label: text, voiceDuration: seconds }, "", audioDataUrl)}
                 onVoiceToast={showChatToast}
                 onSendSticker={(name, url) => { setShowStickerPanel(false); sendRichMessage("sticker", { label: name, stickerUrl: url }); }}
+                x={chatSkin === "x"}
             />
+            {chatSkin === "x" && (
+                <nav className="x-nav">
+                    <button type="button" aria-label="返回会话列表" onClick={onBack}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.5 2 9v11a2 2 0 0 0 2 2h5v-6a3 3 0 0 1 6 0v6h5a2 2 0 0 0 2-2V9z" /></svg></button>
+                    <button type="button" aria-label="聊天设置" onClick={() => setShowSettings(true)}><Search size={25} /></button>
+                    <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.500" /><path d="M1.500 22.500 8 16l15-14.500" /></svg></span>
+                    <span aria-hidden="true"><Bell size={25} /></span>
+                    <button type="button" aria-label="会话列表" onClick={onBack}><MessageCircle size={25} /></button>
+                </nav>
+            )}
+            </>
             ))}
 
             {showConfirmMultiDelete && (
