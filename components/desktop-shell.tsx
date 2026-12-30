@@ -55,6 +55,7 @@ import { CoupleSpaceApp } from "@/components/couple/couple-space-app";
 import { PetitionApp } from "@/components/petition/petition-app";
 import { MixologyApp } from "@/components/mixology/mixology-app";
 import InterviewMagazineApp from "@/components/interview/interview-magazine-app";
+import { FengyueApp } from "@/components/fengyue/fengyue-app";
 import { CoCreateApp } from "@/components/cocreate/cocreate-app";
 import { AppMarketApp } from "@/components/app-market/app-market-app";
 import { CustomAppRunner } from "@/components/app-market/custom-app-runner";
@@ -4285,6 +4286,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       return <InterviewMagazineApp onClose={() => setActiveApp(null)} />;
     }
 
+    if (activeApp === "fengyue") {
+      return <FengyueApp onClose={() => setActiveApp(null)} />;
+    }
     if (activeApp === "cocreate") {
       return <CoCreateApp onClose={() => setActiveApp(null)} onNotice={setNotice} />;
     }

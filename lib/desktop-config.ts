@@ -31,6 +31,7 @@ export type IconId =
   | "qa"
   | "mixology"
   | "lovepetition"
+  | "fengyue"
   | "couplespace"
   | "sms"
   | "amap"
@@ -76,7 +77,7 @@ export const PAGE_2_DEFAULT: IconId[] = [
 ];
 
 // 第三页默认图标：右半边 2×2 排布（左半边留给日历组件），位置见 createDefaultDesktopIconLayout
-export const PAGE_3_DEFAULT: IconId[] = ["worldbuilder", "qa", "resource_hub", "realitybridge", "mixology", "sms", "twitter", "amap", "photowall", "beautify", "lovepetition", "couplespace"];
+export const PAGE_3_DEFAULT: IconId[] = ["worldbuilder", "qa", "resource_hub", "realitybridge", "mixology", "sms", "twitter", "amap", "photowall", "beautify", "lovepetition", "couplespace", "fengyue"];
 
 export const DOCK_DEFAULT: IconId[] = ["settings", "theme", "resources", "characters"];
 
@@ -138,5 +139,6 @@ export const ICONS: Record<IconId, IconMeta> = {
   sms: { id: "sms", label: "短信", tone: "var(--c-icon-green)", placeholder: false },
   couplespace: { id: "couplespace", label: "情侣空间", tone: "var(--c-icon-rose)", placeholder: false },
   lovepetition: { id: "lovepetition", label: "恋爱呈批单", tone: "var(--c-icon-violet)", placeholder: false },
+  fengyue: { id: "fengyue", label: "纸上风月", tone: "var(--c-icon-rose)", placeholder: false },
   mixology: { id: "mixology", label: "独家特调", tone: "var(--c-icon-violet)", placeholder: false },
 };
