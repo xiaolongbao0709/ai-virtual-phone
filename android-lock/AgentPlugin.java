@@ -95,7 +95,8 @@ public class AgentPlugin extends Plugin {
 
     @PluginMethod
     public void act(PluginCall call) {
-        run(call, service -> service.act(call.getString("type", ""), call.getInt("id", -1), call.getString("text", ""), reply(call)));
+        run(call, service -> service.act(call.getString("type", ""), call.getInt("id", -1), call.getString("text", ""),
+                call.getInt("x", -1), call.getInt("y", -1), reply(call)));
     }
 
     /** 任务做完后回到本应用 */

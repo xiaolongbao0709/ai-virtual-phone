@@ -108,6 +108,9 @@ public class AgentService extends AccessibilityService {
     }
 
     void end() {
+        remove(editor);
+        editor = null;
+        hint = null;
         session++;
         target = null;
         nodes.clear();
@@ -152,7 +155,7 @@ public class AgentService extends AccessibilityService {
 
     /** 在悬浮停止键上显示进度，人停在目标应用里也看得到 */
     void note(String message) {
-        if (stopButton != null) stopButton.setText("■ 停止 · " + message);
+        if (stopButton != null) stopButton.setText("■ 停止 · " + message + "（长按纠正）");
     }
 
     private static String text(AccessibilityNodeInfo node) {
@@ -205,7 +208,8 @@ public class AgentService extends AccessibilityService {
             StringBuilder all = new StringBuilder();
             boolean[] password = new boolean[1];
             walk(root, items, all, password);
-            if (items.length() == 0) { end(); result.done(null, "打开了应用，但读不到里面的内容（新版微信可能对无障碍隐藏界面）"); return; }
+            if (items.length() == 0) { capture(result); return; }
+            blind = false;
             if (password[0] || PAY_SCREEN.matcher(all).find()) { end(); result.done(null, "遇到密码或支付页面，已停止"); return; }
             result.done(new JSONObject().put("nodes", items), null);
         } catch (JSONException error) {
@@ -214,12 +218,122 @@ public class AgentService extends AccessibilityService {
         }
     }
 
-    void act(String type, int id, String value, Result result) {
+    // 读不到控件时的看图模式：坐标一律用 0–1000 的比例
+    private boolean blind;
+
+    private void capture(Result result) {
+        if (android.os.Build.VERSION.SDK_INT < 30) { end(); result.done(null, "读不到界面内容，截图看屏需要 Android 11 以上"); return; }
+        final int current = session;
+        takeScreenshot(android.view.Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
+            @Override
+            public void onSuccess(ScreenshotResult shot) {
+                android.graphics.Bitmap raw = android.graphics.Bitmap.wrapHardwareBuffer(shot.getHardwareBuffer(), shot.getColorSpace());
+                shot.getHardwareBuffer().close();
+                if (current != session || raw == null) { result.done(null, "已停止"); return; }
+                android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(raw.copy(android.graphics.Bitmap.Config.ARGB_8888, false), 720, 720 * raw.getHeight() / raw.getWidth(), true);
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out);
+                blind = true;
+                try {
+                    result.done(new JSONObject().put("nodes", new JSONArray()).put("image",
+                            "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)), null);
+                } catch (JSONException error) { end(); result.done(null, "读取屏幕失败"); }
+            }
+
+            @Override
+            public void onFailure(int code) { end(); result.done(null, "截图失败（" + code + "），请关掉代操作权限再开一次"); }
+        });
+    }
+
+    private void gesture(float x1, float y1, float x2, float y2, int ms, Result result) {
+        android.graphics.Path path = new android.graphics.Path();
+        path.moveTo(x1, y1);
+        path.lineTo(x2, y2);
+        boolean sent = dispatchGesture(new android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, ms)).build(), null, null);
+        if (sent) later(1200, result);
+        else result.done(null, "手势没有发出去");
+    }
+
+    /** 看图点击：看不到控件，所以每一下都要本人确认，并用红点标出位置 */
+    private void tap(int x, int y, String name, Result result) {
+        if (!blind || x < 0 || x > 1000 || y < 0 || y > 1000) { result.done(null, "不支持的操作"); return; }
+        if (FORBIDDEN_CLICK.matcher(name).find()) { end(); result.done(null, "涉及支付或转账，已停止"); return; }
+        android.util.DisplayMetrics size = new android.util.DisplayMetrics();
+        WindowManager windows = (WindowManager) getSystemService(WINDOW_SERVICE);
+        windows.getDefaultDisplay().getRealMetrics(size);
+        int px = x * (size.widthPixels - 1) / 1000, py = y * (size.heightPixels - 1) / 1000;
+        if (underStop(px, py)) { later(500, result); return; }
+        View dot = new View(this);
+        android.graphics.drawable.GradientDrawable red = new android.graphics.drawable.GradientDrawable();
+        red.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        red.setColor(0xccff0000);
+        dot.setBackground(red);
+        WindowManager.LayoutParams at = new WindowManager.LayoutParams(60, 60, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT);
+        at.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
+        at.x = px - 30;
+        at.y = py - 30;
+        windows.addView(dot, at);
+        Runnable clear = () -> { if (dot.isAttachedToWindow()) windows.removeView(dot); };
+        handler.postDelayed(clear, 15000);
+        confirm("看图模式：要点击红点处「" + name + "」\n请确认这不是支付或转账页面", allowed -> {
+            clear.run();
+            if (!allowed) { end(); result.done(null, "你没有同意，已停止"); return; }
+            handler.postDelayed(() -> {
+                if (targetRoot() == null) { end(); result.done(null, "确认期间页面变了，已停止"); return; }
+                gesture(px, py, px, py, 60, result);
+            }, 300);
+        });
+    }
+
+    void act(String type, int id, String value, int x, int y, Result reply) {
+        // 正在纠正：先不动手
+        if (editor != null) {
+            final int current = session;
+            handler.postDelayed(() -> {
+                if (current != session) reply.done(null, "已停止");
+                else act(type, id, value, x, y, reply);
+            }, 500);
+            return;
+        }
+        // 有纠正内容时这一步作废，让模型带着纠正重新看
+        if (hint != null && target != null) {
+            final String said = hint;
+            hint = null;
+            handler.postDelayed(() -> snapshot((screen, error) -> {
+                try { if (screen != null) screen.put("hint", said); }
+                catch (JSONException ignored) { }
+                reply.done(screen, error);
+            }), 600);
+            return;
+        }
+        final Result result = reply;
         if (target == null) { result.done(null, "已停止"); return; }
         if (++steps > MAX_STEPS || SystemClock.elapsedRealtime() > deadline) { end(); result.done(null, "步数或时间用完，已停止"); return; }
         if (targetRoot() == null) { end(); result.done(null, "当前不在目标应用里，已停止"); return; }
         if (type.equals("wait")) { later(2500, result); return; }
         if (type.equals("back")) { performGlobalAction(GLOBAL_ACTION_BACK); later(1200, result); return; }
+        if (type.startsWith("swipe_")) {
+            android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+            float cx = m.widthPixels / 2f, cy = m.heightPixels / 2f, dx = m.widthPixels * .35f, dy = m.heightPixels * .25f;
+            if (type.equals("swipe_up")) gesture(cx, cy + dy, cx, cy - dy, 350, result);
+            else if (type.equals("swipe_down")) gesture(cx, cy - dy, cx, cy + dy, 350, result);
+            else if (type.equals("swipe_left")) gesture(cx + dx, cy, cx - dx, cy, 300, result);
+            else gesture(cx - dx, cy, cx + dx, cy, 300, result);
+            return;
+        }
+        if (type.equals("tap")) { tap(x, y, value, result); return; }
+        if (type.equals("type") && blind) {
+            typed = true;
+            AccessibilityNodeInfo focus = findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (focus != null && focus.isPassword()) { end(); result.done(null, "遇到密码输入框，已停止"); return; }
+            if (!AgentShizuku.granted()) { end(); result.done(null, "看图模式下打字需要 Shizuku 授权"); return; }
+            ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("float", value));
+            shell(result, "input", "keyevent", "279");
+            return;
+        }
         if (id < 0 || id >= nodes.size()) { result.done(null, "没有这个控件"); return; }
         AccessibilityNodeInfo node = nodes.get(id);
         if (!node.refresh()) { later(500, result); return; }
@@ -232,6 +346,12 @@ public class AgentService extends AccessibilityService {
             typed = true;
             if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) later(900, result);
             else paste(node, value, result);
+        } else if (type.equals("long_press")) {
+            if (FORBIDDEN_CLICK.matcher(labels.get(id)).find()) { end(); result.done(null, "涉及支付或转账，已停止"); return; }
+            AccessibilityNodeInfo held = node;
+            while (held != null && !held.isLongClickable()) held = held.getParent();
+            if (held != null) held.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);
+            later(1200, result);
         } else if (type.equals("click")) {
             click(node, labels.get(id), result);
         } else {
@@ -365,8 +485,40 @@ public class AgentService extends AccessibilityService {
         Button button = new Button(this);
         button.setText("■ 停止代操作");
         button.setOnClickListener(v -> end());
+        button.setOnLongClickListener(v -> { correct(); return true; });
         stopButton = button;
         add(button, Gravity.TOP | Gravity.END, WindowManager.LayoutParams.WRAP_CONTENT);
+    }
+
+    private View editor;
+    private String hint;
+
+    /** 长按停止键：暂停，补一句话纠正，再让模型重新看 */
+    private void correct() {
+        if (editor != null || dialog != null) return;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundColor(Color.WHITE);
+        box.setPadding(48, 40, 48, 24);
+        android.widget.EditText input = new android.widget.EditText(this);
+        input.setTextColor(Color.BLACK);
+        input.setHintTextColor(Color.GRAY);
+        input.setHint("哪里不对？例如：不是这个人，是下面那个");
+        Button go = new Button(this);
+        go.setText("继续");
+        go.setOnClickListener(v -> {
+            String text = input.getText().toString().trim();
+            if (!text.isEmpty()) hint = text;
+            remove(editor);
+            editor = null;
+        });
+        box.addView(input);
+        box.addView(go);
+        editor = box;
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, 0, PixelFormat.TRANSLUCENT);
+        params.gravity = Gravity.CENTER;
+        ((WindowManager) getSystemService(WINDOW_SERVICE)).addView(box, params);
     }
 
     private void add(View view, int gravity, int width) {

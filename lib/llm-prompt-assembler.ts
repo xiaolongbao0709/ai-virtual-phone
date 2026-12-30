@@ -4,6 +4,7 @@ import { recentSmsForChat } from "./sms-context";
 import { relationPrompt } from "./relationship";
 import { describeReactions, REACTION_PROMPT } from "./chat-reactions";
 import { lockPrompt } from "./lock-directive";
+import { agentPrompt } from "./agent-directive";
 // lib/llm-prompt-assembler.ts
 
 import { Character } from "./character-types";
@@ -1070,6 +1071,8 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     if (relation) blocks.push({ text: relation, role: "system", depth: 0, order: 1001, marker: "Relationship" });
     const lockHint = canEditRelation ? lockPrompt(history[0]?.sessionId) : "";
     if (lockHint) blocks.push({ text: lockHint, role: "system", depth: 0, order: 1004, marker: "App lock" });
+    const agentHint = canEditRelation ? agentPrompt(history[0]?.sessionId) : "";
+    if (agentHint) blocks.push({ text: agentHint, role: "system", depth: 0, order: 1005, marker: "Phone agent" });
     if (getChatPrefs(history[0]?.sessionId).quoteTranslate) blocks.push({ text: "复述或引用用户说过的话时，自然转换为你当前使用的语言。", role: "system", depth: 0, order: 1003, marker: "Quote translation" });
     blocks.push({ text: REACTION_PROMPT, role: "system", depth: 0, order: 1002, marker: "Reaction hint" });
 

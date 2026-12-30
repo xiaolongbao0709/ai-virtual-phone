@@ -91,6 +91,15 @@ export function isNativeGoogleApi(config: ApiConfig): boolean {
 }
 
 export type SimpleLLMMessage = { role: string; content: string };
+// 带图片时 content 实际是 OpenAI 格式的数组，原生接口要换成自己的写法
+function nativeParts(content: unknown, kind: "anthropic" | "google") {
+    if (!Array.isArray(content)) return kind === "google" ? [{ text: content as string }] : content;
+    return (content as { text?: string; image_url?: { url: string } }[]).map(part => {
+        const [, mime, data] = part.image_url?.url.match(/^data:([^;]+);base64,(.*)$/) ?? [];
+        if (kind === "google") return data ? { inlineData: { mimeType: mime, data } } : { text: part.text ?? "" };
+        return data ? { type: "image", source: { type: "base64", media_type: mime, data } } : { type: "text", text: part.text ?? "" };
+    });
+}
 export type SimpleLLMCallOptions = { temperature?: number; max_tokens?: number; signal?: AbortSignal; label?: string };
 export type SimpleLLMCallResult = { content: string | null; error?: string; finishReason?: string; wasTruncated?: boolean };
 export type SimpleLLMRequest = {
@@ -121,7 +130,7 @@ export function buildSimpleLLMRequest(
         // Anthropic Messages API
         const anthropicMessages = messages
             .filter(m => m.role !== "system")
-            .map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }));
+            .map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: nativeParts(m.content, "anthropic") }));
         const systemMsg = messages.find(m => m.role === "system");
         return {
             url: `${baseUrl.replace(/\/$/, "")}/messages`,
@@ -145,7 +154,7 @@ export function buildSimpleLLMRequest(
         delete headers["Authorization"];
         const parts = messages.map(m => ({
             role: m.role === "assistant" ? "model" : "user",
-            parts: [{ text: m.content }],
+            parts: nativeParts(m.content, "google"),
         }));
         const method = stream ? "streamGenerateContent?alt=sse&" : "generateContent?";
         return {
