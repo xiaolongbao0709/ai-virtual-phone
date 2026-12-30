@@ -58,6 +58,21 @@ export function shouldRequestPwaFullscreen(): boolean {
   return !/Edg/i.test(navigator.userAgent);
 }
 
+const EDITABLE_SELECTOR = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
+
+/** 点击兜底进全屏。两种情况不能请求，否则屏幕会闪、或只剩半屏：
+ *  安装包里（Capacitor 的 WebView 收到全屏请求会立刻取消，每点一下都来一次）；
+ *  正在打字时（全屏切换和键盘弹出撞在一起）。 */
+export function requestPwaFullscreenOnClick(event: Event) {
+  if (!shouldRequestPwaFullscreen() || document.fullscreenElement) return;
+  const capacitor = (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  if (capacitor?.isNativePlatform?.()) return;
+  const target = event.target;
+  if (target instanceof Element && target.closest(EDITABLE_SELECTOR)) return;
+  if (document.activeElement?.matches(EDITABLE_SELECTOR)) return;
+  document.documentElement.requestFullscreen?.().catch(() => { });
+}
+
 export function getRuntimePwaDisplayMode(): RuntimePwaDisplayMode {
   if (typeof window === "undefined" || typeof document === "undefined") return "browser";
   if (document.fullscreenElement || window.matchMedia("(display-mode: fullscreen)").matches) {

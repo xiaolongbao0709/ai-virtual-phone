@@ -22,7 +22,7 @@ import { hydrateKvDb, isKvHydrated } from "@/lib/kv-db";
 import { getThemeAssetMap, readThemeProfile } from "@/lib/theme-storage";
 import { resolveActiveIconSkins, type ThemeProfile } from "@/lib/theme-types";
 import { hasPendingMcpOAuthCallback } from "@/lib/tool-executor";
-import { shouldRequestPwaFullscreen } from "@/lib/pwa-display-mode";
+import { requestPwaFullscreenOnClick } from "@/lib/pwa-display-mode";
 
 const TEXT = {
   loading: "\u52A0\u8F7D\u4E2D...",
@@ -279,16 +279,10 @@ export function MainApp() {
       cancelled = true;
     };
 
-    function tryFullscreen() {
-      if (!shouldRequestPwaFullscreen()) return;
-      const doc = document.documentElement;
-      if (document.fullscreenElement) return;
-      doc.requestFullscreen?.().catch(() => { });
-    }
-    document.addEventListener("click", tryFullscreen);
+    document.addEventListener("click", requestPwaFullscreenOnClick);
     return () => {
       cancelled = true;
-      document.removeEventListener("click", tryFullscreen);
+      document.removeEventListener("click", requestPwaFullscreenOnClick);
     };
   }, [initAttempt]);
 
