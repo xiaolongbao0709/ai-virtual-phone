@@ -61,3 +61,13 @@
 .i6-smile { border: 0; padding: 0; background: none; color: #7d8795; }
 .i6-send { min-width: 56px; height: 30px; padding: 0 10px; border: 1px solid #1d55a8; border-radius: 15px; color: #fff; font-size: 13px; font-weight: 700; text-shadow: 0 -1px 0 rgba(0,0,0,.35); background: linear-gradient(#7db2ff, #3b82ee 50%, #1f66da); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
 .i6-camera:disabled, .i6-smile:disabled { opacity: .4; }
+
+/* 界面颜色跟随气泡（取“我”的气泡色） */
+.chat-classic.chat-ios6 .page-header { background: linear-gradient(color-mix(in srgb, var(--cc-me) 70%, #fff), var(--cc-me)); }
+.chat-classic.chat-ios6 .i6-nav { border-bottom-color: color-mix(in srgb, var(--cc-me) 75%, #000); }
+.chat-classic.chat-ios6 .i6-title { color: var(--cc-me-text, #fff); text-shadow: none; }
+.chat-classic.chat-ios6 :is(.i6-nav button, .i6-camera, .i6-send) { background: linear-gradient(color-mix(in srgb, var(--cc-me) 92%, #000), color-mix(in srgb, var(--cc-me) 80%, #000)); border-color: color-mix(in srgb, var(--cc-me) 65%, #000); color: #fff; text-shadow: 0 -1px 0 rgba(0,0,0,.4); }
+.chat-classic.chat-ios6 .i6-tools { background: linear-gradient(color-mix(in srgb, var(--cc-me) 18%, #fff), color-mix(in srgb, var(--cc-me) 35%, #fff)); border-bottom-color: color-mix(in srgb, var(--cc-me) 55%, #fff); }
+.chat-classic.chat-ios6 .i6-tools button { background: linear-gradient(#fff, color-mix(in srgb, var(--cc-me) 14%, #fff)); border-color: color-mix(in srgb, var(--cc-me) 60%, #777); color: color-mix(in srgb, var(--cc-me) 35%, #222); }
+.chat-classic.chat-ios6 .chat-input-bar { background: linear-gradient(color-mix(in srgb, var(--cc-me) 14%, #fff), color-mix(in srgb, var(--cc-me) 38%, #fff)); border-top-color: color-mix(in srgb, var(--cc-me) 55%, #888); }
+.chat-classic.chat-ios6 .i6-smile { color: color-mix(in srgb, var(--cc-me) 45%, #333); }

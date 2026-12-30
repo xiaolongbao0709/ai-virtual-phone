@@ -21,8 +21,9 @@ export const BUBBLE_PRESETS: { id: string; name: string; colors: Palette }[] = [
 const PICKUP_COLORS: Palette = { me: "#f7e96f", meText: "#111111", them: "#ffffff", themText: "#111111" };
 
 const IOS6_COLORS: Palette = { me: "#6fb0f3", meText: "#111111", them: "#d5dbe4", themText: "#111111" };
+const X_COLORS: Palette = { me: "#3d3d3d", meText: "#ffffff", them: "#f5f5f5", themText: "#0f1419" };
 /** 自带默认气泡色的聊天室美化 */
-const skinColors = (skin?: string) => skin === "pickup" ? PICKUP_COLORS : skin === "ios6" ? IOS6_COLORS : undefined;
+const skinColors = (skin?: string) => skin === "pickup" ? PICKUP_COLORS : skin === "ios6" ? IOS6_COLORS : skin === "x" ? X_COLORS : undefined;
 
 const isHex = (v?: string): v is string => !!v && /^#[0-9a-f]{6}$/i.test(v);
 
