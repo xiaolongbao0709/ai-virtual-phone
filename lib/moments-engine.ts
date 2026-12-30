@@ -24,6 +24,7 @@ import {
     removePendingReaction,
     loadMomentsConfig,
     updateMomentPost,
+    resolveMomentUserActorIdentity,
 } from "./moments-storage";
 import type { MomentPost, MomentComment, PendingReaction } from "./moments-types";
 import {
@@ -33,6 +34,7 @@ import {
     loadPresets,
     loadWorldBooks,
     loadRegexes,
+    loadUserIdentities,
     resolveUserIdentity,
 } from "./settings-storage";
 import type { PresetConfig, ApiConfig } from "./settings-types";
@@ -466,6 +468,14 @@ async function generateNPCReactionsViaLLM(
 
     const chars = loadCharacters();
     const userDisplayName = getUserName(character.id);
+    const allUserIdentityNames = new Set(
+        [
+            userDisplayName,
+            ...loadUserIdentities().map(identity => identity.name),
+        ]
+            .map(normalizeIdentityName)
+            .filter(Boolean),
+    );
     const findCharacterByName = (name: string) => {
         const normalized = normalizeIdentityName(name);
         if (!normalized) return undefined;
@@ -501,6 +511,14 @@ async function generateNPCReactionsViaLLM(
         })
     );
     const isGeneratedActorAllowed = (actor: ReturnType<typeof resolveGeneratedMomentActor>["actor"]): boolean => {
+        if (actor.authorType === "npc") {
+            const normalizedNpcName = normalizeIdentityName(actor.authorName || "");
+            if (normalizedNpcName && allUserIdentityNames.has(normalizedNpcName)) {
+                console.warn(`[Moments] Skipping NPC reaction impersonating user identity: "${actor.authorName}"`);
+                return false;
+            }
+            return true;
+        }
         if (actor.authorType !== "character") return true;
         if (post.authorType === "character" && actor.authorId === post.authorId) {
             console.warn("[Moments] Skipping NPC-generated reaction by the post author character.");
@@ -536,18 +554,26 @@ async function generateNPCReactionsViaLLM(
     const npcCommentsCreated: MomentComment[] = [];
 
     if (commentBlock) {
-        // Collect all NPC comment IDs created in this batch for cross-referencing replies
+        // Collect all comment IDs created in this batch / existing thread for cross-referencing replies
         const npcNameToCommentId = new Map<string, string>();
+        const userTargetByName = new Map<string, { commentId: string; userIdentityId?: string; name: string }>();
         const characterReplyTargetNames = new Set<string>();
         // Also map existing comment authors for reply resolution
         const existingComments = getVisibleMomentCommentsForCharacter(post, character.id, loadMomentComments(post.id));
         for (const ec of existingComments) {
             const ecName = ec.authorType === "user"
-                ? userDisplayName
+                ? resolveMomentUserActorIdentity(ec, character.id).name
                 : ec.authorType === "npc"
                     ? (ec.authorName || "")
                     : (chars.find(ch => ch.id === ec.authorId)?.name ?? "");
-            if (ecName && !(ec.authorType === "npc" && normalizeIdentityName(ecName) === normalizeIdentityName(userDisplayName))) {
+            if (ec.authorType === "user" && ecName) {
+                userTargetByName.set(normalizeIdentityName(ecName), {
+                    commentId: ec.id,
+                    userIdentityId: ec.userIdentityId,
+                    name: ecName,
+                });
+            }
+            if (ecName && !(ec.authorType === "npc" && allUserIdentityNames.has(normalizeIdentityName(ecName)))) {
                 npcNameToCommentId.set(ecName, ec.id);
             }
             if (ec.authorType === "character" && ecName) characterReplyTargetNames.add(ecName);
@@ -562,12 +588,24 @@ async function generateNPCReactionsViaLLM(
             replyToCommentId?: string;
             replyToAuthorId: string;
             replyToAuthorType: "user" | "character" | "npc";
+            replyToUserIdentityId?: string;
             replyToAuthorName: string;
         } | null => {
             const targetName = replyToName.trim();
             if (!targetName) return null;
+            const normalizedTarget = normalizeIdentityName(targetName);
+            const matchedUserTarget = userTargetByName.get(normalizedTarget);
+            if (matchedUserTarget) {
+                return {
+                    replyToCommentId: matchedUserTarget.commentId,
+                    replyToAuthorId: "user",
+                    replyToAuthorType: "user",
+                    ...(matchedUserTarget.userIdentityId ? { replyToUserIdentityId: matchedUserTarget.userIdentityId } : {}),
+                    replyToAuthorName: matchedUserTarget.name,
+                };
+            }
             const replyToCommentId = npcNameToCommentId.get(targetName) || undefined;
-            if (normalizeIdentityName(targetName) === normalizeIdentityName(userDisplayName)) {
+            if (allUserIdentityNames.has(normalizedTarget)) {
                 if (!replyToCommentId) {
                     console.warn(`[Moments] Skipping NPC reply to user without existing target: "${targetName}"`);
                     return null;
@@ -782,39 +820,64 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
         const replyToName = replyMatch[1].trim();
         const replyContent = replyMatch[2].replace(/\[\/回复[）)\]]*\]?/g, "").trim();
         if (replyContent) {
-            let replyToAuthorType: "user" | "character" | "npc" = "npc";
-            let replyToAuthorId = replyToName;
-            let replyToCommentId: string | undefined;
+            const normalizedReplyToName = normalizeIdentityName(replyToName);
+            const postAuthorUserInfo = post.authorType === "user"
+                ? resolveMomentUserActorIdentity(post, character.id)
+                : null;
 
-            if (replyToName === userName) {
-                replyToAuthorType = "user";
-                replyToAuthorId = "user";
-            } else {
-                const replyChar = chars.find(c => c.name === replyToName);
-                if (replyChar) {
-                    if (!isMomentRealCharacterAllowedForViewer(character.id, replyChar.id)) {
-                        console.warn(`[Moments] Skipping AI comment reply to cross-world character: "${replyToName}"`);
-                        return false;
-                    }
-                    replyToAuthorType = "character";
-                    replyToAuthorId = replyChar.id;
-                }
-            }
-
-            // Find the latest comment by this person
+            // Find the latest comment by this person first (supports multi-user identities cleanly)
             const latestByTarget = existingComments
                 .slice()
                 .reverse()
                 .find(c => {
                     const cName = c.authorType === "user"
-                        ? userName
+                        ? resolveMomentUserActorIdentity(c, character.id).name
                         : c.authorType === "npc"
-                            ? c.authorName!
+                            ? (c.authorName || "")
                             : (chars.find(ch => ch.id === c.authorId)?.name ?? "");
-                    return cName === replyToName;
+                    return normalizeIdentityName(cName) === normalizedReplyToName;
                 });
+
+            let replyToAuthorType: "user" | "character" | "npc" = "npc";
+            let replyToAuthorId = replyToName;
+            let replyToUserIdentityId: string | undefined;
+            let replyToCommentId: string | undefined;
+
             if (latestByTarget) {
                 replyToCommentId = latestByTarget.id;
+                replyToAuthorType = latestByTarget.authorType;
+                replyToAuthorId = latestByTarget.authorType === "user" ? "user" : latestByTarget.authorId;
+                if (latestByTarget.authorType === "user") {
+                    replyToUserIdentityId = latestByTarget.userIdentityId ?? resolveMomentUserActorIdentity(latestByTarget, character.id).id;
+                } else if (latestByTarget.authorType === "character" && !isMomentRealCharacterAllowedForViewer(character.id, latestByTarget.authorId)) {
+                    console.warn(`[Moments] Skipping AI comment reply to cross-world character: "${replyToName}"`);
+                    return false;
+                }
+            } else if (postAuthorUserInfo && normalizeIdentityName(postAuthorUserInfo.name) === normalizedReplyToName) {
+                replyToAuthorType = "user";
+                replyToAuthorId = "user";
+                replyToUserIdentityId = postAuthorUserInfo.id;
+            } else if (normalizedReplyToName === normalizeIdentityName(userName)) {
+                replyToAuthorType = "user";
+                replyToAuthorId = "user";
+                replyToUserIdentityId = resolveUserIdentity(character.id, "chat")?.id;
+            } else {
+                const matchedUserIdentity = loadUserIdentities().find(identity => normalizeIdentityName(identity.name) === normalizedReplyToName);
+                if (matchedUserIdentity) {
+                    replyToAuthorType = "user";
+                    replyToAuthorId = "user";
+                    replyToUserIdentityId = matchedUserIdentity.id;
+                } else {
+                    const replyChar = chars.find(c => normalizeIdentityName(c.name) === normalizedReplyToName);
+                    if (replyChar) {
+                        if (!isMomentRealCharacterAllowedForViewer(character.id, replyChar.id)) {
+                            console.warn(`[Moments] Skipping AI comment reply to cross-world character: "${replyToName}"`);
+                            return false;
+                        }
+                        replyToAuthorType = "character";
+                        replyToAuthorId = replyChar.id;
+                    }
+                }
             }
 
             addMomentComment({
@@ -825,6 +888,7 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
                 replyToCommentId,
                 replyToAuthorId,
                 replyToAuthorType,
+                ...(replyToUserIdentityId ? { replyToUserIdentityId } : {}),
                 replyToAuthorName: replyToName,
             });
         } else {
@@ -893,7 +957,7 @@ async function generateTargetedNPCReply(
 
     if (!cleaned || cleaned.includes("[不回复]")) return false;
 
-    const userName = getUserName(character.id);
+    const triggeringUserActor = resolveMomentUserActorIdentity(triggeringComment, character.id);
     addMomentComment({
         postId: post.id,
         authorType: "npc",
@@ -903,7 +967,8 @@ async function generateTargetedNPCReply(
         replyToCommentId: triggeringComment.id,
         replyToAuthorId: "user",
         replyToAuthorType: "user",
-        replyToAuthorName: userName,
+        ...(triggeringUserActor.id ? { replyToUserIdentityId: triggeringUserActor.id } : {}),
+        replyToAuthorName: triggeringUserActor.name,
     });
 
     dispatchMomentsUpdated();
@@ -978,54 +1043,84 @@ async function triggerCharacterReply(
     let repliedAny = false;
     let repliedToUser = false;
 
+    const chars = loadCharacters();
+    const userIdentities = loadUserIdentities();
+    const orderedCommentsForMatching = [...visibleExistingComments, ...visibleNewComments];
+    const findCommentTargetByMarkerOrName = (targetToken: string): MomentComment | undefined => {
+        const trimmed = targetToken.trim();
+        if (!trimmed) return undefined;
+        const normalizedToken = normalizeIdentityName(trimmed);
+        const byAuthorName = orderedCommentsForMatching
+            .slice()
+            .reverse()
+            .find(c => {
+                const cName = c.authorType === "user"
+                    ? resolveMomentUserActorIdentity(c, characterId).name
+                    : c.authorType === "npc"
+                        ? (c.authorName || "")
+                        : (chars.find(ch => ch.id === c.authorId)?.name ?? "");
+                return normalizeIdentityName(cName) === normalizedToken;
+            });
+        if (byAuthorName) return byAuthorName;
+        // Fallback: support quoting a snippet of the target comment (per [回复 "原文片段"] instruction)
+        const unquoted = trimmed.replace(/^["“「]+|["”」]+$/g, "").trim();
+        if (!unquoted) return undefined;
+        return orderedCommentsForMatching
+            .slice()
+            .reverse()
+            .find(c => c.content.includes(unquoted));
+    };
+
     while ((match = replyPattern.exec(replyText)) !== null) {
-        const replyToName = match[1].trim();
+        const replyToToken = match[1].trim();
         const content = match[2].replace(/\[\/回复[）)\]]*\]?/g, "").trim();
         if (!content) continue;
 
-        // Resolve replyTo fields
+        const targetComment = findCommentTargetByMarkerOrName(replyToToken);
+
         let replyToAuthorType: "user" | "character" | "npc" = "npc";
-        let replyToAuthorId = replyToName;
+        let replyToAuthorId = replyToToken;
+        let replyToUserIdentityId: string | undefined;
+        let replyToAuthorName = replyToToken;
         let replyToCommentId: string | undefined;
 
-        const userName = getUserName(characterId);
-        const chars = loadCharacters();
-
-        if (normalizeIdentityName(replyToName) === normalizeIdentityName(userName)) {
-            replyToAuthorType = "user";
-            replyToAuthorId = "user";
+        if (targetComment) {
+            replyToCommentId = targetComment.id;
+            replyToAuthorType = targetComment.authorType;
+            if (targetComment.authorType === "user") {
+                const userActor = resolveMomentUserActorIdentity(targetComment, characterId);
+                replyToAuthorId = "user";
+                replyToUserIdentityId = userActor.id;
+                replyToAuthorName = userActor.name;
+            } else if (targetComment.authorType === "character") {
+                if (!isMomentRealCharacterAllowedForViewer(characterId, targetComment.authorId)) {
+                    console.warn(`[Moments] Skipping character reply to cross-world character: "${replyToToken}"`);
+                    continue;
+                }
+                replyToAuthorId = targetComment.authorId;
+                replyToAuthorName = chars.find(ch => ch.id === targetComment.authorId)?.name ?? replyToToken;
+            } else {
+                replyToAuthorId = targetComment.authorName || targetComment.authorId;
+                replyToAuthorName = targetComment.authorName || replyToToken;
+            }
         } else {
-            const replyChar = chars.find(c => c.name === replyToName);
+            const normalizedToken = normalizeIdentityName(replyToToken);
+            const isAnyUserIdentityName = userIdentities.some(identity => normalizeIdentityName(identity.name) === normalizedToken)
+                || normalizedToken === normalizeIdentityName(getUserName(characterId));
+            if (isAnyUserIdentityName) {
+                console.warn(`[Moments] Skipping character reply to user without existing target: "${replyToToken}"`);
+                continue;
+            }
+            const replyChar = chars.find(c => normalizeIdentityName(c.name) === normalizedToken);
             if (replyChar) {
                 if (!isMomentRealCharacterAllowedForViewer(characterId, replyChar.id)) {
-                    console.warn(`[Moments] Skipping character reply to cross-world character: "${replyToName}"`);
+                    console.warn(`[Moments] Skipping character reply to cross-world character: "${replyToToken}"`);
                     continue;
                 }
                 replyToAuthorType = "character";
                 replyToAuthorId = replyChar.id;
+                replyToAuthorName = replyChar.name;
             }
-        }
-
-        // Find the latest comment by this person to get replyToCommentId
-        const latestByTarget = [...visibleExistingComments, ...visibleNewComments]
-            .reverse()
-            .find(c => {
-                const cName = c.authorType === "user"
-                    ? userName
-                    : c.authorType === "npc"
-                        ? c.authorName!
-                        : (chars.find(ch => ch.id === c.authorId)?.name ?? "");
-                return cName === replyToName;
-            });
-        if (latestByTarget) {
-            if (replyToAuthorType === "user" && latestByTarget.authorType !== "user") {
-                console.warn(`[Moments] Skipping character reply to fake user target: "${replyToName}"`);
-                continue;
-            }
-            replyToCommentId = latestByTarget.id;
-        } else if (replyToAuthorType === "user") {
-            console.warn(`[Moments] Skipping character reply to user without existing target: "${replyToName}"`);
-            continue;
         }
 
         addMomentComment({
@@ -1036,7 +1131,8 @@ async function triggerCharacterReply(
             replyToCommentId,
             replyToAuthorId,
             replyToAuthorType,
-            replyToAuthorName: replyToName,
+            ...(replyToUserIdentityId ? { replyToUserIdentityId } : {}),
+            replyToAuthorName,
         });
         repliedAny = true;
         if (replyToAuthorType === "user") repliedToUser = true;
@@ -1260,21 +1356,27 @@ function normalizeIdentityName(name: string): string {
 function resolveMomentAuthorName(
     authorType: "user" | "character" | "npc",
     authorId: string,
-    userName: string,
+    characterId: string | undefined,
     chars: Character[],
     authorName?: string,
+    userActor?: { userIdentityId?: string; authorName?: string },
 ): string {
-    if (authorType === "user") return userName;
+    if (authorType === "user") {
+        return resolveMomentUserActorIdentity(
+            userActor ?? (authorName ? { authorName } : undefined),
+            characterId,
+        ).name;
+    }
     if (authorType === "npc") return authorName || "某人";
     return chars.find(c => c.id === authorId)?.name ?? "某人";
 }
 
 function formatMomentCommentLine(
     comment: MomentComment,
-    userName: string,
+    characterId: string | undefined,
     chars: Character[],
 ): string {
-    const authorName = resolveMomentAuthorName(comment.authorType, comment.authorId, userName, chars, comment.authorName);
+    const authorName = resolveMomentAuthorName(comment.authorType, comment.authorId, characterId, chars, comment.authorName, comment);
     if (!comment.replyToAuthorId) {
         return `${authorName}：${comment.content}`;
     }
@@ -1282,12 +1384,54 @@ function formatMomentCommentLine(
         ? resolveMomentAuthorName(
             comment.replyToAuthorType,
             comment.replyToAuthorId,
-            userName,
+            characterId,
             chars,
             comment.replyToAuthorName,
+            comment.replyToAuthorType === "user"
+                ? { userIdentityId: comment.replyToUserIdentityId, authorName: comment.replyToAuthorName }
+                : undefined,
         )
         : (comment.replyToAuthorName || "某人");
     return `${authorName} 回复 ${replyTargetName}：${comment.content}`;
+}
+
+function collectMomentUserIdentityHints(
+    post: MomentPost,
+    comments: MomentComment[],
+    likes: MomentPost["likes"],
+    characterId?: string,
+): string[] {
+    const boundIdentity = resolveUserIdentity(characterId, "chat");
+    const seenKeys = new Set<string>();
+    const hints: string[] = [];
+
+    const considerActor = (actor?: { authorType?: string; userIdentityId?: string; authorName?: string }) => {
+        if (!actor || actor.authorType !== "user") return;
+        const resolved = resolveMomentUserActorIdentity(actor, characterId);
+        // 当前角色默认绑定的人设已由 <personaDescription> 注入，无需重复赘述；
+        // 但当朋友圈里出现「非当前角色默认绑定」的其他独立身份时，附上其简介方便角色区分识别。
+        if (!resolved.identity) return;
+        if (boundIdentity && resolved.identity.id === boundIdentity.id) return;
+        const dedupKey = resolved.identity.id;
+        if (seenKeys.has(dedupKey)) return;
+        seenKeys.add(dedupKey);
+        const detailParts = [
+            resolved.identity.gender && resolved.identity.gender !== "保密" ? resolved.identity.gender : "",
+            resolved.identity.age?.trim() ? `${resolved.identity.age.trim()}岁` : "",
+            resolved.identity.occupation?.trim() || "",
+            resolved.identity.bio?.trim() || "",
+        ].filter(Boolean);
+        if (detailParts.length > 0) {
+            hints.push(`- ${resolved.name}：${detailParts.join("，")}`);
+        } else {
+            hints.push(`- ${resolved.name}（朋友圈中的独立联系人）`);
+        }
+    };
+
+    considerActor(post);
+    likes.forEach(considerActor);
+    comments.forEach(considerActor);
+    return hints;
 }
 
 function buildMomentUiSnapshot(
@@ -1298,11 +1442,8 @@ function buildMomentUiSnapshot(
         snapshotTitle?: string;
     },
 ): string {
-    const userName = getUserName(characterId);
     const chars = loadCharacters();
-    const authorName = post.authorType === "user"
-        ? userName
-        : (chars.find(c => c.id === post.authorId)?.name ?? "某人");
+    const authorName = resolveMomentAuthorName(post.authorType, post.authorId, characterId, chars, post.authorName, post);
     const allComments = loadMomentComments(post.id);
     const comments = characterId
         ? getVisibleMomentCommentsForCharacter(post, characterId, allComments)
@@ -1328,9 +1469,16 @@ function buildMomentUiSnapshot(
         : post.likes;
     if (likes.length > 0) {
         const likeNames = likes.map((like) =>
-            resolveMomentAuthorName(like.authorType, like.authorId, userName, chars, like.authorName)
+            resolveMomentAuthorName(like.authorType, like.authorId, characterId, chars, like.authorName, like)
         );
         parts.push(`点赞：${likeNames.join("，")}`);
+    }
+
+    const identityHints = collectMomentUserIdentityHints(post, comments, likes, characterId);
+    if (identityHints.length > 0) {
+        parts.push("");
+        parts.push("参与互动的其他联系人信息（各自为独立个体，回复时请按评论中显示的准确名字区分）：");
+        parts.push(...identityHints);
     }
 
     parts.push("");
@@ -1340,10 +1488,10 @@ function buildMomentUiSnapshot(
     } else {
         for (const { root, replies } of commentThreads) {
             const rootLabel = commentIndexMap.get(root.id) || root.id;
-            parts.push(`- [${rootLabel}] ${formatMomentCommentLine(root, userName, chars)}`);
+            parts.push(`- [${rootLabel}] ${formatMomentCommentLine(root, characterId, chars)}`);
             for (const reply of replies) {
                 const replyLabel = commentIndexMap.get(reply.id) || reply.id;
-                parts.push(`  - [${replyLabel}] ${formatMomentCommentLine(reply, userName, chars)}`);
+                parts.push(`  - [${replyLabel}] ${formatMomentCommentLine(reply, characterId, chars)}`);
             }
         }
     }
@@ -1356,7 +1504,7 @@ function buildMomentUiSnapshot(
             parts.push("本次新互动：");
             for (const comment of triggeringComments) {
                 const label = commentIndexMap.get(comment.id) || comment.id;
-                parts.push(`- [${label}] ${formatMomentCommentLine(comment, userName, chars)}`);
+                parts.push(`- [${label}] ${formatMomentCommentLine(comment, characterId, chars)}`);
             }
         }
     }

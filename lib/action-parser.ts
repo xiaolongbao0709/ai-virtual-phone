@@ -18,6 +18,7 @@ import { loadCharacters } from "./character-storage";
 import { clearRequestsForCharacter, dispatchFriendRequestUpdated } from "./friend-request-storage";
 import { sendBrowserNotification } from "./browser-notification";
 import type { MomentPost, MomentComment } from "./moments-types";
+import { resolveMomentUserActorIdentity } from "./moments-storage";
 import { attachMomentPhotoInBackground, parseMomentPostResponse } from "./moments-engine";
 import { isAbortError, throwIfAborted } from "./abort-utils";
 
@@ -382,6 +383,13 @@ function dispatchMomentsReply(action: ActionTag, context: ActionContext): void {
 
     const { post, comment } = found;
 
+    const replyToUserIdentityId = comment.authorType === "user"
+        ? (comment.userIdentityId ?? resolveMomentUserActorIdentity(comment, context.characterId).id)
+        : undefined;
+    const replyToAuthorName = comment.authorType === "user"
+        ? resolveMomentUserActorIdentity(comment, context.characterId).name
+        : comment.authorName;
+
     addMomentComment({
         postId: post.id,
         authorType: "character",
@@ -390,7 +398,8 @@ function dispatchMomentsReply(action: ActionTag, context: ActionContext): void {
         replyToCommentId: comment.id,
         replyToAuthorId: comment.authorId,
         replyToAuthorType: comment.authorType,
-        replyToAuthorName: comment.authorName,
+        ...(replyToUserIdentityId ? { replyToUserIdentityId } : {}),
+        replyToAuthorName,
     });
 
     console.log(`[ActionParser] Created reply to comment "${comment.content.slice(0, 20)}..." from ${context.sourceEngine}`);

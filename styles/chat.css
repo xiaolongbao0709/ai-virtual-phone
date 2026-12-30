@@ -5641,6 +5641,256 @@
   transform: none;
 }
 
+/* ── Moments Identity Switcher & Picker ── */
+.feed-profile-avatar-btn {
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.feed-profile-avatar-btn:active {
+  transform: translateX(2px) scale(0.95);
+}
+
+.feed-profile-identity-trigger {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+.feed-profile-switch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-icon-active) 12%, var(--c-card));
+  color: var(--c-icon-active);
+  font-size: calc(11px * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.compose-identity-bar {
+  display: flex;
+  align-items: center;
+  padding: 12px 20px 0;
+  background: var(--c-page-body-bg);
+}
+
+.feed-identity-chip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--c-card-border) 75%, transparent);
+  background: var(--c-input);
+  color: var(--c-text-title);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, transform 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.feed-identity-chip:active {
+  transform: scale(0.985);
+}
+.feed-identity-chip-compact {
+  padding: 7px 11px;
+  border-radius: 14px;
+}
+.feed-identity-chip-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--c-icon) 12%, var(--c-panel));
+  color: var(--c-icon);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.feed-identity-chip-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.feed-identity-chip-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.feed-identity-chip-label {
+  font-size: calc(10.5px * var(--app-text-scale, 1));
+  color: var(--c-icon);
+  line-height: 1.2;
+}
+.feed-identity-chip-name {
+  font-size: calc(13.5px * var(--app-text-scale, 1));
+  font-weight: 600;
+  color: var(--c-text-title);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feed-identity-chip-chevron {
+  color: var(--c-icon);
+  flex-shrink: 0;
+}
+
+.feed-identity-picker-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.feed-identity-picker-dialog {
+  width: min(350px, calc(100% - 8px));
+  max-height: min(72vh, 520px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--c-panel) 97%, var(--c-page-body-bg));
+  box-shadow: 0 20px 55px rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+}
+.feed-identity-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px 16px 12px;
+  border-bottom: 0.5px solid var(--c-card-border);
+  flex-shrink: 0;
+}
+.feed-identity-picker-title {
+  font-size: calc(15px * var(--app-text-scale, 1));
+  font-weight: 600;
+  color: var(--c-text-title);
+}
+.feed-identity-picker-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--c-input);
+  color: var(--c-icon);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.feed-identity-picker-empty {
+  padding: 28px 18px;
+  text-align: center;
+  font-size: calc(13px * var(--app-text-scale, 1));
+  color: var(--c-icon);
+  line-height: 1.5;
+}
+.feed-identity-picker-list {
+  padding: 10px 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.feed-identity-picker-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background: var(--c-input);
+  color: var(--c-text-title);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.feed-identity-picker-item[data-selected="true"] {
+  border-color: var(--c-icon-active);
+  background: color-mix(in srgb, var(--c-icon-active) 10%, var(--c-panel));
+}
+.feed-identity-picker-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--c-icon) 12%, var(--c-panel));
+  color: var(--c-icon);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.feed-identity-picker-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.feed-identity-picker-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.feed-identity-picker-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.feed-identity-picker-name {
+  font-size: calc(14px * var(--app-text-scale, 1));
+  font-weight: 600;
+  color: var(--c-text-title);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feed-identity-picker-tag {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-text) 8%, transparent);
+  color: var(--c-icon);
+  font-size: calc(10px * var(--app-text-scale, 1));
+  line-height: 1.4;
+}
+.feed-identity-picker-desc {
+  font-size: calc(12px * var(--app-text-scale, 1));
+  color: var(--c-icon);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.feed-identity-picker-check {
+  color: var(--c-icon-active);
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
 /* ── Feed cover area ── */
 .feed-cover-wrapper {
   position: relative;

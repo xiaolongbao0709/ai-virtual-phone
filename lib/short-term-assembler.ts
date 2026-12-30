@@ -5,7 +5,7 @@
 
 import { isReadingDiscussMessage, isSystemInstructionMessage, loadChatSessions, loadChatMessages, type ChatMessage } from "./chat-storage";
 import { buildGroupAdminBracketText } from "./group-admin";
-import { loadMomentPosts, loadMomentComments } from "./moments-storage";
+import { loadMomentPosts, loadMomentComments, resolveMomentUserActorIdentity } from "./moments-storage";
 import { loadCharacters } from "./character-storage";
 import { resolveUserIdentity } from "./settings-storage";
 import { loadMemoryConfig } from "./memory-storage";
@@ -412,7 +412,15 @@ export function loadNativeTimeline(
         const postAuthor = post.authorType === "character"
             ? chars.find(ch => ch.id === post.authorId)
             : undefined;
-        const authorName = isUserPost ? userName : (post.authorId === characterId ? charName : (postAuthor?.name ?? "某人"));
+        const resolveMomentUserDisplayName = (actor?: { userIdentityId?: string; authorName?: string } | null): string => {
+            if (actor?.userIdentityId || actor?.authorName) {
+                return resolveMomentUserActorIdentity(actor, characterId).name;
+            }
+            return userName;
+        };
+        const authorName = isUserPost
+            ? resolveMomentUserDisplayName(post)
+            : (post.authorId === characterId ? charName : (postAuthor?.name ?? "某人"));
         const postAuthorType = isUserPost ? "user" as const : "character" as const;
 
         // Skip entire post if both post and all comments are before afterTimestamp
@@ -433,7 +441,7 @@ export function loadNativeTimeline(
         const structuredComments: NativeMomentComment[] = [];
 
         const resolveLikeName = (like: typeof filteredLikes[number]): string => {
-            if (like.authorType === "user") return userName;
+            if (like.authorType === "user") return resolveMomentUserDisplayName(like);
             if (like.authorId === characterId) return charName;
             if (like.authorType === "npc") return like.authorName || "未知";
             return chars.find(ch => ch.id === like.authorId)?.name ?? "未知";
@@ -446,7 +454,7 @@ export function loadNativeTimeline(
 
         // Resolve comment author name
         const resolveCommentName = (c: typeof filteredComments[number]): string => {
-            if (c.authorType === "user") return userName;
+            if (c.authorType === "user") return resolveMomentUserDisplayName(c);
             if (c.authorId === characterId) return charName;
             if (c.authorType === "npc") return c.authorName!;
             return chars.find(ch => ch.id === c.authorId)?.name ?? "未知";
@@ -454,8 +462,22 @@ export function loadNativeTimeline(
         // Resolve reply target name
         const resolveReplyTarget = (c: typeof filteredComments[number]): string | undefined => {
             if (!c.replyToAuthorId) return undefined;
+            if (c.replyToAuthorType === "user") {
+                if (c.replyToUserIdentityId || c.replyToAuthorName) {
+                    return resolveMomentUserActorIdentity({
+                        userIdentityId: c.replyToUserIdentityId,
+                        authorName: c.replyToAuthorName,
+                    }, characterId).name;
+                }
+                const targetComment = c.replyToCommentId
+                    ? filteredComments.find(fc => fc.id === c.replyToCommentId)
+                    : undefined;
+                if (targetComment?.authorType === "user") {
+                    return resolveMomentUserDisplayName(targetComment);
+                }
+                return userName;
+            }
             if (c.replyToAuthorName) return c.replyToAuthorName;
-            if (c.replyToAuthorType === "user") return userName;
             if (c.replyToAuthorId === characterId) return charName;
             if (c.replyToAuthorType === "npc") {
                 // Look up NPC name from the comment being replied to

@@ -220,6 +220,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_moments_pending_reactions_v1",
           "ai_phone_moments_config_v1",
           "ai_phone_moments_last_seen_v1",
+          "ai_phone_moments_active_identity_v1",
           "ai_phone_character_worlds_v1",
           "ai_phone_character_world_layout_v1",
           "ai_phone_xiaohongshu_state_v1",

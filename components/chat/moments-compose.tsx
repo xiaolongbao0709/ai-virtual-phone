@@ -3,18 +3,33 @@
 import { useEffect, useState, useRef } from "react";
 import { loadCharacters } from "@/lib/character-storage";
 import { loadChatContacts } from "@/lib/chat-storage";
-import { addMomentPost } from "@/lib/moments-storage";
+import {
+    addMomentPost,
+    resolveActiveMomentsUserIdentity,
+    saveActiveMomentsUserIdentityId,
+} from "@/lib/moments-storage";
 import { onUserPost } from "@/lib/moments-engine";
-import { resolveUserIdentity } from "@/lib/settings-storage";
+import { loadUserIdentities } from "@/lib/settings-storage";
+import type { UserIdentity } from "@/components/settings/user-identity";
 import { saveChatImageToIndexedDB, getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
 import { ChatFallbackAvatar } from "./chat-fallback-avatar";
+import { MomentsIdentityPickerModal } from "./moments-identity-picker-modal";
+import { ChevronDown, User } from "lucide-react";
 
 type Props = {
     onClose: () => void;
     onPublished: () => void;
+    activeIdentityId?: string | null;
+    onIdentityChange?: (identity: UserIdentity) => void;
 };
 
-export function MomentsCompose({ onClose, onPublished }: Props) {
+export function MomentsCompose({ onClose, onPublished, activeIdentityId, onIdentityChange }: Props) {
+    const identities = loadUserIdentities();
+    const initialIdentity = (activeIdentityId
+        ? identities.find(identity => identity.id === activeIdentityId)
+        : null) ?? resolveActiveMomentsUserIdentity();
+    const [selectedIdentityId, setSelectedIdentityId] = useState<string | null>(initialIdentity?.id ?? null);
+    const [showIdentityPicker, setShowIdentityPicker] = useState(false);
     const [text, setText] = useState("");
     const [photoAssetId, setPhotoAssetId] = useState<string | null>(null);
     const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -148,6 +163,16 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
         });
     };
 
+    const currentIdentity = identities.find(identity => identity.id === selectedIdentityId)
+        ?? resolveActiveMomentsUserIdentity();
+
+    const handleSelectIdentity = (identity: UserIdentity) => {
+        setSelectedIdentityId(identity.id);
+        saveActiveMomentsUserIdentityId(identity.id);
+        onIdentityChange?.(identity);
+        setShowIdentityPicker(false);
+    };
+
     const handlePublish = () => {
         if (!text.trim()) return;
 
@@ -169,6 +194,9 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
         const post = addMomentPost({
             authorType: "user",
             authorId: "user",
+            userIdentityId: currentIdentity?.id,
+            authorName: currentIdentity?.name || "我",
+            authorAvatarUrl: currentIdentity?.avatarUrl || undefined,
             content,
             photoUrl: photoAssetId ? `asset://${photoAssetId}` : undefined,
             photoDescription: photoDesc.trim() || undefined,
@@ -211,6 +239,28 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
                     </button>
                 </div>
                 <div className="compose-modal-body">
+                {/* ── Active Identity Switcher ── */}
+                <div className="compose-identity-bar">
+                    <button
+                        type="button"
+                        className="feed-identity-chip"
+                        onClick={() => setShowIdentityPicker(true)}
+                        aria-label="切换发帖身份"
+                    >
+                        <span className="feed-identity-chip-avatar">
+                            {currentIdentity?.avatarUrl ? (
+                                <img src={currentIdentity.avatarUrl} alt="" />
+                            ) : (
+                                <User size={14} strokeWidth={1.8} />
+                            )}
+                        </span>
+                        <span className="feed-identity-chip-copy">
+                            <span className="feed-identity-chip-label">以身份发布</span>
+                            <span className="feed-identity-chip-name">{currentIdentity?.name || "默认身份"}</span>
+                        </span>
+                        <ChevronDown size={15} strokeWidth={2} className="feed-identity-chip-chevron" />
+                    </button>
+                </div>
                 {/* ── Main Top Area: textarea + photo grid ── */}
                 <div className="compose-top-area">
                     <textarea
@@ -373,6 +423,14 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
 
                 </div>
             </div>
+            <MomentsIdentityPickerModal
+                open={showIdentityPicker}
+                identities={identities}
+                selectedIdentityId={currentIdentity?.id ?? null}
+                title="选择发动态身份"
+                onSelect={handleSelectIdentity}
+                onClose={() => setShowIdentityPicker(false)}
+            />
         </div>
     );
 }
