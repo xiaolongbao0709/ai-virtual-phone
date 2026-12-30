@@ -22,6 +22,7 @@ import { hydrateKvDb, isKvHydrated } from "@/lib/kv-db";
 import { getThemeAssetMap, readThemeProfile } from "@/lib/theme-storage";
 import { resolveActiveIconSkins, type ThemeProfile } from "@/lib/theme-types";
 import { hasPendingMcpOAuthCallback } from "@/lib/tool-executor";
+import { installApkBack } from "@/lib/apk-back";
 import { requestPwaFullscreenOnClick } from "@/lib/pwa-display-mode";
 
 const TEXT = {
@@ -239,6 +240,8 @@ export function MainApp() {
   const [splashDismissed, setSplashDismissed] = useState(false);
   const [kvHydrateFailed, setKvHydrateFailed] = useState(false);
   const [initAttempt, setInitAttempt] = useState(0);
+
+  useEffect(installApkBack, []);
 
   useEffect(() => {
     let cancelled = false;

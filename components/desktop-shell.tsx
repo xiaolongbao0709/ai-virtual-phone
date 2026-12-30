@@ -1,5 +1,6 @@
 "use client";
 
+import { unshiftPage } from "@/lib/apk-back";
 import { saveKeyboardSnapshot } from "@/lib/screen-diag";
 import { SmsCallHost } from "@/components/sms-call-host";
 import { useSyncExternalStore, Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
@@ -937,7 +938,7 @@ function usePageShellScrollGuard() {
   useEffect(() => {
     const reset = (event: Event) => {
       const el = event.target;
-      if (el instanceof HTMLElement && el.classList.contains("page-shell") && el.scrollTop && getComputedStyle(el).overflowY === "hidden") el.scrollTop = 0;
+      if (el instanceof Element) unshiftPage(el);
     };
     document.addEventListener("scroll", reset, true);
     return () => document.removeEventListener("scroll", reset, true);

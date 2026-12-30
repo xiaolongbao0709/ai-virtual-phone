@@ -7,6 +7,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 
+import androidx.activity.OnBackPressedCallback;
+
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -25,6 +27,15 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NoticePlugin.class);
         super.onCreate(savedInstanceState);
         CrashGuard.starting(this);
+        // 返回键/侧滑：交给网页返回上一级，网页没处可退才回手机桌面
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                getBridge().getWebView().evaluateJavascript(
+                        "!!(window.__floatBack && window.__floatBack())",
+                        handled -> { if (!"true".equals(handled)) moveTaskToBack(true); });
+            }
+        });
         appliedScale = CrashGuard.safeMode(this) ? 1f : AppLockStore.prefs(this).getFloat("uiScale", 1f);
         // 屏幕旋转、键盘弹出时可用区域会变，跟着重新算
         View holder = (View) getBridge().getWebView().getParent();
@@ -33,7 +44,8 @@ public class MainActivity extends BridgeActivity {
         // 让网页的视口缩放（界面大小设置）在安装包里生效
         getBridge().getWebView().getSettings().setUseWideViewPort(true);
         // “彻底隐藏”时，系统栏被别的窗口带出来后马上收回去
-        ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (view, insets) -> {
+        // 不能挂在 DecorView 上：会顶掉 Capacitor 给键盘让位置的监听，键盘一弹整页就被顶上去
+        ViewCompat.setOnApplyWindowInsetsListener(holder, (view, insets) -> {
             if (insets.isVisible(WindowInsetsCompat.Type.statusBars())
                     && !CrashGuard.safeMode(this) && AppLockStore.prefs(this).getBoolean("immersive_full", false)) {
                 view.postDelayed(() -> applyImmersive(this, true), 300);
