@@ -467,18 +467,28 @@ export function DataManagement({ onNotice }: DataManagementProps) {
     return `已导出 ${manifest.modules.length} 个模块，${formatBytes(manifest.totalBytes)}${note}。${warnNote}`;
   });
 
-  const savePendingExport = async () => {
+  const savePendingExport = async (pickLocation = false) => {
     if (!pendingExport || exportSaving) return;
     setExportSaving(true);
     try {
       const useNativeShare = isIOSBrowser();
-      const savedPath = await downloadBackupBlob(pendingExport.blob, pendingExport.manifest, useNativeShare ? { nativeShareOnly: true } : { disableNativeShare: true });
+      const saved = await downloadBackupBlob(pendingExport.blob, pendingExport.manifest, useNativeShare ? { nativeShareOnly: true } : { disableNativeShare: true, pickLocation });
+      // 在选择界面点了取消：弹窗留着，可以重选
+      if (saved && saved.cancelled) return;
       setPendingExport(null);
       // 弹窗停住，让用户看清文件在哪
-      if (savedPath) window.alert(`备份已保存到：\n${savedPath}\n\n${savedPath.startsWith("下载/") ? "请打开手机的“文件管理”，进入“下载” → “Float”查找。" : "这是应用专属目录，卸载应用会一起删除，请尽快复制到别处。"}`);
-      onNotice?.(useNativeShare ? "已打开系统分享，请选择“存储到文件”。" : savedPath ? `备份已保存到：${savedPath}` : "已开始下载备份文件。");
+      if (saved) {
+        const hint = saved.picked
+          ? "已保存到你选择的文件夹。"
+          : `${pickLocation ? "当前安装包版本还不支持选文件夹，重新打包覆盖安装后才可以。\n" : ""}${saved.path.startsWith("下载/") ? "请打开手机的“文件管理”，进入“下载” → “Float”查找。" : "这是应用专属目录，卸载应用会一起删除，请尽快复制到别处。"}`;
+        window.alert(`备份已保存：\n${saved.path}\n\n${hint}`);
+      }
+      onNotice?.(useNativeShare ? "已打开系统分享，请选择“存储到文件”。" : saved ? `备份已保存：${saved.path}` : "已开始下载备份文件。");
     } catch (error) {
-      onNotice?.(error instanceof Error ? error.message : "无法打开系统分享，请稍后再试。");
+      const message = error instanceof Error ? error.message : "无法打开系统分享，请稍后再试。";
+      // 安装包里顶部提示容易被弹窗挡住，失败原因直接弹出来
+      if (isApk()) window.alert(message);
+      onNotice?.(message);
     } finally {
       setExportSaving(false);
     }
@@ -1022,13 +1032,16 @@ export function DataManagement({ onNotice }: DataManagementProps) {
               </p>
             </div>
             <div className="modal-footer" data-ui="modal-footer" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <button type="button" className="ui-btn ui-btn-primary" style={{ width: "100%", whiteSpace: "nowrap" }} onClick={() => void savePendingExport()} disabled={exportSaving}>
+              <button type="button" className="ui-btn ui-btn-primary" style={{ width: "100%", whiteSpace: "nowrap" }} onClick={() => void savePendingExport(isApk())} disabled={exportSaving}>
                 {exportSaving
                   ? <><Loader2 size={16} className="animate-spin" /> {isIOSBrowser() ? "打开中…" : "下载中…"}</>
                   : isIOSBrowser()
                     ? <><Share2 size={16} /> 分享/保存文件</>
-                    : <><Download size={16} /> 下载备份文件</>}
+                    : <><Download size={16} /> {isApk() ? "选择文件夹保存" : "下载备份文件"}</>}
               </button>
+              {isApk() && (
+                <button type="button" className="ui-btn ui-btn-outline" style={{ width: "100%", whiteSpace: "nowrap" }} onClick={() => void savePendingExport()} disabled={exportSaving}>保存到“下载/Float”</button>
+              )}
               <button type="button" className="ui-btn ui-btn-outline" style={{ width: "100%", whiteSpace: "nowrap" }} onClick={() => setPendingExport(null)} disabled={exportSaving}>取消</button>
             </div>
           </div>

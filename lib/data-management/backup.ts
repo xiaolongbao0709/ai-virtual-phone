@@ -1,5 +1,5 @@
 import JSZip from "jszip";
-import { downloadFile, type DownloadFileOptions } from "../download-utils";
+import { downloadFile, type DownloadFileOptions, type SavedFile } from "../download-utils";
 import { sha256BlobHex } from "../sha256-stream";
 import { CLOUD_CREDENTIAL_KV_KEYS, DATA_MODULES } from "./modules";
 import { clearSource, exportSource, importSource, inspectSource } from "./idb";
@@ -486,7 +486,7 @@ export async function readBackupManifest(blob: Blob): Promise<BackupManifest> {
   return parseManifestFile(manifestFile);
 }
 
-export async function downloadBackupBlob(blob: Blob, manifest: BackupManifest, options: DownloadFileOptions = {}): Promise<string | void> {
+export async function downloadBackupBlob(blob: Blob, manifest: BackupManifest, options: DownloadFileOptions = {}): Promise<SavedFile | void> {
   const date = manifest.createdAt.replace(/[:.]/g, "-").slice(0, 19);
   const zipBlob = blob.type === "application/zip" ? blob : blob.slice(0, blob.size, "application/zip");
   // Plain .zip extension so iOS Safari's file picker recognizes the type and

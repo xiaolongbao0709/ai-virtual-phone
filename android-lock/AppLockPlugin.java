@@ -1,5 +1,6 @@
 package com.weiguzhi.floatapp;
 
+import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -11,16 +12,20 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.PowerManager;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
 import android.widget.Toast;
+
+import androidx.activity.result.ActivityResult;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import org.json.JSONException;
@@ -293,6 +298,15 @@ public class AppLockPlugin extends Plugin {
                 out.write(Base64.decode(call.getString("data", ""), Base64.DEFAULT));
             }
             if (!last) { call.resolve(); return; }
+            if (call.getBoolean("pick", false)) {
+                // 系统“另存为”：文件夹和文件名都由用户决定，不需要存储权限
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/octet-stream")
+                        .putExtra(Intent.EXTRA_TITLE, name);
+                startActivityForResult(call, intent, "saveFilePicked");
+                return;
+            }
             String where;
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentValues values = new ContentValues();
@@ -323,6 +337,42 @@ public class AppLockPlugin extends Plugin {
             temp.delete();
             call.reject("保存失败：" + e.getMessage());
         }
+    }
+
+    @ActivityCallback
+    private void saveFilePicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        String id = call.getString("id", "0").replaceAll("[^0-9a-z]", "");
+        String name = call.getString("name", "download");
+        File temp = new File(getContext().getCacheDir(), "save-" + id);
+        Intent data = result.getData();
+        Uri uri = data == null ? null : data.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || uri == null) {
+            temp.delete();
+            com.getcapacitor.JSObject out = new com.getcapacitor.JSObject();
+            out.put("cancelled", true);
+            call.resolve(out);
+            return;
+        }
+        ContentResolver resolver = getContext().getContentResolver();
+        // 大备份写起来要一会儿，不能占着界面线程
+        new Thread(() -> {
+            try {
+                try (OutputStream out = resolver.openOutputStream(uri)) {
+                    copy(temp, out);
+                }
+                com.getcapacitor.JSObject out = new com.getcapacitor.JSObject();
+                out.put("path", name);
+                out.put("picked", true);
+                call.resolve(out);
+            } catch (IOException | RuntimeException e) {
+                // 别留下一个残缺的备份
+                try { DocumentsContract.deleteDocument(resolver, uri); } catch (Exception ignored) { }
+                call.reject("保存失败：" + e.getMessage());
+            } finally {
+                temp.delete();
+            }
+        }).start();
     }
 
     private static void copy(File from, OutputStream out) throws IOException {

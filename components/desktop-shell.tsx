@@ -1013,7 +1013,9 @@ function useAndroidCaretKeyboardLift() {
       const keyboardTop = viewport.offsetTop + height;
       const keyboardInset = Math.max(0, window.innerHeight - height - viewport.offsetTop);
       const targetRect = getKeyboardTargetRect(element);
-      const gap = 36;
+      // 聊天输入栏：整条栏的底边贴住键盘。其他输入框：光标下面留一点空
+      const composer = element.closest('[data-ui="input"]');
+      const targetBottom = composer ? composer.getBoundingClientRect().bottom : targetRect.bottom + 36;
 
       // 安装包里原生层已经把页面缩到键盘上方时，不能再抬一次，否则标题栏会被顶进状态栏
       const resized = nativeResized();
@@ -1033,8 +1035,8 @@ function useAndroidCaretKeyboardLift() {
       const transform = shell ? getComputedStyle(shell).transform : "none";
       // 用实际偏移而不是目标值：过渡动画进行中两者不同，按目标值算会多抬一截
       const applied = transform === "none" ? 0 : -new DOMMatrixReadOnly(transform).m42; // 可能为负
-      const naturalBottom = targetRect.bottom + applied;
-      const neededLift = Math.max(0, naturalBottom + gap - keyboardTop); // naturalBottom 已还原偏移
+      const naturalBottom = targetBottom + applied;
+      const neededLift = Math.max(0, naturalBottom - keyboardTop); // naturalBottom 已还原偏移
       applyLift(Math.min(keyboardInset, neededLift) + offset);
     };
 

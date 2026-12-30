@@ -52,6 +52,40 @@ class MainActivity : AppCompatActivity() {
         callback.onReceiveValue(if (data != null) arrayOf(data) else emptyArray())
     }
 
+    // 系统“另存为”的结果。待存的编号记在偏好里，页面被系统回收重建也能写完
+    private val saveLocationLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val prefs = getSharedPreferences("pending_save", Context.MODE_PRIVATE)
+        val id = prefs.getString("id", null) ?: return@registerForActivityResult
+        prefs.edit().clear().apply()
+        val temp = java.io.File(cacheDir, "save-$id")
+        val uri = if (result.resultCode == RESULT_OK) result.data?.data else null
+        if (uri == null) {
+            temp.delete()
+            reportSaved(id, "")
+            return@registerForActivityResult
+        }
+        Thread {
+            val outcome = try {
+                val out = contentResolver.openOutputStream(uri) ?: throw java.io.IOException("无法写入")
+                out.use { o -> temp.inputStream().use { it.copyTo(o) } }
+                "OK"
+            } catch (e: Exception) {
+                runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) }
+                "ERROR:" + e.message
+            }
+            temp.delete()
+            reportSaved(id, outcome)
+        }.start()
+    }
+
+    private fun reportSaved(id: String, outcome: String) {
+        val script = "window.__floatSaved && window.__floatSaved(" +
+            org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(outcome) + ")"
+        runOnUiThread { webView.evaluateJavascript(script, null) }
+    }
+
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -258,6 +292,26 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 temp.delete()
                 "ERROR:" + e.message
+            }
+        }
+
+        /** 分块传完后调用：让用户选保存位置，结果通过 window.__floatSaved 回传。 */
+        @JavascriptInterface
+        fun pickSaveLocation(id: String, name: String) {
+            val safeId = id.replace(Regex("[^0-9a-z]"), "")
+            runOnUiThread {
+                try {
+                    getSharedPreferences("pending_save", Context.MODE_PRIVATE).edit().putString("id", safeId).apply()
+                    saveLocationLauncher.launch(
+                        Intent(Intent.ACTION_CREATE_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/octet-stream")
+                            .putExtra(Intent.EXTRA_TITLE, name)
+                    )
+                } catch (e: Exception) {
+                    java.io.File(cacheDir, "save-$safeId").delete()
+                    reportSaved(safeId, "ERROR:" + e.message)
+                }
             }
         }
 
