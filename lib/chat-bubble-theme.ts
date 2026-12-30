@@ -18,10 +18,10 @@ export const BUBBLE_PRESETS: { id: string; name: string; colors: Palette }[] = [
 ];
 
 // “捡手机”聊天室美化的默认气泡色（样式在 components/chat/chat-pickup.css）
-const PICKUP_COLORS: Palette = { me: "#f7e96f", meText: "#111111", them: "#ffffff", themText: "#111111" };
+const PICKUP_COLORS: Palette = { me: "#f7e96f", meText: "#111111", them: "#ffffff", themText: "#111111", darkThem: "#2c3038", darkThemText: "#f2f2f5" };
 
-const IOS6_COLORS: Palette = { me: "#6fb0f3", meText: "#111111", them: "#d5dbe4", themText: "#111111" };
-const X_COLORS: Palette = { me: "#3d3d3d", meText: "#ffffff", them: "#f5f5f5", themText: "#0f1419" };
+const IOS6_COLORS: Palette = { me: "#7dabe8", meText: "#111111", them: "#d5dde5", themText: "#111111", darkThem: "#3a404b", darkThemText: "#f2f2f5" };
+const X_COLORS: Palette = { me: "#3d3d3d", meText: "#ffffff", them: "#f5f5f5", themText: "#0f1419", darkThem: "#202327", darkThemText: "#e7e9ea" };
 /** 自带默认气泡色的聊天室美化 */
 const skinColors = (skin?: string) => skin === "pickup" ? PICKUP_COLORS : skin === "ios6" ? IOS6_COLORS : skin === "x" ? X_COLORS : undefined;
 

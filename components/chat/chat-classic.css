@@ -193,3 +193,13 @@
 /* 简白：转文字展开时收起中间的日期和 SEND，免得把两者隔开 */
 .chat-classic.chat-paper .chat-msg-wrapper:has(+ [data-voice-text]) .paper-meta { display: none; }
 .i16-only { display: none; }
+
+/* 相册文件卡片：跟随当前皮肤的气泡配色和日夜间，不再固定绿色 */
+.chat-room-wrapper.chat-classic :is(.chat-media-file-wrap, .chat-media-file-card) { --file-bg: var(--cc-them); --file-ink: var(--cc-them-text, #111); --file-accent: var(--cc-me); --file-on-accent: var(--cc-me-text, #fff); --c-music-text: var(--file-ink); --c-music-accent: color-mix(in srgb, var(--file-accent) 45%, var(--file-ink)); }
+.chat-room-wrapper.chat-classic.chat-wechat :is(.chat-media-file-wrap, .chat-media-file-card) { --file-bg: var(--wx-them-bubble, var(--wx-them)); --file-ink: var(--wx-them-text, var(--wx-text)); --file-accent: var(--wx-me); --file-on-accent: var(--wx-me-text, #111); }
+.chat-room-wrapper.chat-classic.chat-paper :is(.chat-media-file-wrap, .chat-media-file-card) { --file-bg: var(--paper-them); --file-ink: var(--paper-them-text, var(--paper-ink)); --file-accent: var(--paper-send); --file-on-accent: #fff; }
+.chat-room-wrapper.chat-classic.chat-ios16 :is(.chat-media-file-wrap, .chat-media-file-card) { --file-bg: var(--i16-them); --file-ink: var(--i16-ink); --file-accent: var(--i16-green); --file-on-accent: var(--i16-bg); }
+.chat-room-wrapper.chat-classic .chat-media-file-card { background: var(--file-bg); border: 1px solid color-mix(in srgb, var(--file-ink) 12%, transparent); border-radius: 18px; color: var(--file-ink); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.chat-room-wrapper.chat-classic .chat-media-file-play { background: var(--file-accent); color: var(--file-on-accent); }
+.chat-room-wrapper.chat-classic .chat-media-file-progress { background: color-mix(in srgb, var(--file-ink) 14%, transparent); }
+.chat-room-wrapper.chat-classic .chat-media-file-save { opacity: .75; }

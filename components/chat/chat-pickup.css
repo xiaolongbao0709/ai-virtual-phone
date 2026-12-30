@@ -67,3 +67,14 @@
 .chat-classic.chat-pickup .chat-classic-box .chat-input-actions .ui-bare-btn { width: 30px; height: 30px; color: #444; }
 .chat-classic.chat-pickup .chat-classic-box .chat-input-actions .chat-classic-send { background: var(--cc-me); color: #111; box-shadow: none; }
 .chat-classic.chat-pickup .chat-classic-box .chat-input-actions .ui-bare-btn:disabled { display: none; }
+
+/* 夜间模式 */
+.chat-room-wrapper.chat-classic.chat-pickup[data-scheme="dark"] { --cc-ink: #f2f2f5; color-scheme: dark; }
+.chat-room-wrapper.chat-classic.chat-pickup[data-scheme="dark"]:not([data-has-bg-image]) { background: #171a20 !important; }
+.chat-room-wrapper.chat-classic.chat-pickup[data-scheme="dark"] :is(.page-header .page-back-btn, .page-back-btn .i16-unread, .chat-classic-name, .pk-head-icons button, .pk-voice, .chat-classic-plus) { color: #eceef2; }
+.chat-room-wrapper.chat-classic.chat-pickup[data-scheme="dark"] .chat-msg-content-wrap::before, .chat-room-wrapper.chat-classic.chat-pickup[data-scheme="dark"] .chat-group-sender-name { color: #9aa3b2; }
+.chat-room-wrapper.chat-classic.chat-pickup[data-scheme="dark"] .chat-msg-wrapper[data-role="assistant"] .pk-quote { border-left-color: rgba(255,255,255,.25); color: rgba(255,255,255,.55); }
+.chat-room-wrapper.chat-classic.chat-pickup[data-scheme="dark"] .chat-transfer-card { background: #9c6a4e; }
+.chat-room-wrapper.chat-classic.chat-pickup[data-scheme="dark"] .chat-input-bar { background: #1f2228; }
+.chat-room-wrapper.chat-classic.chat-pickup[data-scheme="dark"] .chat-classic-box { background: #2c3038; }
+.chat-room-wrapper.chat-classic.chat-pickup[data-scheme="dark"] .chat-classic-box .chat-input-actions .ui-bare-btn:not(.chat-classic-send) { color: #c9ced8; }

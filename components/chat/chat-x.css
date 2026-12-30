@@ -101,3 +101,16 @@
 /* 底部按钮整体上移，避开手势条 */
 .chat-x > .x-nav { padding-bottom: max(30px, env(safe-area-inset-bottom, 0px)); }
 .chat-classic.chat-x .chat-classic-name::after, .chat-classic.chat-x .chat-classic-box .chat-input-actions .ui-bare-btn { color: color-mix(in srgb, var(--cc-me) 75%, #000) !important; } .chat-classic.chat-x .chat-classic-name::after { background: currentColor !important; }
+
+/* 夜间模式 */
+.chat-room-wrapper.chat-classic.chat-x[data-scheme="dark"] { --cc-ink: #e7e9ea; color-scheme: dark; background-color: #000; color: #e7e9ea; }
+.chat-room-wrapper.chat-classic.chat-x[data-scheme="dark"] :is(.page-header, .chat-input-bar, .x-nav) { background: #000; }
+.chat-room-wrapper.chat-classic.chat-x[data-scheme="dark"] :is(.page-header .page-back-btn, .chat-classic-name, .chat-classic-plus, .chat-classic-box .ui-bare-btn, .x-nav) { color: #e7e9ea !important; }
+.chat-room-wrapper.chat-classic.chat-x[data-scheme="dark"] .chat-input-bar .chat-classic-box .chat-input-textarea { color: #e7e9ea; }
+.chat-room-wrapper.chat-classic.chat-x[data-scheme="dark"] .chat-classic-reply { border-color: #536471; color: #8b98a5; }
+.chat-room-wrapper.chat-classic.chat-x[data-scheme="dark"] .chat-classic-reply::before { color: #e7e9ea; filter: none; }
+.chat-room-wrapper.chat-classic.chat-x[data-scheme="dark"] .chat-msg-wrapper[data-role="assistant"] .chat-classic-reply::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20'%3E%3Cpath fill='%23e7e9ea' d='M10 0 0 8l10 8v-4.500c6 0 10 2 13 8 0-9-5-14.500-13-15z'/%3E%3C/svg%3E"); }
+.chat-room-wrapper.chat-classic.chat-x[data-scheme="dark"] .chat-msg-wrapper[data-role="user"] .chat-classic-reply::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20'%3E%3Cpath fill='%23e7e9ea' d='M10 0 0 8l10 8v-4.500c6 0 10 2 13 8 0-9-5-14.500-13-15z'/%3E%3C/svg%3E"); }
+.chat-room-wrapper.chat-classic.chat-x[data-scheme="dark"] :is(.chat-classic-name, .page-back-btn, .chat-classic-plus, .chat-classic-box) { border-color: transparent; box-shadow: none; }
+.chat-room-wrapper.chat-classic.chat-x[data-scheme="dark"] .chat-classic-name::after { color: #e7e9ea !important; }
+.chat-room-wrapper.chat-classic.chat-x[data-scheme="dark"] :is(.chat-media-file-wrap, .chat-media-file-card) { --file-accent: #e7e9ea; --file-on-accent: #000; }
