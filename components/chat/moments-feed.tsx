@@ -1,16 +1,27 @@
 "use client";
 
 import { useState, useEffect, useCallback, useLayoutEffect, useRef } from "react";
-import { getAllPosts, deleteMomentPost, getUnreadMomentsNotifications, saveMomentsLastSeen, addMomentComment } from "@/lib/moments-storage";
+import {
+    getAllPosts,
+    deleteMomentPost,
+    getUnreadMomentsNotifications,
+    saveMomentsLastSeen,
+    addMomentComment,
+    resolveActiveMomentsUserIdentity,
+    saveActiveMomentsUserIdentityId,
+    MOMENTS_ACTIVE_IDENTITY_UPDATED_EVENT,
+} from "@/lib/moments-storage";
 import { loadChatContacts } from "@/lib/chat-storage";
-import { resolveUserIdentity } from "@/lib/settings-storage";
+import { loadUserIdentities } from "@/lib/settings-storage";
+import type { UserIdentity } from "@/components/settings/user-identity";
 import { saveChatImageToIndexedDB, getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
 import type { MomentComment, MomentPost } from "@/lib/moments-types";
 import { MomentPostCard } from "./moment-post-card";
 import { MomentsCompose } from "./moments-compose";
+import { MomentsIdentityPickerModal } from "./moments-identity-picker-modal";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { PageShell } from "@/components/ui/page-shell";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, ChevronDown, User } from "lucide-react";
 import { kvGet, kvSet, registerKvMigration } from "@/lib/kv-db";
 import { onUserComment, MOMENT_PHOTO_GENERATION_FAILED_EVENT } from "@/lib/moments-engine";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
@@ -33,6 +44,7 @@ type ActiveMomentComposer = {
         commentId: string;
         authorId: string;
         authorType: "user" | "character" | "npc";
+        userIdentityId?: string;
         name: string;
     };
 };
@@ -50,7 +62,25 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
     const [coverUrl, setCoverUrl] = useState<string | null>(null);
     const coverInputRef = useRef<HTMLInputElement>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
-    const userIdentity = resolveUserIdentity(undefined, "chat");
+    const [identities, setIdentities] = useState<UserIdentity[]>(() => loadUserIdentities());
+    const [activeIdentityId, setActiveIdentityId] = useState<string | null>(() => resolveActiveMomentsUserIdentity()?.id ?? null);
+    const [identityPickerTarget, setIdentityPickerTarget] = useState<"feed" | "composer" | null>(null);
+    const userIdentity = identities.find(identity => identity.id === activeIdentityId)
+        ?? resolveActiveMomentsUserIdentity();
+
+    const syncActiveIdentity = useCallback(() => {
+        const nextIdentities = loadUserIdentities();
+        setIdentities(nextIdentities);
+        const resolved = resolveActiveMomentsUserIdentity();
+        setActiveIdentityId(resolved?.id ?? null);
+    }, []);
+
+    const handleSelectActiveIdentity = useCallback((identity: UserIdentity) => {
+        setActiveIdentityId(identity.id);
+        saveActiveMomentsUserIdentityId(identity.id);
+        setIdentityPickerTarget(null);
+    }, []);
+
     const [signature, setSignature] = useState(() => {
         if (typeof window !== "undefined") {
             return kvGet("moments_signature") || "make every day count (●ˇ∀ˇ●)";
@@ -223,6 +253,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                 commentId: comment.id,
                 authorId: comment.authorId,
                 authorType: comment.authorType,
+                userIdentityId: comment.authorType === "user" ? comment.userIdentityId : undefined,
                 name: replyName,
             },
         });
@@ -233,21 +264,29 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
         const target = activeComposer;
         if (!text || !target) return;
 
+        const currentIdentity = identities.find(identity => identity.id === activeIdentityId)
+            ?? resolveActiveMomentsUserIdentity();
+
         addMomentComment({
             postId: target.postId,
             authorType: "user",
             authorId: "user",
+            userIdentityId: currentIdentity?.id,
+            authorName: currentIdentity?.name || "我",
+            authorAvatarUrl: currentIdentity?.avatarUrl || undefined,
             content: text,
             replyToCommentId: target.replyTo?.commentId,
             replyToAuthorId: target.replyTo?.authorId,
             replyToAuthorType: target.replyTo?.authorType,
+            replyToUserIdentityId: target.replyTo?.userIdentityId,
+            replyToAuthorName: target.replyTo?.name,
         });
 
         closeComposer();
         refreshPosts();
         window.dispatchEvent(new CustomEvent("moments-updated"));
         onUserComment(target.postId);
-    }, [activeComposer, closeComposer, composerText, refreshPosts]);
+    }, [activeComposer, activeIdentityId, closeComposer, composerText, identities, refreshPosts]);
 
     useEffect(() => {
         if (!activeComposer) return;
@@ -289,9 +328,11 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
     // Load posts + start background service + load cover
     useEffect(() => {
         refreshPosts();
+        syncActiveIdentity();
 
         const handler = () => refreshPosts();
         window.addEventListener("moments-updated", handler);
+        window.addEventListener(MOMENTS_ACTIVE_IDENTITY_UPDATED_EVENT, syncActiveIdentity);
 
         const photoFailureHandler = (event: Event) => {
             const reason = (event as CustomEvent<{ message?: string }>).detail?.message;
@@ -309,9 +350,10 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
 
         return () => {
             window.removeEventListener("moments-updated", handler);
+            window.removeEventListener(MOMENTS_ACTIVE_IDENTITY_UPDATED_EVENT, syncActiveIdentity);
             window.removeEventListener(MOMENT_PHOTO_GENERATION_FAILED_EVENT, photoFailureHandler);
         };
-    }, [refreshPosts]);
+    }, [refreshPosts, syncActiveIdentity]);
 
     // Hide tab bar only when the full compose page is open.
     useEffect(() => {
@@ -403,6 +445,8 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                 <MomentsCompose
                     onClose={() => setShowCompose(false)}
                     onPublished={handlePublished}
+                    activeIdentityId={userIdentity?.id ?? null}
+                    onIdentityChange={handleSelectActiveIdentity}
                 />
             ) : activeComposer ? (
                 <div className="feed-comment-modal-layer" data-ui="modal">
@@ -422,6 +466,25 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                         <div className="feed-comment-modal-title">
                             {activeComposer.replyTo ? `回复 ${activeComposer.replyTo.name}` : "发表评论"}
                         </div>
+                        <button
+                            type="button"
+                            className="feed-identity-chip feed-identity-chip-compact"
+                            onClick={() => setIdentityPickerTarget("composer")}
+                            aria-label="切换评论身份"
+                        >
+                            <span className="feed-identity-chip-avatar">
+                                {userIdentity?.avatarUrl ? (
+                                    <img src={userIdentity.avatarUrl} alt="" />
+                                ) : (
+                                    <User size={14} strokeWidth={1.8} />
+                                )}
+                            </span>
+                            <span className="feed-identity-chip-copy">
+                                <span className="feed-identity-chip-label">当前评论身份</span>
+                                <span className="feed-identity-chip-name">{userIdentity?.name || "默认身份"}</span>
+                            </span>
+                            <ChevronDown size={15} strokeWidth={2} className="feed-identity-chip-chevron" />
+                        </button>
                         <textarea
                             ref={composerInputRef}
                             value={composerText}
@@ -491,18 +554,35 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                         className="feed-profile relative w-full px-5 pb-5 pointer-events-none"
                         style={{ paddingTop: "calc(var(--page-header-safe-top, 48px) + var(--page-header-content-height, 54px) + 160px)" }}
                     >
-                        {/* Avatar */}
-                        <div className="feed-profile-avatar w-[72px] h-[72px] rounded-full border-[3px] border-[var(--c-page-body-bg)] bg-[var(--c-input)] overflow-hidden flex items-center justify-center translate-x-[2px] pointer-events-auto">
+                        {/* Avatar (click to switch active Moments identity) */}
+                        <button
+                            type="button"
+                            onClick={() => setIdentityPickerTarget("feed")}
+                            title="点击切换当前动态身份"
+                            aria-label="切换当前动态身份"
+                            className="feed-profile-avatar feed-profile-avatar-btn w-[72px] h-[72px] rounded-full border-[3px] border-[var(--c-page-body-bg)] bg-[var(--c-input)] overflow-hidden flex items-center justify-center translate-x-[2px] pointer-events-auto"
+                        >
                             {userIdentity?.avatarUrl ? (
                                 <img src={userIdentity.avatarUrl} alt="" className="feed-profile-avatar-image w-full h-full object-cover" />
                             ) : (
                                 <span className="feed-profile-avatar-fallback ts-24 text-[var(--c-icon)] font-bold">{(userIdentity?.name ?? "我")[0]}</span>
                             )}
-                        </div>
+                        </button>
                         
                         {/* Name and Flex Data */}
                         <div className="feed-profile-info flex flex-col gap-1 mt-3 ml-[6px] pointer-events-auto">
-                            <span className="feed-profile-name ts-20 font-bold text-[var(--c-text-title)]">{userIdentity?.name ?? "我"}</span>
+                            <button
+                                type="button"
+                                onClick={() => setIdentityPickerTarget("feed")}
+                                className="feed-profile-identity-trigger"
+                                title="点击切换当前动态身份"
+                            >
+                                <span className="feed-profile-name ts-20 font-bold text-[var(--c-text-title)]">{userIdentity?.name ?? "我"}</span>
+                                <span className="feed-profile-switch-pill">
+                                    切换身份
+                                    <ChevronDown size={12} strokeWidth={2.2} />
+                                </span>
+                            </button>
                             <div className="feed-profile-stats flex gap-4 ts-13 text-[var(--c-icon)] font-medium mt-[2px]">
                                 <span className="feed-profile-stat"><strong className="feed-profile-stat-value text-[var(--c-text-title)]">128</strong> 关注</span>
                                 <span className="feed-profile-stat"><strong className="feed-profile-stat-value text-[var(--c-text-title)]">12.4K</strong> 粉丝</span>
@@ -550,6 +630,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                         <MomentPostCard
                             key={post.id}
                             post={post}
+                            activeUserIdentity={userIdentity}
                             onUpdate={refreshPosts}
                             onRequestDelete={setConfirmDeleteId}
                             onOpenCommentComposer={openCommentComposer}
@@ -616,6 +697,14 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
             )}
 
         </PageShell>
+        <MomentsIdentityPickerModal
+            open={identityPickerTarget !== null}
+            identities={identities}
+            selectedIdentityId={userIdentity?.id ?? null}
+            title={identityPickerTarget === "composer" ? "选择评论身份" : "选择动态身份"}
+            onSelect={handleSelectActiveIdentity}
+            onClose={() => setIdentityPickerTarget(null)}
+        />
         </>
     );
 }

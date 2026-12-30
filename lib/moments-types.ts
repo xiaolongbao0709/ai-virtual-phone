@@ -5,6 +5,9 @@ export type MomentPost = {
     id: string;                     // "moment_timestamp_random"
     authorType: "user" | "character";
     authorId: string;               // characterId or "user"
+    userIdentityId?: string;        // selected UserIdentity.id when authorType === "user"
+    authorName?: string;            // display name snapshot when authorType === "user"
+    authorAvatarUrl?: string;       // avatar snapshot when authorType === "user"
     content: string;
     photoUrl?: string;              // user-uploaded base64 image
     photoDescription?: string;      // AI-generated photo description (for placeholder rendering)
@@ -23,7 +26,8 @@ export type MomentPost = {
 export type MomentLike = {
     authorType: "user" | "character" | "npc";
     authorId: string;
-    authorName?: string;            // display name for NPC (no characterId)
+    userIdentityId?: string;        // selected UserIdentity.id when authorType === "user"
+    authorName?: string;            // display name snapshot (NPC or selected user identity)
     createdAt: string;
 };
 
@@ -32,12 +36,15 @@ export type MomentComment = {
     postId: string;
     authorType: "user" | "character" | "npc";
     authorId: string;
-    authorName?: string;            // display name for NPC (no characterId)
+    userIdentityId?: string;        // selected UserIdentity.id when authorType === "user"
+    authorName?: string;            // display name snapshot (NPC or selected user identity)
+    authorAvatarUrl?: string;       // avatar snapshot when authorType === "user"
     content: string;
     replyToCommentId?: string;
     replyToAuthorId?: string;       // stored for display convenience ("回复 XXX")
     replyToAuthorType?: "user" | "character" | "npc";
-    replyToAuthorName?: string;     // display name of the replied-to author (for NPC)
+    replyToUserIdentityId?: string; // selected UserIdentity.id of the replied-to user comment/post
+    replyToAuthorName?: string;     // display name of the replied-to author (NPC or selected user identity)
     createdAt: string;
 };
 

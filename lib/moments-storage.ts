@@ -3,6 +3,8 @@
 
 import type { MomentPost, MomentComment, AIMomentSchedule, PendingReaction } from "./moments-types";
 import { loadCharacters } from "./character-storage";
+import { loadUserIdentities, resolveUserIdentity } from "./settings-storage";
+import type { UserIdentity } from "@/components/settings/user-identity";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { DEFAULT_MOMENTS_BILINGUAL_PROMPT } from "./bilingual-prompt-defaults";
 import { canCharacterSeeMomentPost, getVisibleMomentCommentsForCharacter } from "./character-world-storage";
@@ -18,9 +20,12 @@ import {
 
 const AI_SCHEDULE_KEY = "ai_phone_moments_ai_schedule_v1";
 const PENDING_REACTIONS_KEY = "ai_phone_moments_pending_reactions_v1";
+const MOMENTS_ACTIVE_IDENTITY_KEY = "ai_phone_moments_active_identity_v1";
+export const MOMENTS_ACTIVE_IDENTITY_UPDATED_EVENT = "moments-active-identity-updated";
 
 registerKvMigration(AI_SCHEDULE_KEY);
 registerKvMigration(PENDING_REACTIONS_KEY);
+registerKvMigration(MOMENTS_ACTIVE_IDENTITY_KEY);
 
 // ── In-memory cache (source of truth for sync reads; mirrored to AiPhoneMomentsDB) ──
 // Posts & comments live in IndexedDB as individual rows (no more monolithic kv
@@ -204,18 +209,102 @@ export function deleteMomentCommentThread(commentId: string): string[] {
 
 // ── Likes ──
 
+export function loadActiveMomentsUserIdentityId(): string | null {
+    if (!isBrowser()) return null;
+    const savedId = kvGet(MOMENTS_ACTIVE_IDENTITY_KEY)?.trim() || "";
+    if (!savedId) return null;
+    const identities = loadUserIdentities();
+    if (identities.some(identity => identity.id === savedId)) return savedId;
+    return null;
+}
+
+export function saveActiveMomentsUserIdentityId(identityId: string): void {
+    if (!isBrowser()) return;
+    kvSet(MOMENTS_ACTIVE_IDENTITY_KEY, identityId);
+    window.dispatchEvent(new CustomEvent(MOMENTS_ACTIVE_IDENTITY_UPDATED_EVENT, { detail: { identityId } }));
+}
+
+export function resolveActiveMomentsUserIdentity(): UserIdentity | null {
+    const identities = loadUserIdentities();
+    if (identities.length === 0) return null;
+    const savedId = loadActiveMomentsUserIdentityId();
+    if (savedId) {
+        const matched = identities.find(identity => identity.id === savedId);
+        if (matched) return matched;
+    }
+    return resolveUserIdentity(undefined, "chat") ?? identities[0];
+}
+
+export function resolveMomentUserActorIdentity(
+    record?: { userIdentityId?: string; authorName?: string; authorAvatarUrl?: string } | null,
+    fallbackContextCharacterId?: string,
+): { id?: string; name: string; avatarUrl: string | null; identity: UserIdentity | null } {
+    const identities = loadUserIdentities();
+    if (record?.userIdentityId) {
+        const matched = identities.find(identity => identity.id === record.userIdentityId) ?? null;
+        if (matched) {
+            return {
+                id: matched.id,
+                name: matched.name || record.authorName || "我",
+                avatarUrl: matched.avatarUrl ?? record.authorAvatarUrl ?? null,
+                identity: matched,
+            };
+        }
+        if (record.authorName) {
+            return {
+                id: record.userIdentityId,
+                name: record.authorName,
+                avatarUrl: record.authorAvatarUrl ?? null,
+                identity: null,
+            };
+        }
+    }
+    if (record?.authorName) {
+        return {
+            id: record.userIdentityId,
+            name: record.authorName,
+            avatarUrl: record.authorAvatarUrl ?? null,
+            identity: null,
+        };
+    }
+    const fallback = resolveUserIdentity(fallbackContextCharacterId, "chat");
+    return {
+        id: fallback?.id,
+        name: fallback?.name || "我",
+        avatarUrl: fallback?.avatarUrl ?? null,
+        identity: fallback,
+    };
+}
+
+export function isMomentLikeByUserIdentity(
+    like: Pick<MomentPost["likes"][number], "authorType" | "userIdentityId">,
+    targetUserIdentityId?: string,
+): boolean {
+    if (like.authorType !== "user") return false;
+    if (!targetUserIdentityId) return !like.userIdentityId;
+    if (like.userIdentityId) return like.userIdentityId === targetUserIdentityId;
+    const defaultIdentityId = resolveUserIdentity(undefined, "chat")?.id;
+    return Boolean(defaultIdentityId && defaultIdentityId === targetUserIdentityId);
+}
+
 export function toggleMomentLike(
     postId: string,
     authorType: "user" | "character",
     authorId: string,
+    options?: {
+        userIdentityId?: string;
+        authorName?: string;
+    },
 ): boolean {
     const posts = loadMomentPosts();
     const post = posts.find(p => p.id === postId);
     if (!post) return false;
 
-    const existingIdx = post.likes.findIndex(
-        l => l.authorType === authorType && l.authorId === authorId
-    );
+    const existingIdx = post.likes.findIndex(l => {
+        if (l.authorType !== authorType || l.authorId !== authorId) return false;
+        if (authorType !== "user") return true;
+        return isMomentLikeByUserIdentity(l, options?.userIdentityId);
+    });
 
     if (existingIdx >= 0) {
         post.likes.splice(existingIdx, 1);
@@ -225,6 +314,8 @@ export function toggleMomentLike(
         post.likes.push({
             authorType,
             authorId,
+            ...(authorType === "user" && options?.userIdentityId ? { userIdentityId: options.userIdentityId } : {}),
+            ...(authorType === "user" && options?.authorName ? { authorName: options.authorName } : {}),
             createdAt: new Date().toISOString(),
         });
         dbPutPost(post);
