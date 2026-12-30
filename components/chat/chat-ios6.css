@@ -71,3 +71,8 @@
 .chat-classic.chat-ios6 .i6-tools button { background: linear-gradient(#fff, color-mix(in srgb, var(--cc-me) 14%, #fff)); border-color: color-mix(in srgb, var(--cc-me) 60%, #777); color: color-mix(in srgb, var(--cc-me) 35%, #222); }
 .chat-classic.chat-ios6 .chat-input-bar { background: linear-gradient(color-mix(in srgb, var(--cc-me) 14%, #fff), color-mix(in srgb, var(--cc-me) 38%, #fff)); border-top-color: color-mix(in srgb, var(--cc-me) 55%, #888); }
 .chat-classic.chat-ios6 .i6-smile { color: color-mix(in srgb, var(--cc-me) 45%, #333); }
+/* 顶栏背景要盖过上面第 6 行的规则；返回键的尖角单独上色 */
+.chat-room-wrapper.chat-classic.chat-ios6 .page-header { background: linear-gradient(color-mix(in srgb, var(--cc-me) 70%, #fff), var(--cc-me)); }
+.chat-classic.chat-ios6 .i6-back::before { background: linear-gradient(color-mix(in srgb, var(--cc-me) 92%, #000), color-mix(in srgb, var(--cc-me) 80%, #000)); }
+/* 安装包里状态栏单独占位，顶栏不用再多留 48px */
+.chat-room-wrapper.chat-classic.chat-ios6 .page-header-safe-area { height: env(safe-area-inset-top, 0px); }
