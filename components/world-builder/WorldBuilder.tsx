@@ -1,5 +1,6 @@
 "use client";
 
+import { installApkBack } from "@/lib/apk-back";
 import { useState, useCallback, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import ModelPalette from "./ModelPalette";
@@ -66,6 +67,9 @@ export default function WorldBuilder() {
       window.requestAnimationFrame(() => setShowInitialBoot(false));
     });
   }, []);
+
+  // 筑境是单独的页面，安装包的返回键要在这里也接上
+  useEffect(installApkBack, []);
 
   const handleInitialBootBack = useCallback(() => {
     if (window.opener && !window.opener.closed) {
@@ -198,7 +202,7 @@ export default function WorldBuilder() {
   return (
     <div className={`wb-layout ${isLightTheme(settings.theme) ? "wb-light" : ""} ${showInitialBoot ? "wb-layout--booting" : ""}`}>
       <div className="wb-topbar">
-          <button className="wb-topbar-btn" onClick={() => window.close()}>
+          <button className="wb-topbar-btn" onClick={handleInitialBootBack}>
             返回
           </button>
           <button className="wb-topbar-btn" onClick={handleUndo} disabled={history.current.length === 0}>
