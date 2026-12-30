@@ -7,6 +7,7 @@ import { SmsCallHost } from "@/components/sms-call-host";
 import { useSyncExternalStore, Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 
 import { updateStatusBarTone } from "@/lib/bg-tone";
+import { isApk } from "@/lib/download-utils";
 import { startDiaryEntryTimerService, stopDiaryEntryTimerService } from "@/lib/diary-entry-timer-service";
 import { startTwitterAgentService, stopTwitterAgentService } from "@/lib/twitter-agent-service";
 import { startFollowUpService, stopFollowUpService } from "@/lib/follow-up-service";
@@ -1013,7 +1014,10 @@ function useAndroidCaretKeyboardLift() {
       const targetRect = getKeyboardTargetRect(element);
       const gap = 36;
 
-      if (keyboardInset < 80) {
+      // 安装包里原生层已经把页面缩到键盘上方时，不能再抬一次，否则标题栏会被顶进状态栏
+      const nativeResized = isApk() && window.innerHeight * nativeScale() < window.screen.height * 0.75;
+
+      if (keyboardInset < 80 || nativeResized) {
         applyLift(0);
         return;
       }

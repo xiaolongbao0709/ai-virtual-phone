@@ -472,9 +472,11 @@ export function DataManagement({ onNotice }: DataManagementProps) {
     setExportSaving(true);
     try {
       const useNativeShare = isIOSBrowser();
-      await downloadBackupBlob(pendingExport.blob, pendingExport.manifest, useNativeShare ? { nativeShareOnly: true } : { disableNativeShare: true });
+      const savedPath = await downloadBackupBlob(pendingExport.blob, pendingExport.manifest, useNativeShare ? { nativeShareOnly: true } : { disableNativeShare: true });
       setPendingExport(null);
-      onNotice?.(useNativeShare ? "已打开系统分享，请选择“存储到文件”。" : isApk() ? "备份已保存到手机“下载/Float”文件夹。" : "已开始下载备份文件。");
+      // 弹窗停住，让用户看清文件在哪
+      if (savedPath) window.alert(`备份已保存到：\n${savedPath}\n\n${savedPath.startsWith("下载/") ? "请打开手机的“文件管理”，进入“下载” → “Float”查找。" : "这是应用专属目录，卸载应用会一起删除，请尽快复制到别处。"}`);
+      onNotice?.(useNativeShare ? "已打开系统分享，请选择“存储到文件”。" : savedPath ? `备份已保存到：${savedPath}` : "已开始下载备份文件。");
     } catch (error) {
       onNotice?.(error instanceof Error ? error.message : "无法打开系统分享，请稍后再试。");
     } finally {

@@ -221,6 +221,46 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getVersion(): String = VERSION
 
+        /** 网页分块传来的文件，传完放进“下载/Float”。返回保存位置，失败返回 ERROR: 开头 */
+        @JavascriptInterface
+        fun saveFile(id: String, name: String, data: String, first: Boolean, last: Boolean): String {
+            val temp = java.io.File(cacheDir, "save-" + id.replace(Regex("[^0-9a-z]"), ""))
+            return try {
+                java.io.FileOutputStream(temp, !first).use {
+                    it.write(android.util.Base64.decode(data, android.util.Base64.DEFAULT))
+                }
+                if (!last) return ""
+                val safeName = name.replace(Regex("""[/\\:*?"<>|]"""), "_")
+                val where = if (Build.VERSION.SDK_INT >= 29) {
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                        put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                        put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Float")
+                    }
+                    val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw java.io.IOException("无法在下载文件夹里建文件")
+                    try {
+                        val out = contentResolver.openOutputStream(uri) ?: throw java.io.IOException("无法写入")
+                        out.use { o -> temp.inputStream().use { it.copyTo(o) } }
+                    } catch (e: Exception) {
+                        contentResolver.delete(uri, null, null)
+                        throw e
+                    }
+                    "下载/Float/$safeName"
+                } else {
+                    // 安卓 9 及以下：存应用专属目录，免申请存储权限
+                    val target = java.io.File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), safeName)
+                    temp.copyTo(target, overwrite = true)
+                    target.absolutePath
+                }
+                temp.delete()
+                where
+            } catch (e: Exception) {
+                temp.delete()
+                "ERROR:" + e.message
+            }
+        }
+
         /** 打开本应用的系统设置页（引导用户关电池限制、开自启动）。 */
         @JavascriptInterface
         fun openAppSettings() {

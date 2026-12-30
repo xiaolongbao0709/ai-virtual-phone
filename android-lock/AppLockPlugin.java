@@ -316,7 +316,9 @@ public class AppLockPlugin extends Plugin {
             }
             temp.delete();
             getActivity().runOnUiThread(() -> Toast.makeText(getContext(), "已保存：" + where, Toast.LENGTH_LONG).show());
-            call.resolve();
+            com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+            result.put("path", where);
+            call.resolve(result);
         } catch (IOException | RuntimeException e) {
             temp.delete();
             call.reject("保存失败：" + e.getMessage());

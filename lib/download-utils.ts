@@ -14,19 +14,28 @@ export function isIOSBrowser(): boolean {
     return /iPad|iPhone|iPod/i.test(ua) || (platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
-type NativeWindow = Window & { Capacitor?: {
+type SaveChunk = { id: string; name: string; data: string; first: boolean; last: boolean };
+
+type NativeWindow = Window & { AndroidShell?: {
+    saveFile?: (id: string, name: string, data: string, first: boolean, last: boolean) => string;
+}; Capacitor?: {
     isNativePlatform?: () => boolean;
-    Plugins?: { AppLock?: { saveFile?: (options: { id: string; name: string; data: string; first: boolean; last: boolean }) => Promise<void> } };
+    Plugins?: { AppLock?: { saveFile?: (options: SaveChunk) => Promise<{ path?: string } | void> } };
 } };
 
-export const isApk = () => typeof window !== "undefined" && (window as NativeWindow).Capacitor?.isNativePlatform?.() === true;
+// 两种安装包都算：Capacitor 版，以及 android-shell 版（UA 带 FloatShell）
+export const isApk = () => typeof window !== "undefined"
+    && ((window as NativeWindow).Capacitor?.isNativePlatform?.() === true || /FloatShell\//.test(navigator.userAgent));
 
 // 安装包里网页的“下载”不会生效，交给原生层写进手机。大备份分块传，避免内存爆掉
-async function saveInApk(blob: Blob, name: string): Promise<void> {
+// 返回文件实际保存的位置
+async function saveInApk(blob: Blob, name: string): Promise<string> {
     const plugin = (window as NativeWindow).Capacitor?.Plugins?.AppLock;
-    if (!plugin?.saveFile) throw new Error("这个安装包版本太旧，存不了文件。请重新打包，直接覆盖安装（不要卸载，否则数据会丢）。");
+    const shell = (window as NativeWindow).AndroidShell;
+    if (!plugin?.saveFile && !shell?.saveFile) throw new Error("这个安装包版本太旧，存不了文件。请重新打包，直接覆盖安装（不要卸载，否则数据会丢）。");
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const size = 512 * 1024;
+    let path = "";
     for (let start = 0; start === 0 || start < blob.size; start += size) {
         const data = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
@@ -34,8 +43,18 @@ async function saveInApk(blob: Blob, name: string): Promise<void> {
             reader.onerror = () => reject(new Error("读取文件失败"));
             reader.readAsDataURL(blob.slice(start, start + size));
         });
-        await plugin.saveFile({ id, name, data, first: start === 0, last: start + size >= blob.size });
+        const first = start === 0;
+        const last = start + size >= blob.size;
+        if (plugin?.saveFile) {
+            const result = await plugin.saveFile({ id, name, data, first, last });
+            if (last) path = result?.path || `下载/Float/${name}`;
+        } else {
+            const result = shell!.saveFile!(id, name, data, first, last);
+            if (result.startsWith("ERROR:")) throw new Error(`保存失败：${result.slice(6)}`);
+            if (last) path = result;
+        }
     }
+    return path;
 }
 
 // 页面里还有不少地方直接用 <a download>，在安装包里统一接过来
@@ -59,7 +78,7 @@ export function installApkDownload(): void {
     });
 }
 
-export async function downloadFile(blob: Blob, filename: string, options: DownloadFileOptions = {}): Promise<void> {
+export async function downloadFile(blob: Blob, filename: string, options: DownloadFileOptions = {}): Promise<string | void> {
     if (isApk()) return saveInApk(blob, filename);
     const url = URL.createObjectURL(blob);
     const anchorDownload = () => {

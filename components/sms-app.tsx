@@ -1133,6 +1133,8 @@ const NEW_CSS = `.sms-title{flex:1;text-align:center;font-size:17px}
 .sms-ja .sms-bubble{top:-4px;left:50%;margin-left:-20px;max-width:150px;padding:9px 13px;font-size:11px;overflow:visible}
 .sms-dot.gray{background:#c7c7cc;width:8px;height:8px}
 .sms-nav{padding-left:26px;padding-right:26px}
+.sms .sms-nav{box-sizing:border-box;width:100%;min-width:0}
+.sms .sms-nav .sms-find{box-sizing:border-box;flex:1 1 0;width:0;min-width:0}
 .sms .sms-find{height:45px;color:#777;font-weight:600;text-align:left}
 .sms .sms-compose{width:45px;height:45px}
 .sms.sms-sheet,.sms.sms-new{background:#ccc}
