@@ -22,6 +22,7 @@
 // 零侵入约定：所有判定都在这个文件里，聊天室只需一次调用；
 // 关掉配置开关后行为与原版完全一致。
 
+import { visibleHeight } from "@/lib/ui-scale";
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { loadChatMessages } from "@/lib/chat-storage";
 import { getKeyboardAutoSendDebounceMs, isKeyboardAutoSendEnabled } from "@/lib/keyboard-auto-send-config";
@@ -49,7 +50,7 @@ interface KeyboardDismissAutoSendOptions {
 
 const currentKeyboardInset = () => {
     const viewport = window.visualViewport;
-    return Math.max(0, viewport ? window.innerHeight - viewport.height - viewport.offsetTop : 0);
+    return Math.max(0, viewport ? window.innerHeight - visibleHeight() - viewport.offsetTop : 0);
 };
 
 export function useKeyboardDismissAutoSend(
@@ -157,7 +158,7 @@ export function useKeyboardDismissAutoSend(
 
         let keyboardWasOpen = false;
         let inputWasFocused = false;
-        let stableViewportHeight = viewport?.height ?? window.innerHeight;
+        let stableViewportHeight = visibleHeight();
         let stableWindowHeight = window.innerHeight;
         let lastInnerWidth = window.innerWidth;
         let frame = 0;
@@ -182,7 +183,7 @@ export function useKeyboardDismissAutoSend(
 
         const measure = () => {
             frame = 0;
-            const viewportHeight = viewport?.height ?? window.innerHeight;
+            const viewportHeight = visibleHeight();
             // 宽度突变 = 旋屏/分屏/窗口缩放，这一拍只重采基线，不判定开合
             if (Math.abs(window.innerWidth - lastInnerWidth) >= LAYOUT_WIDTH_CHANGE_THRESHOLD) {
                 lastInnerWidth = window.innerWidth;
@@ -229,12 +230,12 @@ export function useKeyboardDismissAutoSend(
                 && target.matches(INPUT_SELECTOR)
                 && Boolean(rootRef.current?.contains(target))) {
                 inputWasFocused = true;
-                stableViewportHeight = Math.max(stableViewportHeight, viewport?.height ?? window.innerHeight);
+                stableViewportHeight = Math.max(stableViewportHeight, visibleHeight());
                 stableWindowHeight = Math.max(stableWindowHeight, window.innerHeight);
                 syncPolling();
             } else if (!keyboardWasOpen) {
                 inputWasFocused = false;
-                stableViewportHeight = viewport?.height ?? window.innerHeight;
+                stableViewportHeight = visibleHeight();
                 stableWindowHeight = window.innerHeight;
                 syncPolling();
             }
@@ -253,7 +254,7 @@ export function useKeyboardDismissAutoSend(
             if (fromOurInput && !toInput && (keyboardWasOpen || touchLike)) {
                 keyboardWasOpen = false;
                 inputWasFocused = false;
-                stableViewportHeight = viewport?.height ?? window.innerHeight;
+                stableViewportHeight = visibleHeight();
                 stableWindowHeight = window.innerHeight;
                 syncPolling();
                 scheduleWait();

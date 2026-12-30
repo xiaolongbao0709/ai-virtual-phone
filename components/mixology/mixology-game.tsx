@@ -4,6 +4,7 @@
 // 玩家右侧气泡、小票全宽卡；全程无任何标签徽章，保沉浸。
 // 装饰材料的 CSS 以 <style> 注入本画面容器（认 .mix-* 官方语义类）。
 
+import { visibleHeight } from "@/lib/ui-scale";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, Copy, History, MoreHorizontal, Pencil, Plus, RotateCcw, Send, Sun, WandSparkles, X } from "lucide-react";
 import { continueMix, editMixTurn, generateMixReply, canReplayMixFrom, MIX_STORE_SNAPSHOT_TURNS, mixTurnRawText, recordMixPanelStore, refreshMixOpening, regenerateMixTail, rerollMixReply, rerunMixFilters, runMixEditSync, runMixSessionEnd, truncateMixAfterTurn } from "@/lib/mixology/engine";
@@ -159,7 +160,7 @@ export function MixologyGame({ sessionId, onBack, onToast }: GameProps) {
         let raf = 0;
         const sync = () => {
             raf = 0;
-            const inset = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+            const inset = vv ? Math.max(0, window.innerHeight - visibleHeight() - vv.offsetTop) : 0;
             const mask = editMaskRef.current;
             if (mask) mask.style.paddingBottom = inset > 40 ? `${inset}px` : "";
             if (window.scrollY || (vv && vv.offsetTop > 1)) window.scrollTo(0, 0);

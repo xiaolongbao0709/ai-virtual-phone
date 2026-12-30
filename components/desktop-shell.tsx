@@ -1,6 +1,6 @@
 "use client";
 
-import { visibleHeight } from "@/lib/ui-scale";
+import { nativeScale, visibleHeight } from "@/lib/ui-scale";
 import { unshiftPage } from "@/lib/apk-back";
 import { saveKeyboardSnapshot } from "@/lib/screen-diag";
 import { SmsCallHost } from "@/components/sms-call-host";
@@ -955,7 +955,7 @@ function usePageShiftHealer() {
       const active = document.activeElement;
       const viewport = window.visualViewport;
       const keyboardOpen = !!active && isKeyboardEditableElement(active)
-        && (window.innerHeight - visibleHeight() >= 80 || window.innerHeight < window.screen.height * 0.75);
+        && (window.innerHeight - visibleHeight() >= 80 || window.innerHeight * nativeScale() < window.screen.height * 0.75);
       if (keyboardOpen) { saveKeyboardSnapshot(); return; }
       if (window.scrollY || (viewport && viewport.offsetTop > 1)) window.scrollTo(0, 0);
       document.querySelectorAll("html, body, .app-root, .phone-shell-wrap, .phone-case, .phone-frame, .phone-shell").forEach((el) => {

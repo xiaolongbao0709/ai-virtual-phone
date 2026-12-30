@@ -1,5 +1,6 @@
 "use client";
 
+import { visibleHeight } from "@/lib/ui-scale";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { createPortal } from "react-dom";
@@ -96,8 +97,8 @@ export function LiveTyping({ sessionId, onClose }: { sessionId: string; onClose:
     useEffect(() => {
         const view = window.visualViewport;
         if (!view) return;
-        const full = view.height;
-        const fit = () => setViewport({ height: view.height, top: view.offsetTop, compact: view.height < full * 0.75 });
+        const full = visibleHeight();
+        const fit = () => setViewport({ height: visibleHeight(), top: view.offsetTop, compact: visibleHeight() < full * 0.75 });
         view.addEventListener("resize", fit);
         view.addEventListener("scroll", fit);
         return () => { view.removeEventListener("resize", fit); view.removeEventListener("scroll", fit); };
