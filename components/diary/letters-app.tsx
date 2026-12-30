@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Chips, Desk, useDraft } from "./desk";
+import { Bookshelf, FIXED, addBook, inBook, loadBooks } from "./letter-shelf";
+import { loadCapsules } from "@/lib/time-capsule";
 import { CapsuleList } from "./time-capsule-app";
 import { ItemActions } from "./item-actions";
 import { isChristmasCard, loadCards } from "@/lib/holiday-cards";
@@ -38,28 +40,30 @@ export function LettersApp({ onBack }: { onBack: () => void }) {
 }
 
 function Mailbox({ id, name, onBack }: { id: string; name: string; onBack: () => void }) {
-  const [tab, setTab] = useState<"写信" | "信匣" | "胶囊" | "节日卡片">(() => loadLetters().some(l => l.characterId === id && l.unread) ? "信匣" : "写信");
+  const [tab, setTab] = useState<"写信" | "书架">(() => loadLetters().some(l => l.characterId === id && l.unread) ? "书架" : "写信");
   const [title, setTitle] = useDraft("letter-title", id);
   const [body, setBody] = useDraft("letter-body", id);
   const [paper, setPaper] = useState<Paper>(() => (kvGet(`letter-paper:${id}`) as Paper) || "米白");
-  const [filter, setFilter] = useState("全部");
+  // 正抽出来的那本书；有新回信时直接翻到它所在的那本
+  const [book, setBook] = useState(() => {
+    const fresh = loadLetters().find(l => l.characterId === id && l.unread);
+    return fresh ? (fresh.archived ? "归档" : fresh.box || "散信") : "";
+  });
   const [openId, setOpenId] = useState("");
   const [, setTick] = useState(0);
   const refresh = () => setTick(t => t + 1);
   useEffect(() => { const timer = window.setInterval(refresh, 2000); return () => window.clearInterval(timer); }, []);
 
   const mine = loadLetters().filter(l => l.characterId === id).sort((a, b) => b.createdAt - a.createdAt);
-  const boxes = [...new Set(mine.flatMap(l => l.box ? [l.box] : []))];
-  const filters = ["全部", "收藏", ...boxes, "归档"];
-  const current = filters.includes(filter) ? filter : "全部";
-  const shown = mine.filter(l => current === "归档" ? l.archived : current === "收藏" ? l.star : current === "全部" ? !l.archived : l.box === current && !l.archived);
+  const boxes = loadBooks(id);
+  const shown = mine.filter(l => inBook(l, book));
   const color = PAPERS[paper] ?? PAPERS.米白;
   const cards = loadCards().filter(c => c.characterId === id && !c.removed && !isChristmasCard(c)).reverse();
   const sealed = cards.filter(c => !c.opened).length;
 
   return (
     <Desk title="信箱" hint={`和${name}的往来`} onBack={onBack}>
-      <Chips label="页面" options={["写信", "信匣", "胶囊", "节日卡片"] as const} value={[tab]} onPick={setTab} />
+      <Chips label="页面" options={["写信", "书架"] as const} value={[tab]} onPick={setTab} />
       {tab === "写信" ? <>
         <div className="env-desk" style={{ background: color }}>
           <span>给 {name}：</span>
@@ -67,21 +71,22 @@ function Mailbox({ id, name, onBack }: { id: string; name: string; onBack: () =>
           <textarea rows={12} aria-label="信的内容" placeholder="见字如面…" value={body} onChange={e => setBody(e.target.value)} />
           <span className="env-hint">草稿自动保存</span>
           <button type="button" className="env-btn" disabled={!body.trim()}
-            onClick={() => { sendLetter(id, title.trim(), body.trim()); setTitle(""); setBody(""); setFilter("全部"); setTab("信匣"); }}>寄给{name}</button>
+            onClick={() => { sendLetter(id, title.trim(), body.trim()); setTitle(""); setBody(""); setBook("散信"); setTab("书架"); }}>寄给{name}</button>
         </div>
         <span className="env-hint">信纸</span>
         <Chips label="信纸" options={Object.keys(PAPERS) as Paper[]} value={[paper]} onPick={p => { setPaper(p); kvSet(`letter-paper:${id}`, p); }} />
-      </> : tab === "胶囊" ? <CapsuleList characterId={id} />
-      : tab === "节日卡片" ? <>
-        {sealed > 0 && <div className="env-card"><p>还有 {sealed} 张没拆，去「节日卡片」点开它。</p></div>}
-        {!cards.length && <div className="env-card"><p>还没有收到过 TA 的节日卡片。</p></div>}
-        {cards.filter(c => c.opened).map(c => <div key={c.id}>
-          <LetterPaper heading={c.title} date={c.date} stamp={c.icon} sign={name}>{c.text}</LetterPaper>
-          <ItemActions kind="card" characterId={id} id={c.id} onChange={refresh} />
-        </div>)}
       </> : <>
-        <Chips label="分类" options={filters} value={[current]} onPick={setFilter} />
-        {!shown.length && <div className="env-card"><p>这里还没有信。</p></div>}
+        <Bookshelf id={id} letters={mine} capsules={loadCapsules().filter(c => c.characterId === id).length} cards={cards.length} open={book} onOpen={setBook} />
+        {book === "胶囊" && <CapsuleList characterId={id} />}
+        {book === "节日卡片" && <>
+          {sealed > 0 && <div className="env-card"><p>还有 {sealed} 张没拆，去「节日卡片」点开它。</p></div>}
+          {!cards.length && <div className="env-card"><p>还没有收到过 TA 的节日卡片。</p></div>}
+          {cards.filter(c => c.opened).map(c => <div key={c.id}>
+            <LetterPaper heading={c.title} date={c.date} stamp={c.icon} sign={name}>{c.text}</LetterPaper>
+            <ItemActions kind="card" characterId={id} id={c.id} onChange={refresh} />
+          </div>)}
+        </>}
+        {book && book !== "胶囊" && book !== "节日卡片" && !shown.length && <div className="env-card"><p>这本还是空的。打开一封信，点“收进书里”。</p></div>}
         {shown.map(l => <LetterItem key={l.id} letter={l} name={name} color={color} boxes={boxes} open={openId === l.id}
           answered={mine.some(x => x.replyTo === l.id)} onChange={refresh}
           onToggle={() => { setOpenId(openId === l.id ? "" : l.id); if (l.unread) patchLetter(l.id, { unread: false }); }} />)}
@@ -105,7 +110,7 @@ function LetterItem({ letter: l, name, color, boxes, open, answered, onToggle, o
   };
   const date = new Date(l.createdAt).toLocaleDateString("zh-CN");
   const who = l.from === "user" ? "我" : name;
-  const move = (box?: string) => { patchLetter(l.id, { box }); setBoxing(false); setNewBox(""); onChange(); };
+  const move = (box?: string) => { if (box) addBook(l.characterId, box); patchLetter(l.id, { box }); setBoxing(false); setNewBox(""); onChange(); };
   const answering = isAnswering(l.id);
 
   return (
@@ -129,16 +134,16 @@ function LetterItem({ letter: l, name, color, boxes, open, answered, onToggle, o
         <div className="env-chips">
           <button type="button" onClick={() => setEdit({ title: l.title, text: l.text })}>编辑</button>
           <button type="button" aria-pressed={!!l.star} onClick={() => run(() => patchLetter(l.id, { star: !l.star }))}>{l.star ? "已收藏" : "收藏"}</button>
-          <button type="button" aria-pressed={boxing} onClick={() => setBoxing(v => !v)}>收进信匣</button>
+          <button type="button" aria-pressed={boxing} onClick={() => setBoxing(v => !v)}>收进书里</button>
           <button type="button" onClick={() => run(() => patchLetter(l.id, { archived: !l.archived }))}>{l.archived ? "移出归档" : "归档"}</button>
           <button type="button" onClick={() => run(async () => { await (saved ? forgetLetter(l) : rememberLetter(l)); setSaved(!saved); })}>{saved ? "撤销记忆" : "记入记忆"}</button>
           <button type="button" onClick={() => { if (window.confirm("删除后无法恢复，确定？")) void run(() => deleteLetter(l)); }}>删除</button>
         </div>
         {boxing && <div className="env-chips">
           {boxes.map(b => <button type="button" key={b} aria-pressed={l.box === b} onClick={() => move(b)}>{b}</button>)}
-          {l.box && <button type="button" onClick={() => move(undefined)}>移出信匣</button>}
-          <input aria-label="新信匣名称" placeholder="新信匣名称" maxLength={10} value={newBox} onChange={e => setNewBox(e.target.value)} />
-          <button type="button" disabled={!newBox.trim() || ["全部", "收藏", "归档"].includes(newBox.trim())} onClick={() => move(newBox.trim())}>建好并放入</button>
+          {l.box && <button type="button" onClick={() => move(undefined)}>放回散信</button>}
+          <input aria-label="新书名" placeholder="新书名" maxLength={6} value={newBox} onChange={e => setNewBox(e.target.value)} />
+          <button type="button" disabled={!newBox.trim() || FIXED.includes(newBox.trim())} onClick={() => move(newBox.trim())}>建好并放入</button>
         </div>}
       </>)}
       {error && <p role="alert">{error}</p>}

@@ -39,5 +39,6 @@ export function buildReport(characterId: string, year: number) {
     ...loadCapsules().filter(c => c.characterId === characterId && inYear(c.createdAt))
       .map(c => `${day(c.createdAt)} 埋下时间胶囊`),
   ];
-  return { days: days.size, total: msgs.length, words: top(words, 8), songs: top(plays, 5), moments: moments.slice(0, 10) };
+  const months = Array.from({ length: 12 }, (_, i) => msgs.filter(m => new Date(m.createdAt).getMonth() === i).length);
+  return { months, days: days.size, total: msgs.length, words: top(words, 8), songs: top(plays, 5), moments: moments.slice(0, 10) };
 }

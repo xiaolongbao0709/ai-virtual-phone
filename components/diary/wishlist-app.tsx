@@ -23,7 +23,7 @@ export function WishlistApp({ onBack, onNotice }: { onBack: () => void; onNotice
     catch (e) { onNotice?.(e instanceof Error ? e.message : "生成失败"); }
     finally { setBusy(""); refresh(); }
   };
-  const all = loadWishes().filter(w => !w.removed && w.characterId === charId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const all = loadWishes().filter(w => !w.removed && w.characterId === charId).sort((a, b) => Number(Boolean(a.doneAt)) - Number(Boolean(b.doneAt)) || b.createdAt.localeCompare(a.createdAt));
   const list = all.filter(w => filter === "全部" || (filter === "做到了") === Boolean(w.doneAt));
 
   return (
@@ -34,7 +34,16 @@ export function WishlistApp({ onBack, onNotice }: { onBack: () => void; onNotice
         <button type="button" className="env-btn" disabled={!charId || !text.trim()} onClick={() => { addWish(charId, text.trim()); setText(""); setFilter("全部"); refresh(); }}>记下来</button>
       </div>
       <Chips label="筛选" options={FILTERS} value={[filter]} onPick={setFilter} />
-      <span className="env-hint">做到了 {all.filter(w => w.doneAt).length} / {all.length} 件</span>
+      {all.length > 0 && <div className="env-card">
+        <p><b>盖章册</b> <small>做到了 {all.filter(w => w.doneAt).length} / {all.length} 件</small></p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {[...all].sort((a, b) => (a.doneAt ?? Infinity) - (b.doneAt ?? Infinity)).map(w => (
+            <span key={w.id} title={w.text} style={{ display: "grid", placeItems: "center", width: 40, height: 40, borderRadius: "50%", fontSize: 11, transform: w.doneAt ? "rotate(-12deg)" : undefined, border: w.doneAt ? "2px solid #9e2b2f" : "2px dashed #cfc3ae", color: w.doneAt ? "#9e2b2f" : "#a99d8c" }}>
+              {w.doneAt ? new Date(w.doneAt).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }) : "待"}
+            </span>
+          ))}
+        </div>
+      </div>}
       {!list.length && <div className="env-card"><p>这里还空着。写一条，或在聊天里说“下次想去海边”。</p></div>}
       {list.map(w => (
         <div key={w.id} className="env-card">
@@ -44,7 +53,7 @@ export function WishlistApp({ onBack, onNotice }: { onBack: () => void; onNotice
           {!w.wakeId && !w.doneAt && ((w.when && w.when > Date.now()) || timing === w.id
             ? <ReminderControls wish={w} onDone={m => { setTiming(""); onNotice?.(m); refresh(); }} />
             : <p><button type="button" className="env-btn is-quiet" onClick={() => setTiming(w.id)}>定个时间提醒我</button></p>)}
-          {w.scene ? <p>{w.scene}</p>
+          {w.scene ? <details><summary>看那天的故事</summary><p>{w.scene}</p></details>
             : <p><button type="button" className="env-btn is-quiet" disabled={Boolean(busy)} onClick={() => complete(w.id)}>{busy === w.id ? "正在写剧情…" : w.doneAt ? "重新生成剧情" : "完成，盖章"}</button></p>}
           <ItemActions kind="wish" characterId={w.characterId} id={w.id} onChange={refresh} />
         </div>

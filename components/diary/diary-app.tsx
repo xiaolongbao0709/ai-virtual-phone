@@ -13,6 +13,7 @@ import { LettersApp } from "./letters-app";
 import { loadLetters } from "@/lib/letters";
 import { useState } from "react";
 import { HolidayCardApp } from "@/components/holiday-cards";
+import { PhotoBoothApp } from "./photo-booth-app";
 import { KeepsakeApp } from "./keepsake-apps";
 import { BookOpenText, Mail, Camera, BarChart3, ChevronLeft, ChevronRight, Gift, Hourglass, ListChecks, NotebookPen } from "lucide-react";
 
@@ -81,8 +82,12 @@ export function DiaryApp({ onClose, onNotice }: DiaryAppProps) {
     return <TimeCapsuleApp onBack={() => setView("home")} onNotice={onNotice} />;
   }
 
-  if (view === "booth" || view === "report") {
-    return <KeepsakeApp mode={view} onBack={() => setView("home")} />;
+  if (view === "booth") {
+    return <PhotoBoothApp onBack={() => setView("home")} />;
+  }
+
+  if (view === "report") {
+    return <KeepsakeApp onBack={() => setView("home")} />;
   }
 
   if (view === "holiday") {

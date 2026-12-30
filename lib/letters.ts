@@ -45,7 +45,7 @@ export async function answerLetter(id: string) {
     const text = await ask(letter.characterId,
       `我们在通信。之前的几封：\n${history || "（还没有）"}\n\n我刚寄给你的信${letter.title && `《${letter.title}》`}：\n${letter.text}\n\n请以你的身份回一封信。只输出信的正文。`);
     if (!loadLetters().some(l => l.id === id)) return; // 生成期间被删掉了
-    save([...loadLetters(), { id: crypto.randomUUID(), characterId: letter.characterId, from: "char", title: letter.title && `回：${letter.title.replace(/^回：/, "")}`, text, createdAt: Date.now(), replyTo: id, unread: true }]);
+    save([...loadLetters(), { id: crypto.randomUUID(), characterId: letter.characterId, from: "char", box: loadLetters().find(l => l.id === id)?.box, title: letter.title && `回：${letter.title.replace(/^回：/, "")}`, text, createdAt: Date.now(), replyTo: id, unread: true }]);
   } catch (e) {
     patchLetter(id, { error: e instanceof Error ? e.message : "回信失败" });
   } finally { running.delete(id); }
