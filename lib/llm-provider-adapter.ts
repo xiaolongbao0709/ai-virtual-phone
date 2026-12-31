@@ -267,7 +267,7 @@ export function buildProviderRequest(
     return buildOpenAICompatibleRequest(config, preset, baseUrl, providerMessages, options);
 }
 
-// 剥离逻辑收敛到 api-helpers（更底层，微信助手运行时也照抄同一份正则）；
+// 剥离逻辑收敛到 api-helpers（更底层，微信助手运行时也用同一份正则）；
 // 这里保留同名再导出，调用方无需改动。
 export { stripHallucinatedTimestamps };
 

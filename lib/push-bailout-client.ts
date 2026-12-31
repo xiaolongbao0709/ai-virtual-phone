@@ -210,7 +210,7 @@ async function deleteBailoutJob(triggerKey: string): Promise<void> {
     }).catch(() => undefined);
 }
 
-/** 复刻 fireFollowUp 的沉默标记注入，但时间基准取"预约触发时刻"而非现在。 */
+/** 与 fireFollowUp 一致的沉默标记注入，但时间基准取"预约触发时刻"而非现在。 */
 export function buildFollowUpSilenceMessages(
     session: ChatSession,
     latestMessages: ChatMessage[],

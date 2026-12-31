@@ -1,5 +1,5 @@
 "use client";
-// 仿 iMessage 的图片堆叠：左右滑动切换
+// 图片堆叠：左右滑动切换
 import { useRef, useState, type ReactNode, type TouchEvent } from "react";
 
 type Props = { count: number; index: number; onIndex: (i: number) => void; renderCard: (i: number) => ReactNode };

@@ -48,7 +48,7 @@ function syncChat(letter: XmasLetter, reply: string): Partial<XmasLetter> {
   return { bodyMsg, replyMsg };
 }
 
-/** 参考图里的同心线花朵，带锚点 */
+/** 同心线花朵，带锚点 */
 function Flower() {
   const petals = [0, 68, 140, 216, 290];
   const petal = "M0 0C-34-22-62-78-34-104Q-16-118 0-98Q16-118 34-104C62-78 34-22 0 0Z";

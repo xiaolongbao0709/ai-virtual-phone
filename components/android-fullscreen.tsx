@@ -9,7 +9,7 @@ import { requestPwaFullscreenOnClick } from "@/lib/pwa-display-mode";
  *
  * world-builder（筑境）通过 window.open 开在独立窗口，不在 main-app 的 React 树内，
  * 因此拿不到 main-app 里那段「点击进全屏」的监听，会一直露出浏览器地址栏。
- * 这个组件把同一套逻辑复刻到 world-builder 窗口，挂上即可。
+ * 这个组件把同一套逻辑用到 world-builder 窗口，挂上即可。
  */
 export function AndroidFullscreen() {
   useEffect(() => {

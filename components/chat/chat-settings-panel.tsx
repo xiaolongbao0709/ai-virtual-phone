@@ -423,6 +423,10 @@ export function ChatSettingsPanel({
         const value = resolvePalette(prefs)[side];
         return value.startsWith("#") ? value : side === "me" ? "#38acfc" : "#e9e9eb";
     };
+    const textPickerColor = (side: "me" | "them") => {
+        const value = resolvePalette(prefs)[`${side}Text`];
+        return value.startsWith("#") ? value : "#000000";
+    };
     const savePrefs = (patch: Parameters<typeof setChatPrefs>[1]) => setPrefs(setChatPrefs(session.id, patch));
     const [customCSS, setCustomCSS] = useState(() => {
         // Read latest CSS from storage (in case 小卷 updated it)
@@ -1316,14 +1320,17 @@ export function ChatSettingsPanel({
                     </label>
                     <button className="menu-item" onClick={() => setShowColors(v => !v)}>
                         <div className="menu-label-group"><span className="menu-label">气泡改色</span></div>
-                        <div className="menu-right"><span className="menu-desc mr-1">颜色与透明度</span><ChevronRight size={16} /></div>
+                        <div className="menu-right"><span className="menu-desc mr-1">气泡、字体与时间</span><ChevronRight size={16} /></div>
                     </button>
                     {showColors && (
                         <div className="menu-item cs-colors">
                             <label>我的 <input type="color" value={prefs.meColor || pickerColor("me")} onChange={e => savePrefs({ meColor: e.target.value })} /></label>
                             <label>对方 <input type="color" value={prefs.themColor || pickerColor("them")} onChange={e => savePrefs({ themColor: e.target.value })} /></label>
+                            <label>我的字体 <input type="color" value={prefs.meTextColor || textPickerColor("me")} onChange={e => savePrefs({ meTextColor: e.target.value })} /></label>
+                            <label>对方字体 <input type="color" value={prefs.themTextColor || textPickerColor("them")} onChange={e => savePrefs({ themTextColor: e.target.value })} /></label>
+                            <label>时间戳 <input type="color" value={prefs.timeColor || "#858e9c"} onChange={e => savePrefs({ timeColor: e.target.value })} /></label>
                             <label>透明度 <input type="range" min={30} max={100} value={prefs.opacity ?? 100} onChange={e => savePrefs({ opacity: Number(e.target.value) })} /></label>
-                            <button type="button" onClick={() => savePrefs({ meColor: undefined, themColor: undefined, opacity: undefined })}>还原</button>
+                            <button type="button" onClick={() => savePrefs({ meColor: undefined, themColor: undefined, opacity: undefined, meTextColor: undefined, themTextColor: undefined, timeColor: undefined })}>还原</button>
                         </div>
                     )}
                     {!session.isGroup && <ChatPlacesSettings key={session.id} sessionId={session.id} icon={<ChatInfoIcon icon={MapPin} color={BINDING_ACCENTS.api} />} />}
@@ -1355,7 +1362,7 @@ export function ChatSettingsPanel({
                         <div className="menu-label-group"><span className="menu-label">美化预设</span><span className="menu-desc">仅应用于当前聊天，选择后会替换自选颜色</span></div>
                         <div className="cs-presets">
                             {BUBBLE_PRESETS.map(item => (
-                                <button key={item.id} type="button" className="cs-preset" aria-pressed={(prefs.preset || "classic") === item.id} onClick={() => savePrefs({ preset: item.id, meColor: undefined, themColor: undefined })}>
+                                <button key={item.id} type="button" className="cs-preset" aria-pressed={(prefs.preset || "classic") === item.id} onClick={() => savePrefs({ preset: item.id, meColor: undefined, themColor: undefined, meTextColor: undefined, themTextColor: undefined })}>
                                     <span className="cs-preset-them" style={{ background: item.colors.them, color: item.colors.themText }}>你好</span>
                                     <span className="cs-preset-me" style={{ background: item.colors.me, color: item.colors.meText }}>在呢</span>
                                     <span className="cs-preset-name">{item.name}</span>

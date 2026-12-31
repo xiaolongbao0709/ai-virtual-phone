@@ -1,5 +1,5 @@
 "use client";
-// 仿 iOS「信息」长按菜单
+// 长按菜单
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ChatMessage } from "@/lib/chat-storage";
 import { EmojiPanel, StickerPanel } from "./emoji-panel";

@@ -1,4 +1,4 @@
-/* 聊天室外观，移植自 classic.css */
+/* 聊天室外观 */
 .chat-classic { --cc-me: #38acfc; --cc-them: #e9e9eb; --cc-them-text: #000; --cc-glass: rgba(248,248,250,.85); --cc-ink: #000; }
 @media (prefers-color-scheme: dark) {
   .chat-classic:where(:not([data-scheme="light"])) { --cc-them: #262629; --cc-them-text: #f5f5f7; --cc-glass: rgba(35,35,38,.84); --cc-ink: #f5f5f7; }

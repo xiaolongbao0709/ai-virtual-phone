@@ -1,4 +1,4 @@
-/* 仿 X 私信皮肤，叠加在 .chat-classic 之上；固定浅色 */
+/* X 私信皮肤，叠加在 .chat-classic 之上；固定浅色 */
 .chat-classic.chat-x { --cc-ink: #0f1419; --cc-me: #3d3d3d; --cc-them: #f5f5f5; background-color: #fff; color: #0f1419; }
 .chat-classic.chat-x .page-header { background: #fff; }
 .chat-classic.chat-x .page-header-content { align-items: center; padding: 0 12px; min-height: 60px; gap: 8px; }
@@ -38,7 +38,6 @@
 .chat-classic.chat-x .chat-classic-box { flex-direction: row; align-items: center; padding: 0; }
 .chat-classic.chat-x .page-body { gap: 14px; }
 .chat-classic.chat-x .page-body > div:has(> .chat-msg-wrapper[data-consecutive]) { margin-top: -9px; }
-/* 按参考图 1:1 校准（440px 宽） */
 .chat-classic.chat-x .page-header-content { min-height: 60px; padding: 0 14px 0 11px; gap: 0; }
 .chat-classic.chat-x .page-header .page-back-btn { width: 30px; min-width: 30px; height: 36px; padding: 0; display: grid; place-items: center; }
 .chat-classic.chat-x .page-title { gap: 16.5px; padding-left: 24px; }
@@ -83,7 +82,7 @@
 .chat-classic.chat-x .chat-msg-wrapper[data-tail] :is(.chat-bubble-role-user, .chat-bubble-role-assistant)[data-time]:not(.chat-bubble-media)::after { content: attr(data-time) !important; position: static; display: inline-block; width: auto; height: auto; line-height: 16px; margin-left: 14px; font-size: 11px; -webkit-mask: none; mask: none; transform: none; }
 .chat-classic.chat-x .chat-msg-wrapper[data-tail] .chat-bubble-role-assistant[data-time]:not(.chat-bubble-media)::after { background: none; color: #536471; }
 .chat-classic.chat-x .chat-msg-wrapper[data-tail] .chat-bubble-role-user[data-time]:not(.chat-bubble-media)::after { color: #ddd; padding-right: 20px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='10' fill='white'/%3E%3Cpath d='M5.500 10.400l3 3 6-6.400' fill='none' stroke='%233d3d3d' stroke-width='2.400'/%3E%3C/svg%3E") right center / 13px 13px no-repeat; }
-/* 小尾巴照搬经典皮肤的形状和尺寸；画在 ::before，::after 留给时间 */
+/* 小尾巴画在 ::before，::after 留给时间 */
 .chat-classic.chat-x .chat-msg-wrapper :is(.chat-bubble-role-user, .chat-bubble-role-assistant):not(.chat-bubble-media) { position: relative; isolation: isolate; }
 .chat-classic.chat-x .chat-msg-wrapper[data-tail] :is(.chat-bubble-role-user, .chat-bubble-role-assistant):not(.chat-bubble-media)::before { content: "" !important; position: absolute; bottom: -7px; width: 25px; height: 18px; z-index: -1; pointer-events: none; }
 .chat-classic.chat-x .chat-msg-wrapper[data-tail] .chat-bubble-role-assistant:not(.chat-bubble-media)::before { left: 0; background: #f5f5f5; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 29 25 18'%3E%3Cpath fill='%23000' fill-rule='evenodd' clip-rule='evenodd' d='M22 37C21.5 39.4 20.6 40.3 19.25 41.24C18.54 41.74 15.8 43.84 13.53 45.09C11.57 46.17 9.89 46.91 9.47 46.94C8.21 47.04 8.05 45.85 8.54 45.21C9.03 44.57 9.59 43.74 9.81 43.29C10.29 42.28 10.44 41.75 10.44 40.24C10.44 38.38 9.12 37 8.08 36.08C7.99 36 7.87 35.9 7.73 35.79C7.49 35.6 7.26 35.41 7.03 35.22L11 33Z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 29 25 18'%3E%3Cpath fill='%23000' fill-rule='evenodd' clip-rule='evenodd' d='M22 37C21.5 39.4 20.6 40.3 19.25 41.24C18.54 41.74 15.8 43.84 13.53 45.09C11.57 46.17 9.89 46.91 9.47 46.94C8.21 47.04 8.05 45.85 8.54 45.21C9.03 44.57 9.59 43.74 9.81 43.29C10.29 42.28 10.44 41.75 10.44 40.24C10.44 38.38 9.12 37 8.08 36.08C7.99 36 7.87 35.9 7.73 35.79C7.49 35.6 7.26 35.41 7.03 35.22L11 33Z'/%3E%3C/svg%3E") center / contain no-repeat; }

@@ -263,7 +263,7 @@ function HtmlPageSegment({ html, onOptionSelect, htmlPageMode, serifIframeFallba
     const feedbackLockRef = useRef<number | null>(null);
 
     const srcDoc = useMemo(() => {
-        // 高度桥接：照搬黑市剧场那套"按构造稳定"的做法——getBoundingClientRect 测真实
+        // 高度桥接：用"按构造稳定"的做法——getBoundingClientRect 测真实
         // 内容、能缩回去；MutationObserver + 一堆事件捕捉任何变化(自定义按钮也行)；
         // body 高=内容高，父层改 iframe 高不反馈到内容 → 测出不变 → 天然不循环。
         // iframe 内部永远不滚（iOS 对 iframe 内部文档滚动的手势支持不可靠，生成页里的

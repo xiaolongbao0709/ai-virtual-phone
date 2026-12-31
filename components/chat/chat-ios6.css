@@ -1,4 +1,4 @@
-/* iOS6：聊天设置 → 聊天室美化（按复古 iMessage 参考图制作） */
+/* iOS6：聊天设置 → 聊天室美化 */
 .chat-room-wrapper.chat-classic.chat-ios6 { --cc-ink: #111; color-scheme: light; }
 .chat-room-wrapper.chat-ios6:not([data-has-bg-image]) { background: #f2f2f2 !important; box-shadow: none; }
 

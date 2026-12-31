@@ -1,4 +1,4 @@
-// 离线推送的弹窗预览分条：复刻 rich-message-parser.parseAIResponse 的
+// 离线推送的弹窗预览分条：对齐 rich-message-parser.parseAIResponse 的
 // 状态值剥离 → [状态栏]/[内心] 剥离 → 双空行分条 三步（纯文本层面）。
 // 只用于推送横幅文案；聊天记录的正式落账仍由客户端走完整 parseAIResponse。
 // 保持零浏览器依赖：Netlify Function 与客户端共享 import。

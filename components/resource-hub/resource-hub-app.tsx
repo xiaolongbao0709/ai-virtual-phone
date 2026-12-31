@@ -1,7 +1,7 @@
 "use client";
 
 // 资源集市：社区资源市场（GitHub 仓库当后端，浏览走 CDN）。
-// 首页自动显示仓库根目录的文件夹（仿文件管理器），文件夹页为古早论坛式列表，
+// 首页自动显示仓库根目录的文件夹，文件夹页为古早论坛式列表，
 // 资源可下载或导入（导入时选择目的地）。整体为复古 Windows 风格。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1885,7 +1885,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 .rh-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
                 .rh-btn:disabled { color: #808080; text-shadow: 1px 1px 0 #fff; cursor: default; }
                 .rh-btn-primary { font-weight: 700; outline: 1px solid #000; }
-                /* 浏览集市 / 我的货摊 切换（仿 Win98 标签页按钮） */
+                /* 浏览集市 / 我的货摊 切换 */
                 .rh-tabs {
                     display: flex;
                     gap: 4px;
@@ -2437,7 +2437,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                     line-height: 1.5;
                 }
                 .rh-dest-list { flex-direction: column; align-items: stretch; gap: 3px; }
-                /* 目的地图标网格（仿桌面图标：图标 + 名字，一行三个） */
+                /* 目的地图标网格（图标 + 名字，一行三个） */
                 .rh-dest-grid {
                     display: grid;
                     grid-template-columns: 1fr 1fr 1fr;

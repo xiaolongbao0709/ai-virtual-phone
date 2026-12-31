@@ -168,5 +168,5 @@
 .chat-classic.chat-wechat .page-header-content { padding-bottom: 8px; }
 .chat-classic.chat-wechat .chat-input-bar { border-top: 1px solid rgba(128,128,128,.28); }
 
-/* 输入框高度贴近参考图 */
+/* 输入框高度 */
 .chat-classic.chat-wechat .chat-input-bar .chat-classic-box .chat-input-textarea { min-height: 40px; padding-top: 9px; padding-bottom: 9px; }

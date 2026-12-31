@@ -40,7 +40,7 @@
 .chat-classic.chat-ios16 :is(.page-back-btn, .chat-classic-name) { border: 0; box-shadow: none !important; background: transparent !important; backdrop-filter: none; }
 .chat-classic.chat-ios16 .chat-msg-wrapper[data-tail] .chat-transfer-card { border-bottom-left-radius: 6px; }
 
-/* ── 按原图量出的尺寸（1080px 宽截图 ÷ 2.75） ── */
+/* ── 尺寸 ── */
 .chat-classic.chat-ios16 .page-header-content { height: 93px; padding: 0 14px; }
 .chat-classic.chat-ios16 .chat-classic-avatar { width: 55px; height: 55px; }
 .chat-classic.chat-ios16 .chat-classic-name { font-weight: 700; }
@@ -63,7 +63,6 @@
 .chat-ios16 .chat-ai-reply, .chat-ios16 .chat-classic-send:disabled { display: none; }
 .chat-classic.chat-ios16 .chat-msg-wrapper { align-items: flex-start; }
 .chat-ios16 .i16-cash span { display: flex; align-items: center; gap: 4px; }
-/* 按第二张截图（1080px ÷ 2.75）对齐 */
 .chat-classic.chat-ios16 .page-body { padding-left: 16px; padding-right: 16px; gap: 3px; }
 .chat-ios16 .chat-msg-wrapper[data-read]::after { right: 0; }
 .chat-ios16 .chat-bubble-media img, .chat-ios16 img.chat-photo-card-image { max-width: 281px; max-height: 281px; border-radius: 7px; }
@@ -94,7 +93,7 @@
 .chat-classic.chat-ios16 .page-body > div:has(> .chat-msg-wrapper[data-consecutive]) { margin-top: 0; }
 .chat-classic.chat-ios16 .chat-msg-wrapper[data-voice-text] { margin-top: 0; }
 
-/* ── 输入栏：照参考截图 ── */
+/* ── 输入栏 ── */
 .chat-classic.chat-ios16 .chat-input-bar { padding-left: 12px; padding-right: 13px; padding-top: 10px; }
 .chat-ios16 .chat-classic-row { align-items: flex-end; }
 .chat-classic.chat-ios16 :is(.i16-camera, .i16-mic) { color: #8a8a8e; }

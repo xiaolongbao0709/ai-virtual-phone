@@ -1,4 +1,4 @@
-/* ═══ 现实桥 · 极简黑白灰 + 紫（参考图定稿：平面/细线图标/黑主钮/紫点缀） ═══ */
+/* ═══ 现实桥 · 极简黑白灰 + 紫（平面/细线图标/黑主钮/紫点缀） ═══ */
 .reality-bridge-app-shell {
   --rb-bg: #f9f9fb;
   --rb-card: #ffffff;
@@ -272,7 +272,7 @@
   justify-content: space-between;
   padding: 12px 4px 8px;
 }
-/* ── 主页子 tab（参考图 Template/Terminal/Snippets 那排 chip） ── */
+/* ── 主页子 tab ── */
 .rb-chipbar {
   display: flex;
   align-items: center;
@@ -366,7 +366,7 @@
   padding: 11px 16px;
   font-size: 13px;
   font-weight: 700;
-  /* 参考图语言：主按钮 = 黑色胶囊，紫色只做点缀 */
+  /* 主按钮 = 黑色胶囊，紫色只做点缀 */
   background: var(--rb-ink);
   color: #ffffff;
   cursor: pointer;
