@@ -114,3 +114,8 @@
 .chat-room-wrapper.chat-classic.chat-x[data-scheme="dark"] :is(.chat-classic-name, .page-back-btn, .chat-classic-plus, .chat-classic-box) { border-color: transparent; box-shadow: none; }
 .chat-room-wrapper.chat-classic.chat-x[data-scheme="dark"] .chat-classic-name::after { color: #e7e9ea !important; }
 .chat-room-wrapper.chat-classic.chat-x[data-scheme="dark"] :is(.chat-media-file-wrap, .chat-media-file-card) { --file-accent: #e7e9ea; --file-on-accent: #000; }
+
+/* 时间戳在气泡下方：带尾巴的那条让开尾巴（尾巴向下伸出 7px） */
+.chat-classic.chat-x .chat-msg-wrapper[data-tail] .chat-msg-content-wrap[data-time]::after { margin-top: 11px; }
+/* 语音、让对方回复按钮上移：仍贴底（多行输入时不跑到中间），离底 5px */
+.chat-classic.chat-x .chat-input-bar .chat-classic-box .chat-input-actions { padding-bottom: 5px; }

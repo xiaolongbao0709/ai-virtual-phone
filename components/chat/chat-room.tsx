@@ -6101,7 +6101,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                 </div>
                                 {isExpanded && (
                                     <div className="chat-vc-group-border">
-                                        <CallReplay sessionId={session.id} messageIds={groupMessages.map(m => m.displaySourceId || m.id)} otherName={session.alias || character?.name || "对方"} />
+                                        <CallReplay sessionId={session.id} messageIds={groupMessages.filter(m => uiRole(m) !== "system").map(m => m.displaySourceId || m.id)} otherName={session.alias || character?.name || "对方"} />
                                         {groupMessages.map((gMsg) => (
                                             uiRole(gMsg) === "system" ? (
                                                 <div key={gMsg.id} className="flex justify-center">
