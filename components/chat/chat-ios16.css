@@ -14,8 +14,8 @@
 
 .chat-classic.chat-ios16 .chat-msg-wrapper { gap: 8px; }
 .chat-classic.chat-ios16 .chat-msg-wrapper :is(.chat-bubble-role-user, .chat-bubble-role-assistant):not(.chat-bubble-media) { border-radius: 19px; padding: 7px 11px; font-size: calc(15px*var(--app-text-scale,1)); line-height: 1.35; }
-.chat-classic.chat-ios16 .chat-msg-wrapper .chat-bubble-role-user:not(.chat-bubble-media) { background: var(--i16-green); color: #fff; }
-.chat-classic.chat-ios16 .chat-msg-wrapper .chat-bubble-role-assistant:not(.chat-bubble-media) { background: var(--i16-them); color: var(--i16-ink); }
+.chat-classic.chat-ios16 .chat-msg-wrapper .chat-bubble-role-user:not(.chat-bubble-media) { background: var(--i16-me-bubble, var(--i16-green)); color: var(--i16-me-text, #fff); }
+.chat-classic.chat-ios16 .chat-msg-wrapper .chat-bubble-role-assistant:not(.chat-bubble-media) { background: var(--i16-them-bubble, var(--i16-them)); color: var(--i16-them-text, var(--i16-ink)); }
 
 .chat-ios16 .chat-msg-wrapper[data-read] { position: relative; margin-bottom: 20px; }
 .chat-ios16 .chat-msg-wrapper[data-read]::after { content: attr(data-read); position: absolute; right: 4px; top: calc(100% + 4px); font-size: 11px; font-weight: 600; color: #8a8a8e; }
@@ -36,7 +36,7 @@
 .chat-classic.chat-ios16 .chat-classic-plus { flex-basis: 34px; height: 34px; background: #8a8a8e; color: var(--i16-bg); box-shadow: none; }
 .chat-classic.chat-ios16 .chat-classic-box { background: transparent; box-shadow: none; border: 1px solid rgba(128,128,128,.4); }
 .chat-ios16 .chat-classic-subject { display: none; }
-.chat-classic.chat-ios16 .chat-msg-wrapper[data-tail] .chat-bubble-role-user:not(.chat-bubble-media)::after { background-color: var(--i16-green); }
+.chat-classic.chat-ios16 .chat-msg-wrapper[data-tail] .chat-bubble-role-user:not(.chat-bubble-media)::after { background-color: var(--i16-me-bubble, var(--i16-green)); }
 .chat-classic.chat-ios16 :is(.page-back-btn, .chat-classic-name) { border: 0; box-shadow: none !important; background: transparent !important; backdrop-filter: none; }
 .chat-classic.chat-ios16 .chat-msg-wrapper[data-tail] .chat-transfer-card { border-bottom-left-radius: 6px; }
 
@@ -68,14 +68,14 @@
 .chat-ios16 .chat-msg-wrapper[data-read]::after { right: 0; }
 .chat-ios16 .chat-bubble-media img, .chat-ios16 img.chat-photo-card-image { max-width: 281px; max-height: 281px; border-radius: 7px; }
 .chat-classic.chat-ios16 .chat-msg-wrapper[data-role="user"][data-tail] .chat-transfer-card { border-bottom-left-radius: 18px; border-bottom-right-radius: 6px; }
-.chat-classic.chat-ios16 .chat-msg-wrapper[data-tail] .chat-bubble-role-assistant:not(.chat-bubble-media)::after { background: var(--i16-them); }
+.chat-classic.chat-ios16 .chat-msg-wrapper[data-tail] .chat-bubble-role-assistant:not(.chat-bubble-media)::after { background: var(--i16-them-bubble, var(--i16-them)); }
 .chat-classic.chat-ios16 .chat-msg-wrapper[data-role="user"][data-tail] .chat-transfer-card { position: relative; border-bottom-right-radius: 18px; }
 .chat-classic.chat-ios16 .chat-msg-wrapper[data-role="user"][data-tail] .chat-transfer-card::after { content: ""; position: absolute; right: 0; bottom: -7px; width: 25px; height: 18px; background: var(--i16-them); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='45 29 25 18'%3E%3Cpath fill='%23000' fill-rule='evenodd' clip-rule='evenodd' d='M48 37C48.5 39.4 49.4 40.3 50.75 41.24C51.46 41.74 54.2 43.84 56.47 45.09C58.43 46.17 60.11 46.91 60.53 46.94C61.79 47.04 61.95 45.85 61.46 45.21C60.97 44.57 60.41 43.74 60.19 43.29C59.71 42.28 59.56 41.75 59.56 40.24C59.56 38.38 60.88 37 61.92 36.08C62.01 36 62.13 35.9 62.27 35.79C62.51 35.6 62.74 35.41 62.97 35.22L59 33Z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='45 29 25 18'%3E%3Cpath fill='%23000' fill-rule='evenodd' clip-rule='evenodd' d='M48 37C48.5 39.4 49.4 40.3 50.75 41.24C51.46 41.74 54.2 43.84 56.47 45.09C58.43 46.17 60.11 46.91 60.53 46.94C61.79 47.04 61.95 45.85 61.46 45.21C60.97 44.57 60.41 43.74 60.19 43.29C59.71 42.28 59.56 41.75 59.56 40.24C59.56 38.38 60.88 37 61.92 36.08C62.01 36 62.13 35.9 62.27 35.79C62.51 35.6 62.74 35.41 62.97 35.22L59 33Z'/%3E%3C/svg%3E") center / contain no-repeat; }
 .chat-classic.chat-ios16 .chat-msg-wrapper[data-role="assistant"][data-tail] .chat-transfer-card { position: relative; border-bottom-left-radius: 18px; }
 .chat-classic.chat-ios16 .chat-msg-wrapper[data-role="assistant"][data-tail] .chat-transfer-card::after { content: ""; position: absolute; left: 0; bottom: -7px; width: 25px; height: 18px; background: var(--i16-them); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 29 25 18'%3E%3Cpath fill='%23000' fill-rule='evenodd' clip-rule='evenodd' d='M22 37C21.5 39.4 20.6 40.3 19.25 41.24C18.54 41.74 15.8 43.84 13.53 45.09C11.57 46.17 9.89 46.91 9.47 46.94C8.21 47.04 8.05 45.85 8.54 45.21C9.03 44.57 9.59 43.74 9.81 43.29C10.29 42.28 10.44 41.75 10.44 40.24C10.44 38.38 9.12 37 8.08 36.08C7.99 36 7.87 35.9 7.73 35.79C7.49 35.6 7.26 35.41 7.03 35.22L11 33Z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 29 25 18'%3E%3Cpath fill='%23000' fill-rule='evenodd' clip-rule='evenodd' d='M22 37C21.5 39.4 20.6 40.3 19.25 41.24C18.54 41.74 15.8 43.84 13.53 45.09C11.57 46.17 9.89 46.91 9.47 46.94C8.21 47.04 8.05 45.85 8.54 45.21C9.03 44.57 9.59 43.74 9.81 43.29C10.29 42.28 10.44 41.75 10.44 40.24C10.44 38.38 9.12 37 8.08 36.08C7.99 36 7.87 35.9 7.73 35.79C7.49 35.6 7.26 35.41 7.03 35.22L11 33Z'/%3E%3C/svg%3E") center / contain no-repeat; }
 
 /* 黑白扁平 */
-.chat-classic.chat-ios16 .chat-msg-wrapper .chat-bubble-role-user:not(.chat-bubble-media) { color: var(--i16-bg); }
+.chat-classic.chat-ios16 .chat-msg-wrapper .chat-bubble-role-user:not(.chat-bubble-media) { color: var(--i16-me-text, var(--i16-bg)); }
 .chat-ios16 .i16-unread { color: var(--i16-bg); }
 .chat-ios16 .ios-reaction-badge { display: none; }
 /* 统一：顶栏、输入栏、抽屉同一墨色、同一线宽，按钮不加底块 */

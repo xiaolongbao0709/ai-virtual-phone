@@ -418,6 +418,8 @@ export function ChatSettingsPanel({
     const [showColors, setShowColors] = useState(false);
     // 取色器只接受十六进制；跟随主题时是 CSS 变量，退回经典色
     const pickerColor = (side: "me" | "them") => {
+        // iOS16 默认是黑灰，取色器别显示成经典蓝
+        if (prefs.skin === "ios16" && (prefs.preset || "classic") === "classic") return side === "me" ? "#2c2c2e" : "#e4e5e9";
         const value = resolvePalette(prefs)[side];
         return value.startsWith("#") ? value : side === "me" ? "#38acfc" : "#e9e9eb";
     };

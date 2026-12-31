@@ -104,5 +104,22 @@ export function buildBubbleCss(prefs: ChatPrefs, scope: string) {
             css += `${bubble},${bubble}::after{background:color-mix(in srgb,${color} ${opacity}%,transparent)}${bubble}::after{clip-path:inset(0 0 0 1px)}`;
         }
     }
+    // iOS16 默认黑白扁平，自带深浅色：和简白一样，只覆盖用户改过的那一侧
+    const ios = `${root}.chat-ios16`;
+    for (const [role, key, on] of [["user", "me", changed || isHex(prefs.meColor)], ["assistant", "them", changed || isHex(prefs.themColor)]] as const) {
+        if (on) {
+            css += `${ios}{--i16-${key}-bubble:${c[key]};--i16-${key}-text:${c[`${key}Text`]}}`;
+            if (key === "them" && c.darkThem) {
+                const dark = `{--i16-them-bubble:${c.darkThem};--i16-them-text:${c.darkThemText}}`;
+                css += `@media (prefers-color-scheme: dark){${ios}:where(:not([data-scheme="light"]))${dark}}${ios}:where([data-scheme="dark"])${dark}`;
+            }
+        }
+        if (opacity < 100) {
+            const bubble = `${ios} .chat-msg-wrapper .chat-bubble-role-${role}:not(.chat-bubble-media)`;
+            const tail = `${ios} .chat-msg-wrapper[data-tail] .chat-bubble-role-${role}:not(.chat-bubble-media)::after`;
+            const fallback = key === "me" ? "var(--i16-green)" : "var(--i16-them)";
+            css += `${bubble},${tail}{background:color-mix(in srgb,var(--i16-${key}-bubble,${fallback}) ${opacity}%,transparent)}`;
+        }
+    }
     return css;
 }
