@@ -215,3 +215,8 @@ border-color: #ffffff;
 .zs article aside p { font-size:13.5px; text-indent:0; }
 .zs article aside h4 { margin:0 0 12px; font-weight:400; }
 .zs article textarea { font-size:15px; }
+.zs-cp input:nth-of-type(2) { width:58%; margin:0; }
+.zs-cp input:nth-of-type(3) { width:64%; margin:14px -18% 0 auto; }
+.zs .zs-pick { display:block; margin:2px 0 0; padding:6px 0; font-size:12px; color:#777; }
+.zs .zs-right { margin:2px -18% 0 auto; }
+.zs section.zs-title { margin:-24px 0 36px 12%; }

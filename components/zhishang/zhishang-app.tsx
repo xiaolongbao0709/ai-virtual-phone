@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { simpleLLMCall } from "@/lib/api-helpers";
-import { loadApiConfigs, loadBindingConfig, loadPresets, loadRegexes, loadWorldBooks } from "@/lib/settings-storage";
+import { loadApiConfigs, loadBindingConfig, loadPresets, loadRegexes, loadUserIdentities, loadWorldBooks } from "@/lib/settings-storage";
 import { applyAllOutputRegex } from "@/lib/llm-prompt-assembler";
 import { kvGet, kvSet, registerKvMigration } from "@/lib/kv-db";
 import { CLEANERS, PRESETS, STYLES, TROPE_GROUPS, WORLDS, type Item } from "./data";
@@ -15,6 +15,9 @@ const SHELF = "zhishang-shelf-v1";
 registerKvMigration(SHELF);
 // 每次启动 Float 后只播一次开屏
 let splashShown = false;
+const HEADS = ["春山", "长夜", "旧雨", "雾中", "潮汐", "雪线", "南窗", "半城", "月背", "晚风", "白昼", "无人"];
+const TAILS = ["来信", "未眠", "有回声", "借你一程", "不归客", "与灯", "纪事", "尽头", "慢半拍", "落款处", "第七页", "等一场晴"];
+const any = (words: string[]) => words[Math.floor(Math.random() * words.length)];
 const CUSTOM = "zhishang-custom-v1", PREFS = "zhishang-prefs-v1";
 registerKvMigration(CUSTOM);
 registerKvMigration(PREFS);
@@ -48,6 +51,11 @@ function readShelf(): Story[] {
 export function ZhishangApp({ onClose }: { onClose: () => void }) {
     const [splash, setSplash] = useState(() => !splashShown);
     const hideSplash = useCallback(() => { splashShown = true; setSplash(false); }, []);
+    const [cast] = useState(loadCharacters);
+    const [selves] = useState(loadUserIdentities);
+    const [charId, setCharId] = useState("");
+    const [selfId, setSelfId] = useState("");
+    const [bookTitle, setBookTitle] = useState("");
     const [apis] = useState(loadApiConfigs);
     const [myPresets] = useState(loadPresets);
     const [myRegexes] = useState(loadRegexes);
@@ -135,14 +143,22 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
             pick(styles) && `文风（可融合）：\n${pick(styles)}`, pick(presets) && `写作要求：\n${pick(presets)}`].filter(Boolean).join("\n\n");
         const user = previous
             ? `以下是已写的故事，请接着写约 ${words} 字${direction && `，走向：${direction}`}，不要重复，不要标题：\n\n${previous.text.slice(-6000)}`
-            : [`作品：${fandom || "原创"}`, `主角：${a} 与 ${b}`, pick(allTropes) && `情节元素：\n${pick(allTropes)}`, idea && `补充：${idea}`, `篇幅约 ${words} 字`].filter(Boolean).join("\n");
+            : [`作品：${fandom || "原创"}`, `主角：${a} 与 ${b}`, pick(allTropes) && `情节元素：\n${pick(allTropes)}`, idea && `补充：${idea}`, `篇幅约 ${words} 字`, bookTitle.trim() && `书名固定为《${bookTitle.trim()}》，第一行原样写它`].filter(Boolean).join("\n");
 
         const world = [pick(worlds), lore([fandom, a, b, idea, user, previous?.text.slice(-6000)].join("\n"))].filter(Boolean).join("\n");
         const fullSystem = world ? `${system}\n\n世界设定：\n${world.replace(/\{\{char\}\}/gi, a).replace(/\{\{user\}\}/gi, b)}` : system;
 
+        // 选中的角色与身份：把人设一起交给模型
+        const role = cast.find(c => c.id === charId);
+        const self = selves.find(i => i.id === selfId);
+        const people = [
+            role && `【${role.name}】\n${[role.persona, role.personality].filter(Boolean).join("\n")}`,
+            self && `【${self.name}】\n${[self.gender && `性别：${self.gender}`, self.age && `年龄：${self.age}`, self.occupation && `身份：${self.occupation}`, self.bio, self.customSettings].filter(Boolean).join("\n")}`,
+        ].filter(Boolean).join("\n\n").replace(/\{\{char\}\}/gi, a).replace(/\{\{user\}\}/gi, b);
+
         setBusy(true); setNote(""); setPanel(""); setAside(null); setEditing(false);
         abort.current = new AbortController();
-        const res = await simpleLLMCall(api, [{ role: "system", content: fullSystem }, { role: "user", content: user }],
+        const res = await simpleLLMCall(api, [{ role: "system", content: people ? `${fullSystem}\n\n人物设定：\n${people}` : fullSystem }, { role: "user", content: user }],
             { temperature: preset?.temperature ?? 0.9, max_tokens: Math.max(4000, words * 3), signal: abort.current.signal, label: "纸上风月" });
         setBusy(false);
         if (abort.current.signal.aborted) return;
@@ -153,7 +169,11 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
         if (previous) update({ ...previous, text: `${previous.text}\n\n${text}` });
         else {
             const [head, ...rest] = text.split("\n");
-            setStory({ id: Date.now(), title: head.replace(/[#*《》]/g, "").trim(), text: rest.join("\n").trim() });
+            const first = head.replace(/[#*《》]/g, "").trim();
+            const custom = bookTitle.trim();
+            // 自定义书名时，模型可能没写标题行，长的首行按正文保留
+            const hasHead = !custom || first === custom || first.length <= 20;
+            setStory({ id: Date.now(), title: custom || first, text: (hasHead ? rest.join("\n") : text).trim() });
         }
         setView("read");
     }
@@ -209,7 +229,7 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
             persist(shelf.filter(x => x.id !== story.id)); setStory(null); setPanel(""); setView("write");
         }],
     ] : [
-        ["落笔", "pen", () => generate()], ["梗", "tag", show("梗")], ["文风", "type", show("文风")], ["预设", "list", show("预设")],
+        ["落笔", "pen", () => generate()], ["角色", "heart", show("角色")], ["我的身份", "talk", show("身份")], ["梗", "tag", show("梗")], ["文风", "type", show("文风")], ["预设", "list", show("预设")],
         ["世界书", "globe", show("世界")], ["正则", "filter", show("正则")], ["篇幅接口", "dial", show("篇幅接口")],
         ["书架", "shelf", () => { setPanel(""); setView("shelf"); }],
     ];
@@ -232,13 +252,19 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
                     </div>
                     <section className="zs-cp">
                         <input value={fandom} onChange={e => setFandom(e.target.value)} placeholder="出自哪部作品" aria-label="作品" />
-                        <input value={a} onChange={e => setA(e.target.value)} placeholder="他 / 她" aria-label="主角一" />
-                        <input value={b} onChange={e => setB(e.target.value)} placeholder="与另一个人" aria-label="主角二" />
+                        <input value={a} onChange={e => { setA(e.target.value); setCharId(""); }} placeholder="他 / 她" aria-label="主角一" />
+                        <button className="zs-pick" onClick={show("角色")}>{charId ? "换一位角色" : "从角色里选"}</button>
+                        <input value={b} onChange={e => { setB(e.target.value); setSelfId(""); }} placeholder="与另一个人" aria-label="主角二" />
+                        <button className="zs-pick zs-right" onClick={show("身份")}>{selfId ? "换一个身份" : "用我的身份"}</button>
+                    </section>
+                    <section className="zs-title">
+                        <input value={bookTitle} onChange={e => setBookTitle(e.target.value)} placeholder="书名，留空则由模型起" aria-label="书名" />
+                        <button className="zs-pick" onClick={() => setBookTitle(`${any(HEADS)}${any(TAILS)}`)}>随机书名</button>
                     </section>
                     <p className="zs-chosen">{picked.join("　")}</p>
                 </>}
                 {view === "read" && story && <article>
-                    <h3>{story.title}</h3>
+                    {editing ? <input value={story.title} onChange={e => update({ ...story, title: e.target.value })} aria-label="书名" /> : <h3>{story.title}</h3>}
                     {editing ? <>
                         <textarea rows={18} value={story.text} onChange={e => update({ ...story, text: e.target.value })} aria-label="正文" />
                         <button onClick={() => setEditing(false)}>改好了</button>
@@ -267,6 +293,16 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
                         <button key={name} onClick={run}><i><Icon d={icon} /></i>{name}</button>
                     ))}</div> : <>
                         <button className="zs-up" onClick={() => setPanel("all")}><Icon d="back" />{panel}</button>
+                        {panel === "角色" && <>
+                            {cast.length === 0 && <p>还没有角色，先去角色页创建一位。</p>}
+                            <div className="zs-chips">{cast.map(c => <button key={c.id} aria-pressed={charId === c.id}
+                                onClick={() => { setCharId(c.id); setA(c.name); setPanel(""); }}>{c.name}</button>)}</div>
+                        </>}
+                        {panel === "身份" && <>
+                            {selves.length === 0 && <p>还没有 user 身份，先到「设置」里添加。</p>}
+                            <div className="zs-chips">{selves.map(i => <button key={i.id} aria-pressed={selfId === i.id}
+                                onClick={() => { setSelfId(i.id); setB(i.name); setPanel(""); }}>{i.name}</button>)}</div>
+                        </>}
                         {panel === "梗" && <>
                             <nav className="zs-tabs">{Object.keys(groups).map(g => <button key={g} aria-current={g === group} onClick={() => setGroup(g)}>{g}</button>)}</nav>
                             {chips(groups[group])}{adder("梗")}
