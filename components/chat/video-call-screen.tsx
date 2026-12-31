@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { useCallErrorDelete } from "./use-call-error-delete";
 import { ChatSession, ChatMessage, loadChatMessages, pushChatMessage, getLatestCharacterStateValues } from "@/lib/chat-storage";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-status-region";
 import type { StateValue } from "@/lib/chat-storage";
@@ -89,6 +90,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
     const [toolsOpen, setToolsOpen] = useState(false);
     const [spriteSlot, setSpriteSlot] = useState<HTMLDivElement | null>(null);
     const [subtitles, setSubtitles] = useState<SubtitleEntry[]>([]);
+    const errorPress = useCallErrorDelete(id => setSubtitles(prev => prev.filter(entry => entry.id !== id)));
     const [pending, setPending] = useState(0); // 还没让对方回复的条数
     const [interimText, setInterimText] = useState("");
     const [isMuted, setIsMuted] = useState(false);
@@ -872,6 +874,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                         key={sub.id}
                         className="call-subtitle"
                         data-role={sub.role}
+                        {...errorPress(sub.id, sub.text)}
                     >
                         {sub.role === "narration" ? sub.text : <BilingualTextBlock text={sub.text} mode="plain" className="call-subtitle-bilingual" defaultExpanded={session.collapseBilingualTranslation !== false ? false : true} />}
                     </div>

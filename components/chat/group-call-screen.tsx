@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { useCallErrorDelete } from "./use-call-error-delete";
 import { ChatSession, ChatMessage, loadChatMessages, pushChatMessage, getLatestCharacterStateValues } from "@/lib/chat-storage";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-status-region";
 import { generateGroupChatCompletion } from "@/lib/group-chat-engine";
@@ -82,6 +83,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
     const hasConnectedRef = useRef(false);
     const [callDuration, setCallDuration] = useState(0);
     const [subtitles, setSubtitles] = useState<SubtitleEntry[]>([]);
+    const errorPress = useCallErrorDelete(id => setSubtitles(prev => prev.filter(entry => entry.id !== id)));
     const [pending, setPending] = useState(0); // 还没让对方回复的条数
     const [interimText, setInterimText] = useState("");
     const [isMuted, setIsMuted] = useState(false);
@@ -761,6 +763,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                             key={sub.id}
                             className="call-subtitle"
                             data-role={sub.role}
+                            {...errorPress(sub.id, sub.text)}
                         >
                             {sub.senderName && <div className="call-subtitle-sender">{sub.senderName}</div>}
                             {sub.role === "narration" ? sub.text : <BilingualTextBlock text={sub.text} mode="plain" className="call-subtitle-bilingual" defaultExpanded={session.collapseBilingualTranslation !== false ? false : true} />}
@@ -881,7 +884,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                 <div className="gcall-subtitle-overlay" ref={subtitleScrollRef}>
                     <div className="gcall-subtitle-spacer" aria-hidden="true" />
                     {subtitles.map((sub) => (
-                        <div key={sub.id} className="gcall-subtitle-bubble" data-role={sub.role}>
+                        <div key={sub.id} className="gcall-subtitle-bubble" data-role={sub.role} {...errorPress(sub.id, sub.text)}>
                             {sub.senderName && <div className="gcall-subtitle-sender">{sub.senderName}</div>}
                             {sub.role === "narration" ? sub.text : <BilingualTextBlock text={sub.text} mode="plain" className="call-subtitle-bilingual" defaultExpanded={session.collapseBilingualTranslation !== false ? false : true} />}
                         </div>
