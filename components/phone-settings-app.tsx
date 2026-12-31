@@ -24,6 +24,7 @@ import { AgentComputerSettings } from "./settings/agent-computer-settings";
 import { AppLockSettings } from "./settings/app-lock-settings";
 import { NoticeAccessSettings } from "./settings/notice-access-settings";
 import { AgentControlSettings } from "./settings/agent-control-settings";
+import { MacrodroidSettings } from "./settings/macrodroid-settings";
 import { ChangelogPage } from "./settings/changelog-page";
 import { isNativeApk } from "@/lib/app-lock";
 import { fetchIsAdmin } from "@/lib/moderation-client";
@@ -64,6 +65,7 @@ type SubPage =
     | "agentComputer"
     | "moderation"
     | "appLock"
+    | "macrodroid"
     | "changelog"
     | "about";
 
@@ -192,6 +194,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                 ? "管理中心"
                 : currentPage === "appLock"
                     ? "应用锁机"
+                : currentPage === "macrodroid"
+                    ? "MacroDroid"
                 : currentPage === "changelog"
                     ? "更新日志"
                 : SETTINGS_MENU.find(m => m.id === currentPage)?.label || "设置";
@@ -338,6 +342,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                 return <ModerationCenter onNotice={onNotice} />;
             case "appLock":
                 return <><AgentControlSettings onNotice={onNotice} /><NoticeAccessSettings onNotice={onNotice} /><AppLockSettings onNotice={onNotice} /></>;
+            case "macrodroid":
+                return <MacrodroidSettings onNotice={onNotice} />;
             case "changelog":
                 return <ChangelogPage />;
             case "identity":
@@ -465,6 +471,12 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                     <div className="card-featured-desc">切到后台时尽量保持网页运行，主动消息与轮询不中断</div>
                                 </div>
                                 <Toggle checked={keepAlive} onChange={handleKeepAliveChange} className="settings-toggle-control" />
+                            </div>
+                        </div>
+                        <div>
+                            <h3 className="settings-menu-section-title">Automation</h3>
+                            <div className="mt-[10px]">
+                                <MenuGroup items={[{ icon: Lock, label: "MacroDroid", desc: "让角色触发手机上的宏", onClick: () => setCurrentPage("macrodroid") }]} />
                             </div>
                         </div>
                         {isNativeApk() && (

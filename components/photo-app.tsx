@@ -35,6 +35,9 @@ const CSS = `
 /* 放进 base 层，避免盖掉子页面的 Tailwind 尺寸和按钮颜色 */
 @layer base{.ph button{font:inherit;cursor:pointer;background:none;border:0;color:inherit}}
 .ph .glass{background:var(--g);backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);box-shadow:0 8px 30px #0002,inset 0 0 0 1px #8883}
+.ph .ph-role .glass{background:var(--c-bg,#fff);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+.ph .ph-role .glass:not([aria-pressed="true"]){background:color-mix(in srgb,currentColor 6%,var(--c-bg,#fff))}
+.ph .ph-role button:focus-visible,.ph .ph-role summary:focus-visible,.ph .ph-role label:focus-within{outline:2px solid #007aff;outline-offset:2px}
 .ph-top{position:absolute;z-index:4;top:var(--page-header-safe-top,48px);left:12px;right:12px;display:flex;justify-content:space-between}
 .ph .pill{min-width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center;padding:0 11px;white-space:nowrap;font-weight:600}
 .ph-scroll{height:100%;overflow-y:auto;padding:calc(var(--page-header-safe-top,48px) + 60px) 0 110px}

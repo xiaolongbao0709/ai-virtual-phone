@@ -107,7 +107,7 @@ export type ImportDestination =
 export const IMPORT_DESTINATIONS: Array<{ key: ImportDestination; label: string; hint: string }> = [
     { key: "preset", label: "预设", hint: "预设管理页导出的 JSON" },
     { key: "regex", label: "正则", hint: "正则管理页导出的 JSON" },
-    { key: "worldbook", label: "世界书", hint: "世界书管理页导出的 JSON" },
+    { key: "worldbook", label: "世界书", hint: "世界书 JSON 或 txt / md / docx / pdf 等文档" },
     { key: "character", label: "角色卡", hint: "角色卡 JSON 或 PNG" },
     { key: "chat_session_css", label: "聊天室CSS", hint: "需选择应用到哪个角色" },
     { key: "chat_app_css", label: "聊天主页CSS", hint: "应用到聊天主页" },

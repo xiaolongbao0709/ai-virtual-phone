@@ -432,6 +432,10 @@ function parseBridgeItem(name: string, text: string): BridgeItem | null {
       createdAt: String(parsed.createdAt ?? new Date().toISOString()),
     };
   } catch {
+    // MacroDroid 查岗直接传纯文本：屏幕文字里的引号、换行会破坏 JSON
+    if (name.startsWith("check-") && text.trim()) {
+      return { id: name, type: "查岗", payload: text.trim().slice(0, 1500), createdAt: new Date().toISOString() };
+    }
     return null;
   }
 }

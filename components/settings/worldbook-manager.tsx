@@ -1,7 +1,7 @@
 "use client";
 
 import { scrollWithin } from "@/lib/scroll-within";
-import { docxToText, textToWorldBook } from "@/lib/worldbook-doc";
+import { fileToWorldBook, WORLDBOOK_ACCEPT } from "@/lib/worldbook-doc";
 import { useState, useEffect, useRef, useContext, useCallback } from "react";
 import { Plus, BookOpen, Trash2, Upload, Download, ChevronLeft, AlertCircle, Maximize2, Replace } from "lucide-react";
 import {
@@ -296,10 +296,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         reader.onload = async (event) => {
             try {
                 const data = event.target?.result as ArrayBuffer;
-                const name = file.name.replace(/\.(json|txt|md|docx)$/i, "");
-                const isDocx = /\.docx$/i.test(file.name);
-                const text = isDocx ? await docxToText(data) : new TextDecoder().decode(data);
-                const parsed = isDocx || /\.(txt|md)$/i.test(file.name) ? textToWorldBook(text, name) : parseWorldBookFromJson(text, name);
+                const parsed = await fileToWorldBook(data, file.name);
                 if (parsed) {
                     persist([parsed, ...books]);
                     setActiveBookId(parsed.id);
@@ -310,7 +307,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                 if (e instanceof Error && e.message === UNSUPPORTED_IMPORT_FORMAT) {
                     setImportError("不支持该世界书格式");
                 } else {
-                    setImportError("无法解析世界书文件，格式不正确。");
+                    setImportError(e instanceof Error && e.message ? e.message : "无法解析世界书文件，格式不正确。");
                 }
             }
         };
@@ -475,7 +472,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
 
     return (
         <div ref={wbContainerRef} className="flex flex-col gap-5 h-full">
-            <input type="file" accept=".json,.txt,.md,.docx" className="hidden" ref={fileInputRef} onChange={handleImport} />
+            <input type="file" accept={WORLDBOOK_ACCEPT} className="hidden" ref={fileInputRef} onChange={handleImport} />
             <input type="file" accept=".json" className="hidden" ref={entryFileInputRef} onChange={handleEntryImportFile} />
             {viewMode === "list" ? (
                 <>

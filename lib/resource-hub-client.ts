@@ -2,6 +2,7 @@
 // 资源集市客户端：CDN 多镜像拉取 + 目录索引 + 各目的地的导入落库。
 // 浏览走 jsDelivr（国内可达、免限流），失败逐级回退，全程不经过自家服务端。
 
+import { fileToWorldBook, isWorldBookDoc } from "./worldbook-doc";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import {
     RESOURCE_HUB_DEFAULT_SOURCE,
@@ -16,7 +17,7 @@ import {
 import { createCharacter, loadCharacters, parseCharacterFromJson, parseCharacterFromPng, saveCharacters } from "./character-storage";
 import {
     loadPresets, savePresets, parsePresetFromJson,
-    loadWorldBooks, saveWorldBooks, parseWorldBookFromJson,
+    loadWorldBooks, saveWorldBooks,
     loadRegexes, saveRegexes, parseRegexFromJson,
 } from "./settings-storage";
 import { saveScheme } from "./css-scheme-storage";
@@ -325,11 +326,12 @@ export function checkImportFileForDestination(destination: ImportDestination, pa
     switch (destination) {
         case "preset":
         case "regex":
-        case "worldbook":
         case "game":
         case "theater":
         case "status_bar":
             return isJson ? null : "该目的地需要 JSON 文件";
+        case "worldbook":
+            return isWorldBookDoc(path) ? null : "世界书支持 JSON、txt、md、docx、pdf、xlsx、epub 等文档";
         case "character":
             return isJson || lower.endsWith(".png") ? null : "角色卡需要 JSON 或 PNG 文件";
         case "chat_session_css":
@@ -482,12 +484,13 @@ export async function importResourceHubFile(
             return `正则组「${regex.name}」已导入`;
         }
         case "worldbook": {
-            const bookText = await fetchResourceHubText(source, path);
-            const book = translateParseError(() => parseWorldBookFromJson(bookText));
-            if (!book) throw new Error("世界书解析失败，请确认文件是世界书管理页导出的 JSON");
+            const buffer = await fetchResourceHubBinary(source, path);
+            const book = await fileToWorldBook(buffer, stripAssetImageMark(path.split("/").pop() || path)).catch(err => translateParseError(() => { throw err; }));
+            if (!book) throw new Error("世界书解析失败：JSON 需是世界书格式，文档里需要有文字内容");
             saveWorldBooks([book, ...loadWorldBooks()]);
             dispatch("settings-worldbooks-updated");
-            return `世界书「${book.name}」已导入`;
+            const size = book.entries.reduce((sum, entry) => sum + entry.content.length, 0);
+            return `世界书「${book.name}」已导入（${book.entries.length} 条，约 ${size} 字）`;
         }
         case "character": {
             let avatar = "";

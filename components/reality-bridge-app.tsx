@@ -905,7 +905,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
           {tab === "main" ? (
             <section>
               <div className="rb-hello">
-                <h3>iOS现实桥</h3>
+                <h3>现实桥</h3>
                 <button
                   type="button"
                   className="rb-add"
@@ -1246,7 +1246,8 @@ export function RealityBridgeApp({ onClose, onNotice }: {
                   </>
                 ) : (
                   <>
-                    <p className="rb-wiz-tip">在 iPhone 的「快捷指令」里创建一个上传数据的自动化：</p>
+                    <p className="rb-hint">安卓用户不用照下面做：到 设置 → MacroDroid → 开启查岗，按那里的说明配置。</p>
+<p className="rb-wiz-tip">在 iPhone 的「快捷指令」里创建一个上传数据的自动化：</p>
                     {shortcutSteps}
                     <p className="rb-hint">创建好后手动运行一次发送测试数据，下一步就能直接点选它的信号名。</p>
                   </>

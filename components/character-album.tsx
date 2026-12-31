@@ -113,11 +113,11 @@ export function CharacterAlbum({ photos, onClose }: { photos: Photo[]; onClose: 
     }
 
     return (
-        <div style={{ position: "absolute", inset: 0, zIndex: 10, background: "var(--c-bg,#fff)" }}>
-            <div className="ph-top">
+        <div className="ph-role" style={{ position: "absolute", inset: 0, zIndex: 10, background: "var(--c-bg,#fff)" }}>
+            <div className="ph-top" inert={picking}>
                 <button type="button" className="pill glass" aria-label="返回" onClick={back}><ChevronLeft size={24} /></button>
                 {!current && <div style={{ display: "flex", gap: 8 }}>
-                    <label className="pill glass" aria-label="上传文件" style={{ cursor: "pointer" }}><Plus size={22} /><input type="file" accept="image/*,video/*,audio/*" multiple hidden disabled={busy || !roleId} onChange={e => {
+                    <label className="pill glass" role="button" tabIndex={0} aria-label="上传文件" onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }} style={{ cursor: "pointer" }}><Plus size={22} /><input type="file" accept="image/*,video/*,audio/*" multiple hidden disabled={busy || !roleId} onChange={e => {
                         const files = Array.from(e.target.files || []);
                         e.target.value = "";
                         void add(files.map(f => ({ name: f.name, load: async () => f })));
@@ -127,12 +127,12 @@ export function CharacterAlbum({ photos, onClose }: { photos: Photo[]; onClose: 
                 </div>}
             </div>
 
-            <div className="ph-scroll">
+            <div className="ph-scroll" inert={!!current || picking}>
                 <h2 style={{ margin: "0 16px 8px", fontSize: 28, fontWeight: 700 }}>角色相册</h2>
-                <div style={{ display: "flex", gap: 8, overflowX: "auto", padding: "4px 16px 12px" }}>
+                <div role="group" aria-label="选择角色" style={{ display: "flex", gap: 8, overflowX: "auto", padding: "4px 16px 12px" }}>
                     {roles.map(r => <button type="button" key={r.id} className="pill glass" aria-pressed={r.id === roleId} style={{ flexShrink: 0, ...(r.id === roleId ? { background: "#007aff", color: "#fff" } : {}) }} onClick={() => { setRoleId(r.id); setPicked(null); setMessage(""); }}>{r.name}</button>)}
                 </div>
-                {roleId && <details style={{ padding: "0 16px 12px", fontSize: 13 }}>
+                {roleId && <details style={{ margin: "0 16px 12px", padding: "10px 14px", borderRadius: 14, background: "#8881", fontSize: 13 }}>
                     <summary style={{ cursor: "pointer" }}>识别接口（这个角色的相册）</summary>
                     <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 8 }}>
                         <label>语音识别接口
@@ -166,13 +166,13 @@ export function CharacterAlbum({ photos, onClose }: { photos: Photo[]; onClose: 
                 </div>
             </div>
 
-            {picked && !current && <div className="ph-bottom" style={{ justifyContent: "center" }}>
-                <button type="button" className="pill glass" disabled={!picked.length} style={{ opacity: picked.length ? 1 : 0.4 }} onClick={() => { if (confirmId !== "batch") return setConfirmId("batch"); void remove(picked); setPicked(null); }}>{confirmId === "batch" ? `确认移除 ${picked.length} 个` : <Trash2 size={20} />}</button>
+            {picked && !current && <div inert={picking} className="ph-bottom" style={{ justifyContent: "center" }}>
+                <button type="button" className="pill glass" aria-label={confirmId === "batch" ? `确认移除 ${picked.length} 个` : "移除所选"} disabled={!picked.length} style={{ opacity: picked.length ? 1 : 0.4 }} onClick={() => { if (confirmId !== "batch") return setConfirmId("batch"); void remove(picked); setPicked(null); }}>{confirmId === "batch" ? `确认移除 ${picked.length} 个` : <Trash2 size={20} />}</button>
             </div>}
 
-            {!current && !picked && <div className="ph-bottom" style={{ gap: 8 }}>
+            {!current && !picked && <div inert={picking} className="ph-bottom" style={{ gap: 8 }}>
                 <div className="glass" style={{ display: "flex", borderRadius: 999, padding: 4, minWidth: 0 }}>
-                    {TABS.map(([id, name, Icon]) => <button type="button" key={id} className={`tab ${tab === id ? "on" : ""}`} style={{ width: 58 }} onClick={() => setTab(id)}><Icon size={22} />{name}</button>)}
+                    {TABS.map(([id, name, Icon]) => <button type="button" key={id} className={`tab ${tab === id ? "on" : ""}`} style={{ width: 58 }} aria-pressed={tab === id} onClick={() => setTab(id)}><Icon size={22} />{name}</button>)}
                 </div>
                 {query === null
                     ? <button type="button" className="pill glass" style={{ height: 56, minWidth: 56 }} aria-label="搜索" onClick={() => setQuery("")}><Search size={24} /></button>
@@ -208,17 +208,17 @@ export function CharacterAlbum({ photos, onClose }: { photos: Photo[]; onClose: 
                         <button type="button" className="pill glass" disabled={busy} onClick={() => void recognize(current)}>看/听一遍</button>
                         <button type="button" className="pill glass" onClick={() => { const note = window.prompt("内容描述", current.note || ""); if (note !== null) void setAlbumNote(current, note).then(refresh).catch(fail); }}>改描述</button>
                         <button type="button" className="pill glass" aria-label="保存到本机" onClick={() => void save(current)}><Download size={20} /></button>
-                        <button type="button" className="pill glass" aria-label="移除" onClick={() => { if (confirmId !== current.id) return setConfirmId(current.id); const next = shown[index + 1] || shown[index - 1]; setOpenId(next?.id || ""); void remove([current.id]); }}>{confirmId === current.id ? "确认移除" : <Trash2 size={20} />}</button>
+                        <button type="button" className="pill glass" aria-label={confirmId === current.id ? "确认移除" : "移除"} onClick={() => { if (confirmId !== current.id) return setConfirmId(current.id); const next = shown[index + 1] || shown[index - 1]; setOpenId(next?.id || ""); void remove([current.id]); }}>{confirmId === current.id ? "确认移除" : <Trash2 size={20} />}</button>
                     </div>
                 </div>
             )}
 
             {picking && <>
-                <div style={{ position: "absolute", inset: 0, zIndex: 7, background: "#0006" }} onClick={() => setPicking(false)} />
+                <div style={{ position: "absolute", inset: 0, zIndex: 7, background: "#0003" }} onClick={() => setPicking(false)} />
                 <div style={{ position: "absolute", zIndex: 8, left: 0, right: 0, bottom: 0, maxHeight: "70%", display: "flex", flexDirection: "column", gap: 10, background: "var(--c-bg,#fff)", borderRadius: "24px 24px 0 0", padding: "16px 0 calc(env(safe-area-inset-bottom) + 16px)" }}>
                     <b style={{ padding: "0 16px" }}>从照片里选</b>
                     <div style={{ overflowY: "auto", minHeight: 0 }}>
-                        <div className="ph-grid">{photos.map(p => <button type="button" key={p.id} aria-label="选择照片" aria-pressed={chosen.includes(p.id)} style={{ position: "relative" }} onClick={() => setChosen(chosen.includes(p.id) ? chosen.filter(x => x !== p.id) : [...chosen, p.id])}>
+                        <div className="ph-grid">{photos.map((p, n) => <button type="button" key={p.id} aria-label={`照片 ${n + 1}`} aria-pressed={chosen.includes(p.id)} style={{ position: "relative" }} onClick={() => setChosen(chosen.includes(p.id) ? chosen.filter(x => x !== p.id) : [...chosen, p.id])}>
                             <img src={p.url || ""} alt="" style={{ filter: p.tags.includes("黑白") ? "grayscale(1)" : "none", opacity: chosen.includes(p.id) ? 0.6 : 1 }} />
                             {chosen.includes(p.id) && <Check size={18} style={badge} />}
                         </button>)}</div>

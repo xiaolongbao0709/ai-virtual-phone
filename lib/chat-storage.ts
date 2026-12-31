@@ -1,6 +1,7 @@
 import { extractReactions, REACTION_EVENT } from "./chat-reactions";
 import { takeLockDirective } from "./lock-directive";
 import { takeAgentDirective } from "./agent-directive";
+import { takeMacroDirective } from "./macrodroid";
 import { takeDrafts } from "./live-draft";
 import { applyRelationChange, extractRelationDirectives } from "./relationship";
 import { findCustomStickerByName, resolveCustomStickerUrl } from "./custom-sticker-storage";
@@ -1241,6 +1242,7 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
     if (newMsg.role === "assistant") newMsg = applyRelationDirectives(applyAiReactions(newMsg));
 
     if (newMsg.role === "assistant") newMsg = { ...newMsg, content: takeAgentDirective(takeLockDirective(newMsg.content, newMsg.sessionId, newMsg.createdAt), newMsg.sessionId, newMsg.createdAt) };
+    if (newMsg.role === "assistant") newMsg = { ...newMsg, content: takeMacroDirective(newMsg.content, newMsg.sessionId, newMsg.createdAt) };
     if (newMsg.role === "assistant") newMsg = { ...newMsg, content: takeDrafts(newMsg.content, newMsg.sessionId, newMsg.id) };
 
     _messagesCache.push(newMsg);
