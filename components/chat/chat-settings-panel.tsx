@@ -4,7 +4,7 @@ import { Camera, MapPin } from "lucide-react";
 import { ChatPlacesSettings } from "./chat-places-settings";
 import { exportChat, importChat } from "@/lib/chat-transfer";
 import "./chat-settings-ios.css";
-import { getChatPrefs, setChatPrefs } from "@/lib/chat-prefs";
+import { getChatPrefs, isAllSkinOff, setAllSkinOff, setChatPrefs } from "@/lib/chat-prefs";
 import { RelationSettings } from "./relation-settings";
 import { releaseChatBackground, saveChatBackground } from "@/lib/chat-background";
 import { BUBBLE_PRESETS, resolvePalette } from "@/lib/chat-bubble-theme";
@@ -1334,11 +1334,15 @@ export function ChatSettingsPanel({
                         </div>
                     )}
                     {!session.isGroup && <ChatPlacesSettings key={session.id} sessionId={session.id} icon={<ChatInfoIcon icon={MapPin} color={BINDING_ACCENTS.api} />} />}
+                    <div className="menu-item">
+                        <div className="menu-label-group"><span className="menu-label">所有聊天关闭内置美化</span><span className="menu-desc">避免和导入的美化冲突</span></div>
+                        <div className="menu-right"><Toggle checked={isAllSkinOff()} onChange={v => { setAllSkinOff(v, session.id); setPrefs(getChatPrefs(session.id)); }} /></div>
+                    </div>
                     <div className="menu-item cs-presets-item">
-                        <div className="menu-label-group"><span className="menu-label">聊天室美化</span><span className="menu-desc">仅应用于当前聊天</span></div>
+                        <div className="menu-label-group"><span className="menu-label">聊天室美化</span><span className="menu-desc">{isAllSkinOff() ? "总开关已打开，关掉后才能单独选" : "仅应用于当前聊天"}</span></div>
                         <div className="cs-presets">
                             {([["off", "关闭", "#fff", "#fff"], ["classic", "经典", "#38acfc", "#e9e9eb"], ["glass", "原生玻璃", "#46B7FA", "#E9E9EA"], ["wechat", "微信", "#95ec69", "#fff"], ["paper", "简白", "#f1f1f1", "#fff"], ["ios16", "iOS16", "#34c759", "#e4e5e9"], ["pickup", "捡手机", "#f7e96f", "#fff"], ["ios6", "iOS6", "#7dabe8", "#d5dde5"], ["x", "X", "#3d3d3d", "#f5f5f5"]] as const).map(([id, name, me, them]) => (
-                                <button key={id} type="button" className={`cs-preset cs-preset-${id}`} aria-pressed={(prefs.skin || "classic") === id} onClick={() => savePrefs({ skin: id, ...(id === "pickup" || id === "ios6" ? { preset: undefined } : {}) })}>
+                                <button key={id} type="button" className={`cs-preset cs-preset-${id}`} disabled={isAllSkinOff()} style={isAllSkinOff() && id !== "off" ? { opacity: .4 } : undefined} aria-pressed={(prefs.skin || "classic") === id} onClick={() => savePrefs({ skin: id, ...(id === "pickup" || id === "ios6" ? { preset: undefined } : {}) })}>
                                     <span className="cs-preset-them" style={{ background: them, color: "#000", borderRadius: id === "glass" ? 20 : undefined }}>你好</span>
                                     <span className="cs-preset-me" style={{ background: me, color: id === "off" ? "#000" : id === "paper" ? "#333" : id === "pickup" || id === "ios6" ? "#111" : "#fff", borderRadius: id === "glass" ? 20 : undefined }}>在呢</span>
                                     <span className="cs-preset-name">{name}</span>

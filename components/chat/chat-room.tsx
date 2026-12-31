@@ -133,7 +133,7 @@ import "./chat-plain.css";
 import { I16Icon } from "./ios16-icons";
 import { ThoughtHistory } from "./thought-history";
 import { loadDrafts } from "@/lib/live-draft";
-import { CHAT_PREFS_EVENT, getChatPrefs, setChatPrefs } from "@/lib/chat-prefs";
+import { CHAT_PREFS_EVENT, getChatPrefs, isAllSkinOff, setChatPrefs } from "@/lib/chat-prefs";
 import { buildBubbleCss } from "@/lib/chat-bubble-theme";
 import { toggleChatScheme, useChatScheme } from "@/lib/chat-scheme";
 import { ChatImageStack } from "./chat-image-stack";
@@ -6735,7 +6735,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 pickup={pickup}
                 ios6={ios6}
                 paperName={chatSkin === "paper" ? (session.isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || "对方")) : undefined}
-                onToggleWechat={() => { setChatPrefs(session.id, { skin: chatSkin === "wechat" ? "classic" : "wechat" }); setShowPlusMenu(false); }}
+                onToggleWechat={() => { if (isAllSkinOff()) { setShowPlusMenu(false); window.alert("已打开「所有聊天关闭内置美化」，请先到聊天设置里关掉它"); return; } setChatPrefs(session.id, { skin: chatSkin === "wechat" ? "classic" : "wechat" }); setShowPlusMenu(false); }}
                 onToggleOfflineMode={toggleOfflineMode}
                 onClosePanels={() => { setShowEmojiPanel(false); setShowStickerPanel(false); setShowPlusMenu(false); }}
 	                onToggleEmojiPanel={() => { setShowEmojiPanel(!showEmojiPanel); setShowStickerPanel(false); setShowPlusMenu(false); }}

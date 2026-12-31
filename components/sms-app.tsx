@@ -1149,6 +1149,8 @@ const NEW_CSS = `.sms-title{flex:1;text-align:center;font-size:17px}
 .sms.sms-new .chat-app{top:calc(var(--page-header-safe-top,48px) + 8px);border-radius:38px 38px 0 0;overflow:hidden;background:#fff}
 .sms-new .chat-room-wrapper{background:#fff}
 .sms-newhead{margin:0;text-align:center}
+/* 新信息页的消息区排在标题下面：它原本绝对定位铺满整页，会盖住关闭钮和收件人 */
+.sms.sms-new .chat-room-wrapper>.page-body{position:static!important;flex:1 1 0!important;min-height:0;padding-top:0!important}
 /* 导入的美化不能盖住或藏掉标题区和关闭钮 */
 .sms .sms-newhead{position:relative!important;z-index:20!important;pointer-events:auto!important}
 .sms .sms-newhead>div button{display:grid!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;z-index:21!important}
