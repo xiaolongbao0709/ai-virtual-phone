@@ -40,6 +40,7 @@ import {
     loadWorldBooks,
     loadRegexes,
     resolveUserIdentity,
+    resolveToolboxApiConfig,
 } from "./settings-storage";
 import { assemblePromptPayload, applyOutputRegex, type LLMMessage, type LLMContentPart } from "./llm-prompt-assembler";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
@@ -2224,13 +2225,17 @@ async function generateNativeChatCompletion(
     const maxToolRounds = getMaxToolRounds();
     const onlineThinkingEnabled = preset?.online_thinking_enabled === true;
     const onlineThinkingTag = preset?.online_thinking_tag?.trim() || "thinking";
+    // 第一次请求用聊天 API；出现工具调用后，后续轮次改用工具箱 API
+    const toolboxConfig = resolveToolboxApiConfig();
+    const followUpConfig = toolboxConfig && nativeToolProtocolForConfig(toolboxConfig) ? toolboxConfig : config;
+    let activeConfig = config;
     for (let round = 0; round < maxToolRounds; round += 1) {
         let result: LLMToolRequestResult;
         try {
-            if (isSessionStreamingEnabled(session, true)) {
+            if (activeConfig === config && isSessionStreamingEnabled(session, true)) {
                 let streamReasoning = "";
                 result = await sendLLMToolStreamRequest(
-                    config,
+                    activeConfig,
                     preset,
                     requestMessages,
                     nativeBundle.definitions,
@@ -2253,7 +2258,7 @@ async function generateNativeChatCompletion(
                 );
             } else {
                 result = await sendLLMToolRequest(
-                    config,
+                    activeConfig,
                     preset,
                     requestMessages,
                     nativeBundle.definitions,
@@ -2280,8 +2285,15 @@ async function generateNativeChatCompletion(
         }
         throwIfAborted(options?.signal);
 
+        const fromToolModel = activeConfig !== config;
+        if (fromToolModel && result.toolCalls.length === 0) {
+            activeConfig = config;
+            round -= 1; // 交还聊天模型不占工具轮次
+            continue;
+        }
+
         // 线上思维链标签解析：开启时从正文提取 <tag> 思维链（覆盖原生），并剥离标签后再做后续解析
-        let displayContent = result.content;
+        let displayContent = fromToolModel ? "" : result.content;
         if (onlineThinkingEnabled) {
             const tagThinking = extractThinkingTag(displayContent, onlineThinkingTag);
             if (tagThinking) callbacks?.onReasoning?.(tagThinking);
@@ -2313,13 +2325,18 @@ async function generateNativeChatCompletion(
         await callbacks?.onNativeToolAssistantTurn?.({
             content: afterActionStrip,
             rawContent: displayContent,
-            reasoning: onlineThinkingEnabled ? (extractThinkingTag(result.content, onlineThinkingTag) || undefined) : result.reasoning,
-            openRouterReasoningDetails: onlineThinkingEnabled ? undefined : result.openRouterReasoningDetails,
+            reasoning: fromToolModel ? undefined : onlineThinkingEnabled ? (extractThinkingTag(result.content, onlineThinkingTag) || undefined) : result.reasoning,
+            openRouterReasoningDetails: fromToolModel ? undefined : onlineThinkingEnabled ? undefined : result.openRouterReasoningDetails,
             toolCalls: result.toolCalls,
         });
         if (afterActionStrip) {
             parts.push({ text: afterActionStrip });
         }
+
+        if (round === 0 && toolboxConfig && followUpConfig !== toolboxConfig) callbacks?.onToolNotice?.("⚠️ 工具箱 API 未开启原生工具调用，本次仍用聊天 API");
+        // 换了模型时，上一个模型的思维链签名不能带过去
+        const switchingModel = followUpConfig.id !== config.id;
+        activeConfig = followUpConfig;
 
         const loaderCalls = result.toolCalls
             .map(call => ({ call, loader: nativeBundle.loaderMap.get(call.name) }))
@@ -2357,8 +2374,8 @@ async function generateNativeChatCompletion(
                             {
                                 role: "assistant",
                                 content: assistantForToolContext,
-                                reasoning: result.reasoning,
-                                openRouterReasoningDetails: result.openRouterReasoningDetails,
+                                reasoning: switchingModel ? undefined : result.reasoning,
+                                openRouterReasoningDetails: switchingModel ? undefined : result.openRouterReasoningDetails,
                                 toolCalls: result.toolCalls,
                             },
                             {
@@ -2461,8 +2478,8 @@ async function generateNativeChatCompletion(
         requestMessages.push({
             role: "assistant",
             content: assistantForToolContext,
-            reasoning: result.reasoning,
-            openRouterReasoningDetails: result.openRouterReasoningDetails,
+            reasoning: switchingModel ? undefined : result.reasoning,
+            openRouterReasoningDetails: switchingModel ? undefined : result.openRouterReasoningDetails,
             toolCalls: result.toolCalls,
         });
         const toolExecutionId = createToolExecutionId();
@@ -2493,7 +2510,7 @@ async function generateNativeChatCompletion(
         for (const r of realResults) {
             for (const att of r.mediaAttachments || []) {
                 throwIfAborted(options?.signal);
-                if (config.enableImageRecognition && att.type === "image" && att.url) {
+                if ((config.enableImageRecognition || followUpConfig.enableImageRecognition) && att.type === "image" && att.url) {
                     const ref = att.url;
                     try {
                         const dataUrl = await resolveCompressedImageDataUrl(ref);
@@ -2717,14 +2734,17 @@ async function generateChatCompletionCore(
         tag: preset?.online_thinking_tag?.trim() || "thinking",
         reasoning: undefined as string | undefined,
     };
+    // 第一次请求用聊天 API；出现工具调用后，后续轮次改用工具箱 API
+    const followUpConfig = resolveToolboxApiConfig() ?? config;
+    let activeConfig = config;
     for (let round = 0; round < maxToolRounds; round++) {
         let filteredOutput: string;
         try {
-            if (isSessionStreamingEnabled(session, true)) {
+            if (activeConfig === config && isSessionStreamingEnabled(session, true)) {
                 // 流式分支：与 sendLLMRequest 走同一套请求构造/日志/正则，仅把「整段等待」换成
                 // SSE 增量，并通过 onStreamDelta 把原文增量实时交给 UI 层做预览显示。
                 let streamReasoning = "";
-                const streamResult = await sendLLMStreamRequest(config, preset, llmMessages, regexes, meta, {
+                const streamResult = await sendLLMStreamRequest(activeConfig, preset, llmMessages, regexes, meta, {
                     appId: options?.appId ?? "chat",
                     appTags: requestAppTags,
                     followUpCount: options?.followUpCount,
@@ -2738,14 +2758,14 @@ async function generateChatCompletionCore(
                 });
                 filteredOutput = streamResult.content;
             } else {
-                filteredOutput = await sendLLMRequest(config, preset, llmMessages, regexes, meta, {
+                filteredOutput = await sendLLMRequest(activeConfig, preset, llmMessages, regexes, meta, {
                     appId: options?.appId ?? "chat",
                     appTags: requestAppTags,
                     followUpCount: options?.followUpCount,
                     debugSessionId: session.id,
                     signal: options?.signal,
                     // 预设开启「线上标签解析」时不透传原生思维链（改由下方标签提取）
-                    onReasoning: onlineThinking.enabled ? undefined : callbacks?.onReasoning,
+                    onReasoning: onlineThinking.enabled || activeConfig !== config ? undefined : callbacks?.onReasoning,
                 });
             }
         } catch (err) {
@@ -2760,9 +2780,20 @@ async function generateChatCompletionCore(
         }
         throwIfAborted(options?.signal);
 
+        const fromToolModel = activeConfig !== config;
+        if (fromToolModel) {
+            const visible = onlineThinking.enabled ? stripOnlineThinkingTag(filteredOutput, onlineThinking.tag) : filteredOutput;
+            // 工具模型没有再调工具：丢掉它的文字，让聊天模型写回复
+            if (parseToolFetches(visible).length === 0 && parseToolCalls(visible).toolCalls.length === 0) {
+                activeConfig = config;
+                round -= 1; // 交还聊天模型不占工具轮次
+                continue;
+            }
+        }
+
         // 线上思维链标签解析：开启时每轮从正文提取 <tag> 思维链（覆盖原生），并剥离标签后再做后续解析
         if (onlineThinking.enabled) {
-            const tagThinking = extractThinkingTag(filteredOutput, onlineThinking.tag);
+            const tagThinking = fromToolModel ? "" : extractThinkingTag(filteredOutput, onlineThinking.tag);
             if (tagThinking) {
                 onlineThinking.reasoning = tagThinking;
                 callbacks?.onReasoning?.(tagThinking);
@@ -2775,7 +2806,7 @@ async function generateChatCompletionCore(
 
         // Parse actions (朋友圈 etc) — strip from display text but keep tool tags
         const { cleanText: afterActionStrip, actions } = parseActionTags(filteredOutput);
-        if (actions.length > 0) {
+        if (actions.length > 0 && !fromToolModel) {
             throwIfAborted(options?.signal);
             dispatchActions(actions, actionContext).catch(err => console.warn("[ChatEngine] Action dispatch failed:", err));
         }
@@ -2783,7 +2814,9 @@ async function generateChatCompletionCore(
         // Check for [获取指令:xxx] and [执行动作:xxx({...})]
         const toolFetches = toolsEnabled ? parseToolFetches(afterActionStrip) : [];
         const { toolCalls } = toolsEnabled ? parseToolCalls(afterActionStrip) : { toolCalls: [] };
-        const assistantForToolContext = stripStateAndInnerForPrompt(filteredOutput);
+        const assistantForToolContext = fromToolModel
+            ? extractTextToolDirectiveText(afterActionStrip)
+            : stripStateAndInnerForPrompt(filteredOutput);
 
         // No tool activity — final round
         if (toolFetches.length === 0 && toolCalls.length === 0) {
@@ -2794,19 +2827,22 @@ async function generateChatCompletionCore(
             break;
         }
 
+        activeConfig = followUpConfig;
+
         // Store ordinary prose as normal assistant messages. The directive itself is a
         // separate hidden tool_call record in the same response batch.
         throwIfAborted(options?.signal);
         const responseBatchId = createResponseBatchId();
         const toolDirectiveText = extractTextToolDirectiveText(afterActionStrip);
-        await callbacks?.onTextPart?.(afterActionStrip, undefined, {
+        // 工具模型的正文不显示，只记录它发出的指令
+        if (!fromToolModel) await callbacks?.onTextPart?.(afterActionStrip, undefined, {
             responseBatchId,
             rawResponseText: afterActionStrip,
         });
         if (toolDirectiveText) {
             callbacks?.onToolAssistantTurn?.(toolDirectiveText, { responseBatchId });
         }
-        parts.push({ text: filteredOutput });
+        if (!fromToolModel) parts.push({ text: filteredOutput });
 
         // Helper: find insert index for injecting after history
         const findInsertIdx = () => {
@@ -2919,7 +2955,7 @@ async function generateChatCompletionCore(
                     { role: "assistant", content: assistantForToolContext, _debugMeta: { _fromHistory: true } },
                     { role: "user", content: toolResultContent, _debugMeta: { _fromHistory: true } },
                 ];
-                if (config.enableImageRecognition) {
+                if (config.enableImageRecognition || followUpConfig.enableImageRecognition) {
                     for (const r of results) {
                         for (const att of r.mediaAttachments || []) {
                             throwIfAborted(options?.signal);
@@ -2949,11 +2985,12 @@ async function generateChatCompletionCore(
 
             // Last round — one final call
             if (round === maxToolRounds - 1) {
+                activeConfig = config;
                 try {
                     let finalOutput: string;
-                    if (isSessionStreamingEnabled(session, true)) {
+                    if (activeConfig === config && isSessionStreamingEnabled(session, true)) {
                         let streamReasoning = "";
-                        const streamFinal = await sendLLMStreamRequest(config, preset, llmMessages, regexes, meta, {
+                        const streamFinal = await sendLLMStreamRequest(activeConfig, preset, llmMessages, regexes, meta, {
                             appId: options?.appId ?? "chat",
                             appTags: requestAppTags,
                             followUpCount: options?.followUpCount,
@@ -2967,13 +3004,13 @@ async function generateChatCompletionCore(
                         });
                         finalOutput = streamFinal.content;
                     } else {
-                        finalOutput = await sendLLMRequest(config, preset, llmMessages, regexes, meta, {
+                        finalOutput = await sendLLMRequest(activeConfig, preset, llmMessages, regexes, meta, {
                             appId: options?.appId ?? "chat",
                             appTags: requestAppTags,
                             followUpCount: options?.followUpCount,
                             debugSessionId: session.id,
                             signal: options?.signal,
-                            onReasoning: onlineThinking.enabled ? undefined : callbacks?.onReasoning,
+                            onReasoning: onlineThinking.enabled || activeConfig !== config ? undefined : callbacks?.onReasoning,
                         });
                     }
                     throwIfAborted(options?.signal);

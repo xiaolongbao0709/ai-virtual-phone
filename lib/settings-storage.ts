@@ -939,6 +939,7 @@ export function removeApiConfigReferences(apiConfigId: string): void {
         "visionApiConfigId",
         "qaApiConfigId",
         "reasoningTranslateApiConfigId",
+        "toolboxApiConfigId",
     ] as const;
     for (const field of auxFields) {
         if (next[field] === apiConfigId) {
@@ -1019,6 +1020,12 @@ export function resolveBinding(
  * Resolve auxiliary API config for system features.
  * Falls back to global default apiConfigId if not explicitly set.
  */
+/** 工具箱 API：只认显式绑定，不回落到全局默认（否则没设置的人会被换掉聊天模型） */
+export function resolveToolboxApiConfig(): ApiConfig | null {
+    const id = loadBindingConfig().toolboxApiConfigId;
+    return id ? loadApiConfigs().find(c => c.id === id) ?? null : null;
+}
+
 export function resolveAuxiliaryApiConfig(
     field: "memorySummaryApiConfigId" | "embeddingApiConfigId" | "mascotApiConfigId" | "reasoningTranslateApiConfigId" | "qaApiConfigId"
 ): ApiConfig | null {

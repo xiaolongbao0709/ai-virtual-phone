@@ -56,6 +56,7 @@ import {
     loadWorldBooks,
     loadRegexes,
     resolveUserIdentity,
+    resolveToolboxApiConfig,
 } from "./settings-storage";
 import {
     assembleGroupPromptPayload,
@@ -609,12 +610,15 @@ async function runNativeGroupToolLoop(params: {
     const expandableSourceKeys = new Set(enabledTools.filter(tool => !isNativeSingleTool(tool)).map(nativeToolSourceKey));
     let finalRawOutput = "";
 
+    const toolboxConfig = resolveToolboxApiConfig();
+    const followUpConfig = toolboxConfig && nativeToolProtocolForConfig(toolboxConfig) ? toolboxConfig : config;
+    let activeConfig = config;
     for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
         let result: Awaited<ReturnType<typeof sendLLMToolRequest>>;
         try {
-            if (isSessionStreamingEnabled(session, true)) {
+            if (activeConfig === config && isSessionStreamingEnabled(session, true)) {
                 let streamReasoning = "";
-                result = await sendLLMToolStreamRequest(config, preset, requestMessages, nativeBundle.definitions, regexes, meta, {
+                result = await sendLLMToolStreamRequest(activeConfig, preset, requestMessages, nativeBundle.definitions, regexes, meta, {
                     appId: "group_chat",
                     appTags,
                     debugSessionId: session.id,
@@ -626,7 +630,7 @@ async function runNativeGroupToolLoop(params: {
                     onReasoningDelta: onlineThinkingEnabled ? undefined : (text) => { streamReasoning += text; callbacks?.onReasoning?.(streamReasoning); },
                 });
             } else {
-                result = await sendLLMToolRequest(config, preset, requestMessages, nativeBundle.definitions, regexes, meta, {
+                result = await sendLLMToolRequest(activeConfig, preset, requestMessages, nativeBundle.definitions, regexes, meta, {
                     appId: "group_chat",
                     appTags,
                     debugSessionId: session.id,
@@ -643,8 +647,15 @@ async function runNativeGroupToolLoop(params: {
         }
         throwIfAborted(signal);
 
+        const fromToolModel = activeConfig !== config;
+        if (fromToolModel && result.toolCalls.length === 0) {
+            activeConfig = config;
+            round -= 1; // 交还聊天模型不占工具轮次
+            continue;
+        }
+
         // 线上思维链标签解析：开启时每轮从正文提取 <tag> 思维链（覆盖原生），并剥离标签后再做后续解析
-        let displayContent = result.content;
+        let displayContent = fromToolModel ? "" : result.content;
         if (onlineThinkingEnabled) {
             const tagThinking = extractThinkingTag(displayContent, onlineThinkingTag);
             if (tagThinking) callbacks?.onReasoning?.(tagThinking);
@@ -666,10 +677,14 @@ async function runNativeGroupToolLoop(params: {
         await callbacks?.onNativeToolAssistantTurn?.({
             content: displayContent,
             rawContent: displayContent,
-            reasoning: onlineThinkingEnabled ? (extractThinkingTag(result.content, onlineThinkingTag) || undefined) : result.reasoning,
-            openRouterReasoningDetails: onlineThinkingEnabled ? undefined : result.openRouterReasoningDetails,
+            reasoning: fromToolModel ? undefined : onlineThinkingEnabled ? (extractThinkingTag(result.content, onlineThinkingTag) || undefined) : result.reasoning,
+            openRouterReasoningDetails: fromToolModel ? undefined : onlineThinkingEnabled ? undefined : result.openRouterReasoningDetails,
             toolCalls: result.toolCalls,
         });
+
+        if (round === 0 && toolboxConfig && followUpConfig !== toolboxConfig) callbacks?.onToolNotice?.("⚠️ 工具箱 API 未开启原生工具调用，本次仍用聊天 API");
+        const switchingModel = followUpConfig.id !== config.id;
+        activeConfig = followUpConfig;
 
         const loaderCalls = result.toolCalls
             .map(call => ({ call, loader: nativeBundle.loaderMap.get(call.name) }))
@@ -773,8 +788,8 @@ async function runNativeGroupToolLoop(params: {
         requestMessages.push({
             role: "assistant",
             content: assistantForToolContext,
-            reasoning: onlineThinkingEnabled ? (extractThinkingTag(result.content, onlineThinkingTag) || undefined) : result.reasoning,
-            openRouterReasoningDetails: onlineThinkingEnabled ? undefined : result.openRouterReasoningDetails,
+            reasoning: switchingModel ? undefined : onlineThinkingEnabled ? (extractThinkingTag(result.content, onlineThinkingTag) || undefined) : result.reasoning,
+            openRouterReasoningDetails: switchingModel || onlineThinkingEnabled ? undefined : result.openRouterReasoningDetails,
             toolCalls: result.toolCalls,
         });
         const toolExecutionId = createToolExecutionId();
@@ -801,7 +816,7 @@ async function runNativeGroupToolLoop(params: {
             callbacks?.onToolExecution?.(realResults, toolResultContent || undefined, { toolExecutionId });
         }
 
-        await appendNativeMediaContext(requestMessages, realResults, config.enableImageRecognition, signal);
+        await appendNativeMediaContext(requestMessages, realResults, (config.enableImageRecognition || followUpConfig.enableImageRecognition), signal);
 
         if (outcomes.filter(item => item.result.continueConversation !== false).length === 0) {
             break;
@@ -876,12 +891,14 @@ export async function generateGroupChatCompletion(
         return llmMessages.length;
     };
 
+    const followUpConfig = resolveToolboxApiConfig() ?? config;
+    let activeConfig = config;
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
         let filteredOutput: string;
         try {
-            if (isSessionStreamingEnabled(session, true)) {
+            if (activeConfig === config && isSessionStreamingEnabled(session, true)) {
                 let streamReasoning = "";
-                const streamResult = await sendLLMStreamRequest(config, preset, llmMessages, regexes, meta, {
+                const streamResult = await sendLLMStreamRequest(activeConfig, preset, llmMessages, regexes, meta, {
                     appId: "group_chat",
                     appTags,
                     debugSessionId: session.id,
@@ -894,13 +911,13 @@ export async function generateGroupChatCompletion(
                 });
                 filteredOutput = streamResult.content;
             } else {
-                filteredOutput = await sendLLMRequest(config, preset, llmMessages, regexes, meta, {
+                filteredOutput = await sendLLMRequest(activeConfig, preset, llmMessages, regexes, meta, {
                     appId: "group_chat",
                     appTags,
                     debugSessionId: session.id,
                     signal: options?.signal,
                     // 预设开启「线上标签解析」时不透传原生思维链（改由下方标签提取）
-                    onReasoning: onlineThinkingEnabled ? undefined : callbacks?.onReasoning,
+                    onReasoning: onlineThinkingEnabled || activeConfig !== config ? undefined : callbacks?.onReasoning,
                 });
             }
         } catch (err) {
@@ -913,9 +930,20 @@ export async function generateGroupChatCompletion(
         }
         throwIfAborted(options?.signal);
 
+        const fromToolModel = activeConfig !== config;
+        if (fromToolModel) {
+            const visible = onlineThinkingEnabled ? stripOnlineThinkingTag(filteredOutput, onlineThinkingTag) : filteredOutput;
+            // 工具模型没有再调工具：丢掉它的文字，让聊天模型写回复
+            if (parseToolFetches(visible).length === 0 && parseToolCalls(visible).toolCalls.length === 0) {
+                activeConfig = config;
+                round -= 1; // 交还聊天模型不占工具轮次
+                continue;
+            }
+        }
+
         // 线上思维链标签解析：开启时每轮从正文提取 <tag> 思维链（覆盖原生），并剥离标签后再做后续解析
         if (onlineThinkingEnabled) {
-            const tagThinking = extractThinkingTag(filteredOutput, onlineThinkingTag);
+            const tagThinking = fromToolModel ? "" : extractThinkingTag(filteredOutput, onlineThinkingTag);
             if (tagThinking) callbacks?.onReasoning?.(tagThinking);
             filteredOutput = stripOnlineThinkingTag(filteredOutput, onlineThinkingTag);
         }
@@ -924,7 +952,9 @@ export async function generateGroupChatCompletion(
 
         const toolFetches = parseToolFetches(filteredOutput);
         const { toolCalls } = parseToolCalls(filteredOutput);
-        const assistantForToolContext = stripStateAndInnerForPrompt(filteredOutput);
+        const assistantForToolContext = fromToolModel
+            ? extractTextToolDirectiveText(filteredOutput)
+            : stripStateAndInnerForPrompt(filteredOutput);
 
         if (toolFetches.length === 0 && toolCalls.length === 0) {
             throwIfAborted(options?.signal);
@@ -932,8 +962,10 @@ export async function generateGroupChatCompletion(
             break;
         }
 
+        activeConfig = followUpConfig;
+
         // Push text to UI immediately before tool execution (parse per-character for proper avatar/name)
-        if (callbacks?.onTextPart) {
+        if (callbacks?.onTextPart && !fromToolModel) {
             throwIfAborted(options?.signal);
             const intermediateResults = parseGroupChatResponse(filteredOutput, nameToId, userName);
             const responseRoundId = createResponseRoundId();
@@ -962,6 +994,11 @@ export async function generateGroupChatCompletion(
                     }
                 }
             }
+        }
+
+        if (fromToolModel) {
+            const directive = extractTextToolDirectiveText(filteredOutput);
+            if (directive) callbacks?.onToolAssistantTurn?.(directive);
         }
 
         // Handle [获取指令:xxx]
@@ -1053,10 +1090,11 @@ export async function generateGroupChatCompletion(
             }
 
             if (round === MAX_TOOL_ROUNDS - 1) {
+                activeConfig = config;
                 try {
-                    if (isSessionStreamingEnabled(session, true)) {
+                    if (activeConfig === config && isSessionStreamingEnabled(session, true)) {
                         let streamReasoning = "";
-                        const streamFinal = await sendLLMStreamRequest(config, preset, llmMessages, regexes, meta, {
+                        const streamFinal = await sendLLMStreamRequest(activeConfig, preset, llmMessages, regexes, meta, {
                             appId: "group_chat",
                             appTags,
                             debugSessionId: session.id,
@@ -1069,13 +1107,13 @@ export async function generateGroupChatCompletion(
                         });
                         finalRawOutput = streamFinal.content;
                     } else {
-                        finalRawOutput = await sendLLMRequest(config, preset, llmMessages, regexes, meta, {
+                        finalRawOutput = await sendLLMRequest(activeConfig, preset, llmMessages, regexes, meta, {
                             appId: "group_chat",
                             appTags,
                             debugSessionId: session.id,
                             signal: options?.signal,
                             // 预设开启「线上标签解析」时不透传原生思维链（改由下方标签提取）
-                            onReasoning: onlineThinkingEnabled ? undefined : callbacks?.onReasoning,
+                            onReasoning: onlineThinkingEnabled || activeConfig !== config ? undefined : callbacks?.onReasoning,
                         });
                     }
                     throwIfAborted(options?.signal);
