@@ -1,9 +1,12 @@
-// 让角色绑定的聊天模型实际看一遍图片/视频画面、听一遍声音，记下内容
+// 实际看一遍图片/视频画面、听一遍声音，记下内容。默认用角色的聊天模型，相册里可以另选接口
 import { loadApiConfigs, loadBindingConfig, resolveBinding } from "./settings-storage";
 import { isNativeAnthropicApi } from "./api-helpers";
 import { buildProviderRequest, parseProviderResponse } from "./llm-provider-adapter";
 import { fetchLlmPayload } from "./llm-http";
 import { attachCallAudio, queueCallAudio } from "./call-audio";
+import { loadAlbumApi, splitAudio, transcribeParts } from "./album-api";
+import { findCloudSttConfig, transcribeAudioBlob } from "./stt-cloud";
+import type { ApiConfig } from "./settings-types";
 
 type Image = { type: "image_url"; image_url: { url: string; detail: "low" | "high" } };
 
@@ -73,50 +76,105 @@ async function videoFrames(blob: Blob, interval: number): Promise<Image[]> {
     }
 }
 
-export async function describeMedia(characterId: string, blob: Blob, interval = 1): Promise<string> {
+/** 解声音要把整个文件读进内存，超过这个大小就不解了 */
+const MAX_AUDIO_BYTES = 200 * 1024 * 1024;
+/** 内容描述会随每次聊天带给角色，所以限长；更长的原文单独保存 */
+const NOTE_LIMIT = 800;
+
+async function request(config: ApiConfig, prompt: string, images: Image[] = [], sound?: Blob): Promise<string | null> {
+    let payload = buildProviderRequest(config, null, [
+        { role: "user", content: [{ type: "text", text: prompt }, ...images] },
+    ]);
+    if (sound) {
+        await queueCallAudio(sound, prompt);
+        const attached = attachCallAudio(payload);
+        if (!attached) return null;
+        payload = attached;
+    }
+    const res = await fetchLlmPayload(payload);
+    if (!res.ok) return null;
+    return parseProviderResponse(payload.providerKind, await res.json()).content?.trim() || null;
+}
+
+export async function describeMedia(characterId: string, blob: Blob, interval = 1, hooks: {
+    onProgress?: (text: string) => void;
+    /** 声音原文太长、描述里放不下时回传 */
+    onTranscript?: (text: string) => void;
+} = {}): Promise<string> {
+    const configs = loadApiConfigs();
     const slot = resolveBinding(loadBindingConfig(), characterId, "chat");
-    const config = loadApiConfigs().find(c => c.id === slot.apiConfigId);
-    if (!config) throw new Error("这个角色还没有绑定聊天模型");
+    const chat = configs.find(c => c.id === slot.apiConfigId);
+    const setting = loadAlbumApi(characterId);
+    const stt = findCloudSttConfig(setting.sttConfigId);
+    const vision = configs.find(c => c.id === setting.visionConfigId) ?? chat;
+    const isImage = blob.type.startsWith("image");
+    const isVideo = blob.type.startsWith("video");
 
     let images: Image[] = [];
-    if (blob.type.startsWith("image")) {
+    if (isImage) {
         const bitmap = await createImageBitmap(blob);
         images = slices(bitmap);
         bitmap.close();
-    } else if (blob.type.startsWith("video")) {
+    } else if (isVideo) {
         images = await videoFrames(blob, interval);
     }
 
-    // 返回 null 表示模型或接口不接受这次内容
-    const ask = async (withSound: boolean): Promise<string | null> => {
-        const longImage = blob.type.startsWith("image") && images.length > 1;
-        const prompt = longImage
+    const look = async (): Promise<string> => {
+        if (!vision) throw new Error("还没有可用的图文描述接口：请在相册里选一个，或给角色绑定聊天模型");
+        hooks.onProgress?.("正在看画面…");
+        const prompt = isImage && images.length > 1
             ? "这些图片是同一张长图按从上到下（横向长图则从左到右）的顺序切开的，相邻两张有少量重叠。请当作一张图完整看完，用中文按顺序客观概括内容，重要的文字尽量照录，重叠部分不要重复，600字以内。看不清的不要猜。"
-            : `用中文客观描述这段素材，${images.length > 3 ? "图片是同一视频按时间顺序抽的帧，请按先后说明发生了什么，250字以内" : "100字以内"}：画面里有什么${withSound ? "，听到了什么（人声说的话尽量照录）" : ""}。没看到或没听到的不要猜。`;
-        let payload = buildProviderRequest(config, null, [
-            { role: "user", content: [{ type: "text", text: prompt }, ...images] },
-        ]);
-        if (withSound) {
-            await queueCallAudio(blob, prompt);
-            const attached = attachCallAudio(payload);
-            if (!attached) return null;
-            payload = attached;
-        }
-        const res = await fetchLlmPayload(payload);
-        if (!res.ok) return null;
-        return parseProviderResponse(payload.providerKind, await res.json()).content?.trim() || null;
+            : `用中文客观描述这段素材，${images.length > 3 ? "图片是同一视频按时间顺序抽的帧，请按先后说明发生了什么，250字以内" : "100字以内"}：画面里有什么。没看到的不要猜。`;
+        const seen = await request(vision, prompt, images);
+        if (!seen) throw new Error("当前模型看不了画面，请换支持看图的接口，或手动填写内容");
+        return seen;
     };
+    if (isImage) return look();
 
-    // 这类接口收不了音频，直接只看画面，避免弹出提示框
-    // 提取声音要把整个文件读进内存，太大的只看画面
-    const canHear = blob.size <= 25 * 1024 * 1024;
-    if (!canHear && !images.length) throw new Error("音频超过 25MB，没法让角色听，请手动填写内容");
-    if (canHear && !blob.type.startsWith("image") && !isNativeAnthropicApi(config)) {
-        const heard = await ask(true);
+    const tooBig = blob.size > MAX_AUDIO_BYTES;
+    const audio = tooBig ? null : await splitAudio(blob);
+    const chatCanHear = chat && !isNativeAnthropicApi(chat) ? chat : null;
+
+    // 没有另选接口、内容又短：和以前一样，让聊天模型一次看完听完（能听出音乐等非人声）
+    if (!stt && !setting.visionConfigId && chatCanHear && audio && audio.parts.length === 1) {
+        const prompt = `用中文客观描述这段素材，${images.length > 3 ? "图片是同一视频按时间顺序抽的帧，请按先后说明发生了什么，250字以内" : "100字以内"}：画面里有什么，听到了什么（人声说的话尽量照录）。没看到或没听到的不要猜。`;
+        const heard = await request(chatCanHear, prompt, images, audio.parts[0]());
         if (heard) return heard;
-        if (!images.length) throw new Error("当前模型听不了声音，请换支持音频输入的模型，或手动填写内容");
     }
-    const seen = await ask(false);
-    if (!seen) throw new Error("当前模型看不了画面，请换支持看图的模型，或手动填写内容");
-    return blob.type.startsWith("video") ? `${seen}（仅画面，没听到声音）` : seen;
+
+    let speech: string | null = null;
+    let soundError = tooBig ? "文件超过 200MB，没有识别声音" : "";
+    try {
+        if (stt) {
+            if (audio) speech = await transcribeParts(audio.parts, part => transcribeAudioBlob(part, stt), hooks.onProgress);
+            // 浏览器解不了的格式，不大的话直接交给识别接口
+            else if (blob.size <= 25 * 1024 * 1024) speech = await transcribeAudioBlob(blob, stt);
+            else if (!tooBig) soundError = "浏览器解不开这个文件的声音";
+        } else if (chatCanHear && audio) {
+            speech = await transcribeParts(audio.parts, async part => {
+                const text = await request(chatCanHear, "请把这段录音里的话逐字记下来，只输出内容本身；没有人声就用一句话说明听到了什么声音。", [], part);
+                if (!text) throw new Error("当前模型听不了声音，请在相册里选一个语音识别接口");
+                return text;
+            }, hooks.onProgress);
+        } else if (!tooBig) {
+            soundError = audio ? "当前模型听不了声音，请在相册里选一个语音识别接口" : "浏览器解不开这个文件的声音";
+        }
+    } catch (e) {
+        soundError = e instanceof Error ? e.message : String(e);
+    }
+
+    const seen = isVideo ? await look() : "";
+    if (speech === null) {
+        if (!isVideo) throw new Error(soundError || "没能识别声音，请手动填写内容");
+        return `${seen}（仅画面，没听到声音）`;
+    }
+    const heard = speech || "（没有听到人声）";
+    const full = isVideo ? `画面：${seen}\n声音：${heard}` : heard;
+    if (full.length <= NOTE_LIMIT) return full;
+
+    // 原文太长：另存全文，描述里放摘要
+    hooks.onTranscript?.(heard);
+    hooks.onProgress?.("内容较长，正在整理摘要…");
+    const summary = vision && await request(vision, `下面是一段${isVideo ? "视频的画面描述和声音原文" : "录音的文字记录"}。请用中文按先后顺序客观概括，600字以内，不要编造。\n\n${full}`).catch(() => null);
+    return (summary || full).slice(0, NOTE_LIMIT);
 }

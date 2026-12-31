@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Download, Film, Grid3x3, Image as ImageIcon, Images, Music, Plus, Search, Trash2 } from "lucide-react";
 import { loadCharacters } from "@/lib/character-storage";
 import { describeMedia } from "@/lib/album-describe";
+import { loadAlbumApi, saveAlbumApi, type AlbumApiSetting } from "@/lib/album-api";
+import { loadApiConfigs } from "@/lib/settings-storage";
+import { listSttOptions } from "@/lib/stt-cloud";
 import { toGrayscale } from "@/lib/grayscale";
 import { addAlbumItem, loadAlbum, removeAlbumItem, setAlbumNote, type AlbumItem } from "@/lib/character-album";
 
@@ -29,6 +32,12 @@ export function CharacterAlbum({ photos, onClose }: { photos: Photo[]; onClose: 
     const [confirmId, setConfirmId] = useState("");
     const [busy, setBusy] = useState(false);
     const touchX = useRef(0);
+    const [apis] = useState(() => loadApiConfigs());
+    const [sttOptions] = useState(() => listSttOptions());
+    const [api, setApi] = useState<AlbumApiSetting>({});
+    useEffect(() => { setApi(loadAlbumApi(roleId)); }, [roleId]);
+    const changeApi = (patch: AlbumApiSetting) => { const next = { ...api, ...patch }; setApi(next); saveAlbumApi(roleId, next); };
+    const field = { padding: 8, borderRadius: 10, border: 0, background: "#8881", color: "inherit", minWidth: 0 } as const;
 
     const shown = items.filter(i => i.characterId === roleId && (tab === "all" || i.type === tab) && (!query || `${i.name} ${i.note || ""}`.includes(query)));
     const index = shown.findIndex(i => i.id === openId);
@@ -74,7 +83,9 @@ export function CharacterAlbum({ photos, onClose }: { photos: Photo[]; onClose: 
         setBusy(true); setMessage("角色正在看 / 听…");
         try {
             const blob = await (await fetch(item.url)).blob();
-            await setAlbumNote(item, await describeMedia(item.characterId, blob, interval));
+            let transcript: string | undefined;
+            const note = await describeMedia(item.characterId, blob, interval, { onProgress: setMessage, onTranscript: text => { transcript = text; } });
+            await setAlbumNote(item, note, transcript ?? "");
             await refresh();
             setMessage("记住了");
         } catch (e) { fail(e); }
@@ -121,6 +132,24 @@ export function CharacterAlbum({ photos, onClose }: { photos: Photo[]; onClose: 
                 <div style={{ display: "flex", gap: 8, overflowX: "auto", padding: "4px 16px 12px" }}>
                     {roles.map(r => <button type="button" key={r.id} className="pill glass" aria-pressed={r.id === roleId} style={{ flexShrink: 0, ...(r.id === roleId ? { background: "#007aff", color: "#fff" } : {}) }} onClick={() => { setRoleId(r.id); setPicked(null); setMessage(""); }}>{r.name}</button>)}
                 </div>
+                {roleId && <details style={{ padding: "0 16px 12px", fontSize: 13 }}>
+                    <summary style={{ cursor: "pointer" }}>识别接口（这个角色的相册）</summary>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 8 }}>
+                        <label>语音识别接口
+                            <select value={api.sttConfigId || ""} onChange={e => changeApi({ sttConfigId: e.target.value || undefined })} style={{ ...field, width: "100%" }}>
+                                <option value="">不单独设置（让聊天模型听）</option>
+                                {sttOptions.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                            </select>
+                        </label>
+                        {!sttOptions.length && <small style={{ opacity: 0.6 }}>还没有可用的语音识别接口，请先在设置的语音配置里添加 OpenAI / SiliconFlow / Deepgram 并开启语音识别</small>}
+                        <label>图文描述接口
+                            <select value={api.visionConfigId || ""} onChange={e => changeApi({ visionConfigId: e.target.value || undefined })} style={{ ...field, width: "100%" }}>
+                                <option value="">跟随聊天模型</option>
+                                {apis.map(c => <option key={c.id} value={c.id}>{c.name || c.provider}</option>)}
+                            </select>
+                        </label>
+                    </div>
+                </details>}
                 {message && <p role="status" style={{ textAlign: "center", fontSize: 13, padding: "0 16px 8px" }}>{message}</p>}
                 {!shown.length && <p style={{ textAlign: "center", opacity: 0.5, marginTop: 80 }}>{!roles.length ? "还没有角色" : query || tab !== "all" ? "没有符合条件的内容" : "点右上角 + 上传内容"}</p>}
                 <div className="ph-grid">
@@ -165,6 +194,10 @@ export function CharacterAlbum({ photos, onClose }: { photos: Photo[]; onClose: 
                         <button type="button" className="pill" aria-label="下一个" disabled={index >= shown.length - 1} style={{ opacity: index >= shown.length - 1 ? 0.3 : 1 }} onClick={() => step(1)}><ChevronRight size={20} /></button>
                     </div>
                     {current.note && <p style={{ maxHeight: 80, overflowY: "auto", textAlign: "center", fontSize: 13, opacity: 0.6, padding: "0 24px" }}>{current.note}</p>}
+                    {current.transcript && <details style={{ fontSize: 13, padding: "0 24px 8px" }}>
+                        <summary style={{ textAlign: "center", cursor: "pointer" }}>声音原文</summary>
+                        <p style={{ maxHeight: 160, overflowY: "auto", whiteSpace: "pre-wrap" }}>{current.transcript}</p>
+                    </details>}
                     {message && <p role="status" style={{ textAlign: "center", fontSize: 13, color: "#007aff" }}>{message}</p>}
                     {current.type === "video" && <label style={{ ...center, gap: 8, fontSize: 13 }}>抽帧频率
                         <select value={interval} onChange={e => setFrameInterval(Number(e.target.value))} style={{ padding: 8, borderRadius: 10, background: "#8881", color: "inherit" }}>

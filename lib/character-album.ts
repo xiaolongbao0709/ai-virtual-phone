@@ -1,7 +1,7 @@
 // 角色相册分组：角色在聊天里用 [相册:名称] 发出这里的图片/视频/音频
 import { getInternalCapability } from "./internal-capability-storage";
 
-export type AlbumItem = { id: string; characterId: string; name: string; type: "image" | "video" | "audio"; url: string; note?: string; blob?: Blob };
+export type AlbumItem = { id: string; characterId: string; name: string; type: "image" | "video" | "audio"; url: string; note?: string; transcript?: string; blob?: Blob };
 
 let cache: AlbumItem[] = [];
 
@@ -61,9 +61,9 @@ export async function removeAlbumItem(id: string): Promise<void> {
     await loadAlbum();
 }
 
-export async function setAlbumNote(item: AlbumItem, note: string): Promise<void> {
+export async function setAlbumNote(item: AlbumItem, note: string, transcript = item.transcript): Promise<void> {
     const { url, ...rest } = item;
-    await db("readwrite", s => s.put({ ...rest, ...(item.blob ? {} : { url }), note: note.slice(0, 800) }));
+    await db("readwrite", s => s.put({ ...rest, ...(item.blob ? {} : { url }), note: note.slice(0, 800), transcript }));
     await loadAlbum();
 }
 
