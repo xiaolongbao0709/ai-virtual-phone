@@ -6,7 +6,7 @@ export type Kind = "梗" | "文风" | "预设" | "世界" | "正则";
 export type Custom = { kind: Kind; n: string; p: string; to?: string };
 
 export function toRegex(src: string) {
-    const m = src.match(/^\/(.*)\/([a-z]*)$/s);
+    const m = src.match(/^\/([\s\S]*)\/([a-z]*)$/);
     return m ? new RegExp(m[1], m[2]) : new RegExp(src, "g");
 }
 
