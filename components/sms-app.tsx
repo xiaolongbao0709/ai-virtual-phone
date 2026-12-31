@@ -699,7 +699,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
         .sort((a, b) => (b.t?.messages.at(-1)?.at ?? 0) - (a.t?.messages.at(-1)?.at ?? 0));
 
     return (
-        <div className={`sms sms-${skin}${active && !count && skin !== "orig" ? " sms-new" : ""}${!active && tab === "people" ? " sms-sheet" : ""}`}>
+        <div className={`sms sms-${skin}${active && !count && skin !== "orig" ? " sms-new" : ""}${!active && tab === "people" ? " sms-sheet" : ""}`} onClick={e => { if (e.target === e.currentTarget && active && !count && skin !== "orig") { openId = null; setActive(null); setAltKey(null); setPanel(null); setTab("msg"); } }}>
             <style>{skin === "orig" ? CSS : CSS + NEW_CSS}</style>
             {active ? (
                 <div className="chat-app absolute inset-0 flex flex-col overflow-hidden">
@@ -1149,6 +1149,9 @@ const NEW_CSS = `.sms-title{flex:1;text-align:center;font-size:17px}
 .sms.sms-new .chat-app{top:calc(var(--page-header-safe-top,48px) + 8px);border-radius:38px 38px 0 0;overflow:hidden;background:#fff}
 .sms-new .chat-room-wrapper{background:#fff}
 .sms-newhead{margin:0;text-align:center}
+/* 导入的美化不能盖住或藏掉标题区和关闭钮 */
+.sms .sms-newhead{position:relative!important;z-index:20!important;pointer-events:auto!important}
+.sms .sms-newhead>div button{display:grid!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;z-index:21!important}
 .sms-newhead>div{position:relative;height:41px;line-height:41px}
 .sms-newhead>div button{position:absolute;right:0;top:0}
 .sms-newhead .sms-to{display:block;width:100%;height:43px;margin:24px 0 20px;padding:0 15px;text-align:left;font-size:11.5px;color:#888}
