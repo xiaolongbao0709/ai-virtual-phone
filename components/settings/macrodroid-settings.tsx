@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { clearMacroLog, fireMacro, getMacro, getMacroLog, setMacro, validMacroUrl, type MacroSetting } from "@/lib/macrodroid";
+import { clearMacroLog, fireMacro, getMacro, getMacroLog, macroLink, setMacro, validMacroUrl, type MacroSetting } from "@/lib/macrodroid";
 import { lockPartners } from "@/lib/app-lock";
 import { MacrodroidCheckin } from "./macrodroid-checkin";
 
@@ -47,10 +47,11 @@ export function MacrodroidSettings({ onNotice }: { onNotice: (msg: string) => vo
             <button type="button" className="ui-btn ui-btn-ghost" onClick={addPresets}>添加常用操作</button>
             <p className="menu-group-desc">常用操作对应的宏：tap 用「UI 交互 → 点击 → 文本内容」填变量 text；back 是返回键；home 是回桌面；open 按 text 判断要打开哪个应用。</p>
             {s.actions.map(a => (
-                <div key={a.name} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <div key={a.name} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
                     <span style={{ flex: 1, minWidth: 0 }}>{a.name}（{a.id}）</span>
                     <button type="button" className="ui-btn ui-btn-ghost" aria-label={`测试${a.name}`} disabled={!validMacroUrl(s.url)} onClick={() => void test(a.id)}>测试</button>
                     <button type="button" className="ui-btn ui-btn-ghost" aria-label={`删除${a.name}`} onClick={() => save({ actions: s.actions.filter(x => x !== a) })}>删除</button>
+                    {validMacroUrl(s.url) && <a className="menu-group-desc" style={{ width: "100%", wordBreak: "break-all", textDecoration: "underline" }} href={macroLink(s.url, a.id, "测试")} target="_blank" rel="noreferrer">打开链接测试：{macroLink(s.url, a.id, "测试")}</a>}
                 </div>
             ))}
             {/* 换角色时重新开启一次，回传规则才会跟着换 */}

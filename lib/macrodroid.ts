@@ -20,11 +20,16 @@ const log = (line: string) => kvSet(LOG_KEY, JSON.stringify([`${new Date().toLoc
 
 export const validMacroUrl = (url: string) => /^https:\/\/trigger\.macrodroid\.com\/[\w-]+\/?$/.test(url.trim());
 
+/** 实际发送的完整网址，设置页也用它来核对 */
+export function macroLink(url: string, id: string, text = ""): string {
+    const query = text ? `?text=${encodeURIComponent(text)}` : "";
+    return `${url.trim().replace(/\/$/, "")}/${encodeURIComponent(id)}${query}`;
+}
+
 /** 浏览器读不到回应（no-cors），只能确认请求发出去了 */
 export async function fireMacro(url: string, id: string, text = ""): Promise<void> {
     if (!validMacroUrl(url)) throw new Error("Webhook 地址格式不对");
-    const query = text ? `?text=${encodeURIComponent(text)}` : "";
-    await fetch(`${url.trim().replace(/\/$/, "")}/${encodeURIComponent(id)}${query}`, { mode: "no-cors", cache: "no-store" });
+    await fetch(macroLink(url, id, text), { mode: "no-cors", cache: "no-store" });
 }
 
 const allowed = (s: MacroSetting, sessionId?: string) => !!sessionId && s.sessionId === sessionId && validMacroUrl(s.url) && s.actions.length > 0;
