@@ -53,9 +53,9 @@ import { BeautifyApp } from "@/components/beautify-app";
 import { AmapApp } from "@/components/amap-app";
 import { CoupleSpaceApp } from "@/components/couple/couple-space-app";
 import { PetitionApp } from "@/components/petition/petition-app";
+import { ZhishangApp } from "@/components/zhishang/zhishang-app";
 import { MixologyApp } from "@/components/mixology/mixology-app";
 import InterviewMagazineApp from "@/components/interview/interview-magazine-app";
-import { FengyueApp } from "@/components/fengyue/fengyue-app";
 import { CoCreateApp } from "@/components/cocreate/cocreate-app";
 import { AppMarketApp } from "@/components/app-market/app-market-app";
 import { CustomAppRunner } from "@/components/app-market/custom-app-runner";
@@ -4260,6 +4260,10 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       return <PetitionApp onClose={() => setActiveApp(null)} />;
     }
 
+    if (activeApp === "zhishang") {
+      return <ZhishangApp onClose={() => setActiveApp(null)} />;
+    }
+
     if (activeApp === "mixology") {
       return <MixologyApp onClose={() => setActiveApp(null)} />;
     }
@@ -4286,9 +4290,6 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       return <InterviewMagazineApp onClose={() => setActiveApp(null)} />;
     }
 
-    if (activeApp === "fengyue") {
-      return <FengyueApp onClose={() => setActiveApp(null)} />;
-    }
     if (activeApp === "cocreate") {
       return <CoCreateApp onClose={() => setActiveApp(null)} onNotice={setNotice} />;
     }
