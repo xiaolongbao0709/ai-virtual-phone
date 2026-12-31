@@ -13,3 +13,7 @@
 :where(.chat-plain) .chat-classic-name { margin: 0; padding: 0; border-radius: 0; background: none; color: inherit; }
 :where(.chat-plain) .chat-classic-name::after { content: none; }
 :where(.chat-plain) .chat-classic-reply { margin: 0 0 4px; padding: 0; border: 0; border-radius: 0; opacity: .65; }
+/* 短信输入栏的基础排版 */
+:where(.sms .chat-plain) .chat-classic-row { display: flex; align-items: flex-end; gap: 10px; padding: 0 12px 8px; }
+:where(.sms .chat-plain) .chat-classic-box { flex: 1; min-width: 0; display: flex; }
+:where(.sms .chat-plain) .chat-classic-line { display: flex; align-items: flex-end; min-width: 0; }

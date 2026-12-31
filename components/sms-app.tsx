@@ -37,6 +37,8 @@ import { relationPrompt } from "@/lib/relationship";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import { IosMessageMenu, MessageDecor } from "@/components/chat/ios-message-menu";
 import "@/components/chat/chat-classic.css";
+import "@/components/chat/chat-plain.css";
+import { isAllSkinOff } from "@/lib/chat-prefs";
 import { startSmsCall } from "@/components/sms-call-host";
 import { useWechatHoldVoice } from "@/components/chat/wechat-hold-voice";
 
@@ -704,7 +706,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
             {active ? (
                 <div className="chat-app absolute inset-0 flex flex-col overflow-hidden">
                     <div className="chat-room-layer absolute inset-0">
-                        <div className="chat-room-wrapper chat-classic page-shell inset-0 flex flex-col" style={thread?.background ? { backgroundImage: `url(${thread.background})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
+                        <div className={`chat-room-wrapper ${isAllSkinOff() ? "chat-plain" : "chat-classic"} page-shell inset-0 flex flex-col`} style={thread?.background ? { backgroundImage: `url(${thread.background})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
                             {!count && skin !== "orig" ? <div className="sms-newhead">
                                 <div><b>{skin === "ja" ? "新規メッセージ" : "新信息"}</b><button className="sms-glass sms-round" aria-label="关闭" onClick={() => { openId = null; setActive(null); setAltKey(null); setPanel(null); setTab("msg"); }}><X /></button></div>
                                 <button className="sms-glass sms-to" onClick={() => setInfo("data")}>{skin === "ja" ? "宛先" : "收件人"}：<span>{title(active, thread)}</span></button>
@@ -800,13 +802,7 @@ export function SmsApp({ onClose }: { onClose: () => void }) {
                                                 </div>
                                             </div>
                                         </div>
-                                        {panel === "plus" && !count && skin !== "orig" && <div className="sms-glass sms-picker">
-                                            <i onClick={() => setPanel(null)} />
-                                            <ImageIcon size={44} />
-                                            <p>从相册选择照片</p>
-                                            <button onClick={() => { setPanel(null); photo.current?.click(); }}>打开系统相册</button>
-                                        </div>}
-                                        {panel === "plus" && (count > 0 || skin === "orig") && <>
+                                        {panel === "plus" && <>
                                             <div className="chat-classic-shade" onClick={() => setPanel(null)} />
                                             <div className="cc-vmenu">
                                                 {([
@@ -1164,9 +1160,6 @@ const NEW_CSS = `.sms-title{flex:1;text-align:center;font-size:17px}
 .sms-new .chat-classic-subject{display:none}
 .sms-new .chat-classic-send{width:40px;height:30px;border-radius:15px;background:#007aff;color:#fff}
 .sms-new .chat-classic-send:disabled{background:#d9e6ff}
-.sms .sms-picker{margin:8px 7px 7px;height:322px;border-radius:31px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;position:relative;color:#8e8e93;font-size:13px}
-.sms-picker>i{position:absolute;top:6px;width:39px;height:5px;border-radius:3px;background:#c7c7cc}
-.sms .sms-picker button{background:#007aff;color:#fff;border-radius:999px;padding:11px 20px}
 .sms-info{position:absolute;inset:0;z-index:55;display:flex;flex-direction:column;background:#fff}
 .sms-info-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;padding:calc(var(--page-header-safe-top,48px) + 4px) 16px 16px;position:relative}
 .sms-info-body>*{flex:none}
