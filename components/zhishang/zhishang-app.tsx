@@ -24,6 +24,9 @@ registerKvMigration(PREFS);
 function readJson<T>(key: string, fallback: T): T {
     try { return JSON.parse(kvGet(key) || "null") ?? fallback; } catch { return fallback; }
 }
+// 章节之间用换页符分隔，旧收藏没有换页符，就是单章
+const BREAK = "\f";
+const plain = (text: string) => text.split(BREAK).join("\n\n");
 type Story = { id: number; title: string; text: string };
 
 const PATHS = {
@@ -56,6 +59,8 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
     const [charId, setCharId] = useState("");
     const [selfId, setSelfId] = useState("");
     const [bookTitle, setBookTitle] = useState("");
+    const [ch, setCh] = useState(0);
+    const [whole, setWhole] = useState(false);
     const [apis] = useState(loadApiConfigs);
     const [myPresets] = useState(loadPresets);
     const [myRegexes] = useState(loadRegexes);
@@ -96,7 +101,7 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
     function sendTo(friend: { id: string; name: string }) {
         if (!story) return;
         const content = urge ? [greeting.trim(), `《${story.title}》什么时候出下一章？快帮我催更。`].filter(Boolean).join("\n\n")
-            : [greeting.trim(), `（分享给你一篇同人文《${story.title}》，全文如下）`, story.text].filter(Boolean).join("\n\n");
+            : [greeting.trim(), whole ? `（分享给你一篇同人文《${story.title}》，全文如下）` : `（分享给你同人文《${story.title}》第 ${at + 1} 章）`, whole ? plain(story.text) : chapters[at]].filter(Boolean).join("\n\n");
         try {
             pushChatMessage({ sessionId: createOrGetSession(friend.id).id, role: "user", content });
         } catch { return setNote("发送失败，请重试"); }
@@ -142,7 +147,7 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
         const system = [presetText, "你是一位中文同人小说作者。第一行只写标题，之后直接写正文，不解释、不寒暄。涉及未成年角色时，不写任何性或性暗示内容。",
             pick(styles) && `文风（可融合）：\n${pick(styles)}`, pick(presets) && `写作要求：\n${pick(presets)}`].filter(Boolean).join("\n\n");
         const user = previous
-            ? `以下是已写的故事，请接着写约 ${words} 字${direction && `，走向：${direction}`}，不要重复，不要标题：\n\n${previous.text.slice(-6000)}`
+            ? `以下是已写的故事，请接着写下一章，约 ${words} 字${direction && `，走向：${direction}`}，不要重复，不要标题：\n\n${plain(previous.text).slice(-6000)}`
             : [`作品：${fandom || "原创"}`, `主角：${a} 与 ${b}`, pick(allTropes) && `情节元素：\n${pick(allTropes)}`, idea && `补充：${idea}`, `篇幅约 ${words} 字`, bookTitle.trim() && `书名固定为《${bookTitle.trim()}》，第一行原样写它`].filter(Boolean).join("\n");
 
         const world = [pick(worlds), lore([fandom, a, b, idea, user, previous?.text.slice(-6000)].join("\n"))].filter(Boolean).join("\n");
@@ -166,8 +171,11 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
         let text = cleaners.filter(c => picked.includes(c.n)).reduce((t, c) => c.run(t), res.content);
         text = applyAllOutputRegex(text, myRegexes.filter(r => regexIds.includes(r.id))).trim();
         if (res.wasTruncated) setNote("篇幅到达上限，可点「续写」");
-        if (previous) update({ ...previous, text: `${previous.text}\n\n${text}` });
-        else {
+        if (previous) {
+            update({ ...previous, text: `${previous.text}${BREAK}${text}` });
+            setCh(previous.text.split(BREAK).length);
+        } else {
+            setCh(0);
             const [head, ...rest] = text.split("\n");
             const first = head.replace(/[#*《》]/g, "").trim();
             const custom = bookTitle.trim();
@@ -182,6 +190,11 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
     // 改过的正文如果已收藏，书架里一起更新
     const update = (next: Story) => { setStory(next); if (shelf.some(x => x.id === next.id)) persist(shelf.map(x => x.id === next.id ? next : x)); };
 
+    const chapters = story ? story.text.split(BREAK) : [""];
+    const at = Math.min(ch, chapters.length - 1);
+    const turn = (n: number) => { setCh(n); setAside(null); setEditing(false); setPanel(""); setNote(""); };
+    const setChapter = (value: string) => story && update({ ...story, text: chapters.map((c, i) => i === at ? value : c).join(BREAK) });
+
     async function runTool(name: string, task: string) {
         const api = apis.find(c => c.id === apiId);
         if (!api || !story) return setNote("还没有可用的 API，请先到「设置」里添加");
@@ -189,17 +202,17 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
         abort.current = new AbortController();
         const res = await simpleLLMCall(api, [
             { role: "system", content: "你是中文同人小说的编辑与作者。只输出要求的内容，不寒暄。涉及未成年角色时，不写任何性或性暗示内容。" },
-            { role: "user", content: `${task}\n\n《${story.title}》\n${name === "全章润色" ? story.text : story.text.slice(-8000)}` },
-        ], { max_tokens: Math.max(4000, story.text.length * 2), signal: abort.current.signal, label: "纸上风月" });
+            { role: "user", content: `${task}\n\n《${story.title}》\n${name === "全章润色" ? chapters[at] : name === "全书纲要" ? plain(story.text).slice(-8000) : chapters[at].slice(-8000)}` },
+        ], { max_tokens: Math.max(4000, chapters[at].length * 2), signal: abort.current.signal, label: "纸上风月" });
         setBusy(false);
         if (abort.current.signal.aborted) return;
         if (!res.content) return setNote(res.error || "模型没有返回内容，请重试");
         const text = CLEANERS[0].run(res.content).trim();
         if (name === "全章润色") {
             if (res.wasTruncated) return setNote("润色结果不完整，已保留原文");
-            update({ ...story, text }); setNote("已润色");
+            setChapter(text); setNote("已润色");
         } else if (name === "暗线") {
-            setStory({ id: Date.now(), title: `${story.title} · 暗线`, text }); setNote("暗线是新的一篇，喜欢可以收藏");
+            setStory({ id: Date.now(), title: `${story.title} · 暗线`, text }); setCh(0); setNote("暗线是新的一篇，喜欢可以收藏");
         } else setAside({ title: name, text });
     }
 
@@ -212,7 +225,7 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
     type Tile = [string, keyof typeof PATHS, () => void];
     const show = (name: string) => () => setPanel(name);
     const tiles: Tile[] = view === "read" && story ? [
-        ["续写", "next", () => generate(story)], ["导演台", "pen", show("导演台")],
+        ["写下一章", "next", () => generate(story)], ["目录", "list", show("目录")], ["导演台", "pen", show("导演台")],
         ["递交聊天", "send", () => { setUrge(false); setPanel("聊天"); }], ["角色催更", "bell", () => { setUrge(true); setPanel("聊天"); }],
         ["隐秘窥心", "heart", () => runTool("隐秘窥心", "写出主角在结尾处没说出口的心里话。")],
         ["本章说", "talk", () => runTool("本章说", "挑三句原文，让两位主角各自用口吻批注。")],
@@ -221,9 +234,13 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
         ["IF 暗线", "fork", show("IF 暗线")], ["全书纲要", "list", () => runTool("全书纲要", "梳理现有剧情，并推演后续分卷大纲。")],
         ["全章润色", "spark", () => runTool("全章润色", "润色全文，保持情节、人称和篇幅，只输出正文。")],
         ["修撰正文", "type", () => { setEditing(true); setPanel(""); }],
-        ["复制全文", "copy", () => { setPanel(""); navigator.clipboard.writeText(`${story.title}\n\n${story.text}`).then(() => setNote("已复制"), () => setNote("复制失败，请长按选取")); }],
+        ["复制全文", "copy", () => { setPanel(""); navigator.clipboard.writeText(`${story.title}\n\n${plain(story.text)}`).then(() => setNote("已复制"), () => setNote("复制失败，请长按选取")); }],
         ["收藏", "save", () => { persist([story, ...shelf.filter(x => x.id !== story.id)]); setNote("已收藏"); setPanel(""); }],
         ["书架", "shelf", () => { setPanel(""); setView("shelf"); }],
+        ...(chapters.length > 1 ? [["删除本章", "trash", () => {
+            if (!confirm(`删除第 ${at + 1} 章？`)) return;
+            update({ ...story, text: chapters.filter((_, i) => i !== at).join(BREAK) }); turn(Math.max(0, at - 1));
+        }] as Tile] : []),
         ["删除本篇", "trash", () => {
             if (!confirm(`删除《${story.title}》？`)) return;
             persist(shelf.filter(x => x.id !== story.id)); setStory(null); setPanel(""); setView("write");
@@ -244,7 +261,7 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
             <header>
                 <button aria-label="返回" disabled={busy} onClick={() => { setPanel(""); if (view === "write") onClose(); else setView("write"); }}><Icon d="back" /></button>
             </header>
-            <main key={view}>
+            <main key={view === "read" ? `${story?.id}-${at}` : view}>
                 {view === "write" && <>
                     <div className="zs-hero">
                         <p>把没写完的那一页，<br />交给风和月。</p>
@@ -255,7 +272,7 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
                         <input value={a} onChange={e => { setA(e.target.value); setCharId(""); }} placeholder="他 / 她" aria-label="主角一" />
                         <button className="zs-pick" onClick={show("角色")}>{charId ? "换一位角色" : "从角色里选"}</button>
                         <input value={b} onChange={e => { setB(e.target.value); setSelfId(""); }} placeholder="与另一个人" aria-label="主角二" />
-                        <button className="zs-pick zs-right" onClick={show("身份")}>{selfId ? "换一个身份" : "用我的身份"}</button>
+                        <button className="zs-pick" onClick={show("身份")}>{selfId ? "换一个身份" : "用我的身份"}</button>
                     </section>
                     <section className="zs-title">
                         <input value={bookTitle} onChange={e => setBookTitle(e.target.value)} placeholder="书名，留空则由模型起" aria-label="书名" />
@@ -264,11 +281,11 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
                     <p className="zs-chosen">{picked.join("　")}</p>
                 </>}
                 {view === "read" && story && <article>
-                    {editing ? <input value={story.title} onChange={e => update({ ...story, title: e.target.value })} aria-label="书名" /> : <h3>{story.title}</h3>}
+                    {editing ? <input value={story.title} onChange={e => update({ ...story, title: e.target.value })} aria-label="书名" /> : <h3>{story.title}<small>第 {at + 1} 章</small></h3>}
                     {editing ? <>
-                        <textarea rows={18} value={story.text} onChange={e => update({ ...story, text: e.target.value })} aria-label="正文" />
+                        <textarea rows={18} value={chapters[at]} onChange={e => setChapter(e.target.value)} aria-label="正文" />
                         <button onClick={() => setEditing(false)}>改好了</button>
-                    </> : story.text.split("\n").filter(Boolean).map((l, i) => <p key={i}>{l}</p>)}
+                    </> : chapters[at].split("\n").filter(Boolean).map((l, i) => <p key={i}>{l}</p>)}
                     {aside && <aside ref={el => el?.scrollIntoView({ block: "nearest" })}>
                         <h4>{aside.title}</h4>{aside.text.split("\n").filter(Boolean).map((l, i) => <p key={i}>{l}</p>)}
                     </aside>}
@@ -277,7 +294,7 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
                     <h2>书架</h2>
                     {shelf.length === 0 && <p>还是空的。写完一篇后点收藏，就会放在这里。</p>}
                     {shelf.map(x => <div key={x.id}>
-                        <button onClick={() => { setStory(x); setAside(null); setEditing(false); setView("read"); }}><b>{x.title}</b><span>{x.text.slice(0, 36)}</span></button>
+                        <button onClick={() => { setStory(x); setCh(0); setAside(null); setEditing(false); setView("read"); }}><b>{x.title}</b><span>共 {x.text.split(BREAK).length} 章　{plain(x.text).slice(0, 36)}</span></button>
                         <button aria-label={`删除 ${x.title}`} onClick={() => confirm(`删除《${x.title}》？`) && persist(shelf.filter(y => y.id !== x.id))}><Icon d="trash" /></button>
                     </div>)}
                 </div>}
@@ -286,6 +303,11 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
                 <div className="zs-bar">
                     <button className="zs-plus" aria-label="功能面板" aria-expanded={!!panel} onClick={() => setPanel(panel ? "" : "all")}><Icon d="plus" /></button>
                     <span role="status">{busy ? "落笔中" : note}</span>
+                    {view === "read" && story && !busy && <nav className="zs-turn">
+                        <button disabled={at === 0} onClick={() => turn(at - 1)}>上一章</button>
+                        <button aria-label="章节目录" onClick={() => setPanel("目录")}>{at + 1} / {chapters.length}</button>
+                        <button disabled={at === chapters.length - 1} onClick={() => turn(at + 1)}>下一章</button>
+                    </nav>}
                     {busy && <button onClick={() => abort.current?.abort()}>停笔</button>}
                 </div>
                 {panel && !busy && <div className="zs-panel">
@@ -293,6 +315,9 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
                         <button key={name} onClick={run}><i><Icon d={icon} /></i>{name}</button>
                     ))}</div> : <>
                         <button className="zs-up" onClick={() => setPanel("all")}><Icon d="back" />{panel}</button>
+                        {panel === "目录" && <div className="zs-toc">{chapters.map((c, i) => (
+                            <button key={i} aria-current={i === at} onClick={() => turn(i)}><b>第 {i + 1} 章</b><span>{c.slice(0, 22)}</span></button>
+                        ))}</div>}
                         {panel === "角色" && <>
                             {cast.length === 0 && <p>还没有角色，先去角色页创建一位。</p>}
                             <div className="zs-chips">{cast.map(c => <button key={c.id} aria-pressed={charId === c.id}
@@ -328,6 +353,7 @@ export function ZhishangApp({ onClose }: { onClose: () => void }) {
                             <button onClick={() => panel === "导演台" ? generate(story, hint) : runTool("暗线", `从这个转折分叉，写一段平行走向的正文：${hint || "结局处的另一个选择"}`)}>开拍</button>
                         </>}
                         {panel === "聊天" && <>
+                            {!urge && <nav className="zs-tabs">{[false, true].map(v => <button key={String(v)} aria-current={whole === v} onClick={() => setWhole(v)}>{v ? "发整本" : "只发本章"}</button>)}</nav>}
                             <input value={greeting} onChange={e => setGreeting(e.target.value)} placeholder="附一句话（可不填）" aria-label="附言" />
                             {friends.length === 0 && <p>聊天里还没有角色，先去添加一位。</p>}
                             <div className="zs-chips">{friends.map(f => <button key={f.id} onClick={() => sendTo(f)}>发给 {f.name}</button>)}</div>
