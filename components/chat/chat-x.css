@@ -69,7 +69,7 @@
 .x-nav { padding-top: 20px; padding-bottom: max(25px, env(safe-area-inset-bottom, 0px)); }
 /* 真机修正：版面改为普通上下排列，避免浮层互相遮挡 */
 .chat-app .chat-room-wrapper.chat-x > .page-header { position: relative; flex: 0 0 auto; }
-.chat-x .page-header-safe-area { height: env(safe-area-inset-top, 0px); }
+.chat-x .page-header-safe-area { height: var(--page-header-safe-top, 48px); }
 .chat-app .chat-room-wrapper.chat-x > .page-body { position: relative; inset: auto; flex: 1 1 0; min-height: 0; padding-top: 12px; padding-bottom: 8px; scroll-padding-bottom: 8px; }
 .chat-app .chat-room-wrapper.chat-x > .page-body::after { display: none; }
 .chat-app .chat-room-wrapper.chat-x > .chat-input-bar { position: relative; inset: auto; flex: 0 0 auto; margin: 0; z-index: 5; }
@@ -118,3 +118,9 @@
 .chat-classic.chat-x .chat-msg-wrapper[data-tail] .chat-msg-content-wrap[data-time]::after { margin-top: 11px; }
 /* 语音、让对方回复按钮上移：仍贴底（多行输入时不跑到中间），离底 5px */
 .chat-classic.chat-x .chat-input-bar .chat-classic-box .chat-input-actions { padding-bottom: 5px; }
+
+/* 头部三栏按内容分宽：右侧两个按钮不再挤出 44px 盖住名字 */
+.chat-classic.chat-x .page-header-content { grid-template-columns: auto minmax(0, 1fr) auto; }
+/* 名字过长时显示省略号 */
+.chat-classic.chat-x .chat-classic-name { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-classic.chat-x .chat-classic-name::after { display: inline-block; margin-left: 6px; vertical-align: -2px; }
